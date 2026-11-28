@@ -90,7 +90,7 @@ final class VehicleFuelTrackingTest extends TestCase
                 'category' => 'Geral', 'description' => 'Lavagem',
                 'amount_cents' => 5000, 'effective_on' => '2026-11-22',
             ]
-        )->assertCreated()->assertJsonPath('created', true);
+        )->assertCreated()->assertJsonMissingPath('created');
         $this->assertDatabaseCount('repasse_case_fuel_records', 0);
         $this->withToken($jwt)->getJson("/api/v1/repasse-cases/$vehicle/fuel")
             ->assertOk()->assertJsonPath('data.average_km_per_l_x1000', null);

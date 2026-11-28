@@ -213,6 +213,14 @@ final class VehicleFinanceController extends Controller
             return ['id' => $id, 'created' => true];
         }, 3);
 
+        // Preserve the legacy React response shape byte-for-byte at JSON
+        // key level when no optional fuel metadata was submitted.
+        if ($fuel === null) {
+            return response()->json([
+                'data' => $this->workspace->entry($case, $result['id']),
+            ], 201)->header('Cache-Control', 'no-store, private');
+        }
+
         return response()->json([
             'data' => $this->workspace->entry($case, $result['id']),
             'created' => $result['created'],
