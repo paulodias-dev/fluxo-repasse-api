@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Support\TenantDB;
 use App\Services\RepasseFinancialOverview;
 use App\Services\VehicleLookupService;
+use App\Services\VehicleFuelTracking;
 use App\Support\TenantContext;
 
 use App\Http\Controllers\Controller;
@@ -17,7 +18,8 @@ use Illuminate\Validation\ValidationException;
 final class RepasseCaseController extends Controller
 {
     public function __construct(private readonly RepasseFinancialOverview $repasseOverview,
-        private readonly VehicleLookupService $vehicleLookup) {}
+        private readonly VehicleLookupService $vehicleLookup,
+        private readonly VehicleFuelTracking $fuelTracking) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -313,7 +315,8 @@ final class RepasseCaseController extends Controller
         $this->rejectUnknown($request, ['title', 'description', 'plate', 'chassis', 'brand',
             'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location',
             'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
-            'purchase_amount_cents', 'sale_amount_cents', 'request_key', 'fipe_quote_token']);
+            'purchase_amount_cents', 'sale_amount_cents', 'request_key', 'fipe_quote_token',
+            'odometer_at_purchase_km', 'fuel_type']);
         $data = $request->validate([
             'title' => ['required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
@@ -324,6 +327,10 @@ final class RepasseCaseController extends Controller
             'model_year' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:2100'],
             'vehicle_type' => ['sometimes', 'nullable', Rule::in(['cars', 'motorcycles', 'trucks'])],
             'vehicle_version' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'odometer_at_purchase_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
+            'fuel_type' => ['sometimes', 'nullable', Rule::in([
+                'gasolina', 'etanol', 'flex', 'diesel', 'gnv', 'hibrido', 'eletrico', 'outro',
+            ])],
             'purchase_location' => ['sometimes', 'nullable', 'string', 'max:180'],
             'seller_name' => ['sometimes', 'nullable', 'string', 'max:180'],
             'buyer_name' => ['sometimes', 'nullable', 'string', 'max:180'],
@@ -398,6 +405,7 @@ final class RepasseCaseController extends Controller
                 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name',
                 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
                 'purchase_amount_cents', 'sale_amount_cents',
+                'odometer_at_purchase_km', 'fuel_type',
             ])) + $fipe);
             if ($requestKey !== null) TenantDB::table('vehicle_create_requests')->insert([
                 'request_key' => $requestKey, 'payload_sha256' => $payloadHash,
@@ -439,7 +447,7 @@ final class RepasseCaseController extends Controller
 
     public function update(Request $request, int $case): JsonResponse
     {
-        $this->rejectUnknown($request, ['title', 'description', 'status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents']);
+        $this->rejectUnknown($request, ['title', 'description', 'status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type']);
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
@@ -451,6 +459,10 @@ final class RepasseCaseController extends Controller
             'model_year' => ['sometimes', 'nullable', 'integer','min:1900','max:2100'],
             'vehicle_type' => ['sometimes', 'nullable', Rule::in(['cars', 'motorcycles', 'trucks'])],
             'vehicle_version' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'odometer_at_purchase_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
+            'fuel_type' => ['sometimes', 'nullable', Rule::in([
+                'gasolina', 'etanol', 'flex', 'diesel', 'gnv', 'hibrido', 'eletrico', 'outro',
+            ])],
             'purchase_location' => ['sometimes', 'nullable', 'string','max:180'],
             'seller_name' => ['sometimes', 'nullable', 'string','max:180'],
             'buyer_name' => ['sometimes', 'nullable', 'string','max:180'],
@@ -503,12 +515,15 @@ final class RepasseCaseController extends Controller
                 );
             }
             $profileUpdates = [];
-            foreach (['plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents'] as $field) {
+            foreach (['plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents',
+                'odometer_at_purchase_km', 'fuel_type'] as $field) {
                 if (array_key_exists($field, $data) &&
                     (string) ($data[$field] ?? '') !== (string) ($current->{$field} ?? '')) {
                     $profileUpdates[$field] = $data[$field];
                 }
             }
+            // Do not allow edits that contradict existing active full/partial fill-ups.
+            $this->fuelTracking->validateVehicleProfileChange($case, $current, $profileUpdates);
             if (array_intersect(
                 array_keys($profileUpdates),
                 ['purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on']
@@ -652,6 +667,9 @@ final class RepasseCaseController extends Controller
             'fipe_price_cents' => $case->fipe_price_cents,
             'fipe_source' => $case->fipe_source,
             'fipe_queried_at' => $case->fipe_queried_at,
+            'odometer_at_purchase_km' => $case->odometer_at_purchase_km === null
+                ? null : (int) $case->odometer_at_purchase_km,
+            'fuel_type' => $case->fuel_type,
             'purchase_location' => $case->purchase_location,
             'seller_name' => $case->seller_name,
             'buyer_name' => $case->buyer_name,
