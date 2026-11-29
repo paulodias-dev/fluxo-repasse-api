@@ -97,7 +97,7 @@ final class VehiclePortfolioController extends Controller
         ")->first();
 
         $query = $this->joined($today)->select([
-            'c.id', 'c.title', 'c.status', 'c.vehicle_type', 'c.plate', 'c.brand', 'c.model',
+            'c.id', 'c.title', 'c.status', 'c.operational_status', 'c.vehicle_type', 'c.plate', 'c.brand', 'c.model',
             'c.model_year', 'c.purchase_location', 'c.seller_name', 'c.buyer_name',
             'c.fipe_price_cents', 'c.fipe_reference_month', 'c.fipe_source',
             'c.created_at', 'c.purchased_on', 'c.delivered_on', 'c.sold_on',

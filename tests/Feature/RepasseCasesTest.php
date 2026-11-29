@@ -92,4 +92,40 @@ final class RepasseCasesTest extends TestCase
             'party_id' => $party->id,
         ])->assertUnprocessable();
     }
+
+    public function test_operational_status_can_reopen_an_archived_vehicle_without_bypassing_lifecycle_rules(): void
+    {
+        $token = $this->token(true);
+        $url = '/api/v1/repasse-cases';
+        $id = $this->withToken($token)->postJson($url, [
+            'title' => 'Veículo em preparação',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.operational_status', 'ready_for_sale')
+            ->json('data.id');
+
+        $base = "$url/$id";
+        $this->withToken($token)->patchJson($base, [
+            'operational_status' => 'awaiting_mechanics',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.operational_status', 'awaiting_mechanics');
+
+        $this->withToken($token)->patchJson($base, [
+            'operational_status' => 'not_a_vehicle_status',
+        ])->assertUnprocessable()->assertJsonValidationErrors('operational_status');
+
+        $this->archiveVehicleForQa($token, $base);
+        $this->withToken($token)->patchJson($base, [
+            'status' => 'draft',
+            'operational_status' => 'awaiting_documents',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.operational_status', 'awaiting_documents');
+
+        $this->assertDatabaseHas('repasse_case_events', [
+            'repasse_case_id' => $id,
+            'event_type' => 'vehicle_operational_status_changed',
+        ]);
+    }
 }

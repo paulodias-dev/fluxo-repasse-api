@@ -88,7 +88,7 @@ final class OperationsCenterController extends Controller
         $finance = $this->financialDashboard($from, $to);
         $recent = TenantDB::table('repasse_cases as c')
             ->select(
-                'c.id', 'c.title', 'c.status', 'c.brand', 'c.model',
+                'c.id', 'c.title', 'c.status', 'c.operational_status', 'c.brand', 'c.model',
                 'c.vehicle_version', 'c.model_year', 'c.plate',
                 'c.sold_on', 'c.created_at', 'c.updated_at'
             )
