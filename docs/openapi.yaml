@@ -1668,6 +1668,62 @@ paths:
         '404': { description: Veículo, lançamento ou comprovante não localizado }
         '409': { description: Comprovante inválido ou integridade divergente }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /repasse-cases/{case}/fuel:
+    get:
+      tags: [Financeiro 360 do veículo]
+      operationId: vehicleFuelOverview
+      summary: Histórico opcional de abastecimento e consumo entre tanques cheios
+      description: |
+        JWT + session.current + cases.manage. Consumo somente por intervalos
+        completos entre dois tanques cheios (incluindo abastecimentos parciais
+        intermediários). A primeira marcação cheia é a linha de base. Não
+        inventar média quando não existem dois tanques cheios confiáveis.
+        Cada registro vincula-se a uma única despesa gerencial já existente.
+        Lançamentos financeiros estornados ou substituídos não integram a média.
+        Não é telemetria de veículo nem pagamento bancário.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Métricas e últimas 20 medições autorizadas, valores inteiros e nulos legítimos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VehicleFuelOverviewResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Veículo inexistente nesta empresa }
+  /repasse-cases/{case}/fuel/{fuelRecord}:
+    patch:
+      tags: [Financeiro 360 do veículo]
+      operationId: correctVehicleFuelReading
+      summary: Corrigir leitura, litros e tanque cheio mantendo a despesa e o histórico auditável
+      description: |
+        JWT + cases.manage. Veículo ativo. Exige justificativa; preserva despesa
+        e cria evento fuel_corrected. Valor/data/categoria só podem ser retificados
+        pelo fluxo financeiro existente, não por este endpoint.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: fuelRecord, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VehicleFuelMeasurement'
+                - type: object
+                  required: [reason]
+                  properties:
+                    reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '200': { description: changed=true/false; sem alterações em dinheiro }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Veículo ou medição não pertencem à empresa }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /repasse-cases/{case}/finance/entries:
     get:
       tags: [Financeiro 360 do veículo]
@@ -5067,6 +5123,35 @@ components:
       properties:
         name: { type: string, minLength: 2, maxLength: 80 }
         is_active: { type: boolean }
+    VehicleFuelMeasurement:
+      type: object
+      additionalProperties: false
+      required: [odometer_km, volume_ml, full_tank]
+      properties:
+        odometer_km: { type: integer, minimum: 0, maximum: 9999999, description: Quilometragem total do hodômetro }
+        volume_ml: { type: integer, minimum: 1, maximum: 2000000, description: Litros × 1000; ex. 25,500 L = 25500 }
+        full_tank: { type: boolean, description: Confirmado cheio após abastecer; necessário para cálculo confiável }
+    VehicleFuelOverviewResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [records_count, total_volume_ml, total_cost_cents,
+            completed_intervals, sampled_distance_km, sampled_volume_ml,
+            average_km_per_l_x1000, records]
+          properties:
+            odometer_at_purchase_km: { type: integer, nullable: true, minimum: 0 }
+            fuel_type: { type: string, nullable: true, enum: [gasolina, etanol, flex, diesel, gnv, hibrido, eletrico, outro] }
+            records_count: { type: integer, minimum: 0 }
+            total_volume_ml: { type: integer, minimum: 0 }
+            total_cost_cents: { type: integer, format: int64, minimum: 0 }
+            completed_intervals: { type: integer, minimum: 0 }
+            sampled_distance_km: { type: integer, minimum: 0 }
+            sampled_volume_ml: { type: integer, minimum: 0 }
+            average_km_per_l_x1000: { type: integer, nullable: true, description: Consumo km/L × 1000; nulo sem dois tanques cheios válidos }
+            records: { type: object, description: Paginação (data, current_page, last_page, total, per_page) }
+
     VehicleFinanceEntryInput:
       type: object
       additionalProperties: false
@@ -5080,6 +5165,13 @@ components:
         description: { type: string, minLength: 2, maxLength: 255 }
         amount_cents: { type: integer, format: int64, minimum: 1, maximum: 999999999999 }
         effective_on: { type: string, format: date, nullable: true }
+        fuel:
+          $ref: '#/components/schemas/VehicleFuelMeasurement'
+          description: |
+            Somente no POST de criação: exige kind=expense, status=realized,
+            effective_on, request_key UUID. Cria os dados de combustível e uma
+            única despesa na MESMA transação. Não disponível no POST de replace.
+        request_key: { type: string, format: uuid, description: Obrigatório somente com fuel; retry idempotente do mesmo conteúdo }
     VehicleFinanceReplacementInput:
       allOf:
         - $ref: '#/components/schemas/VehicleFinanceEntryInput'

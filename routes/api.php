@@ -37,6 +37,7 @@ use App\Http\Controllers\Api\V1\TenantInvitationController;
 use App\Http\Controllers\Api\V1\VehicleAccountabilityController;
 use App\Http\Controllers\Api\V1\VehicleFinanceCategoryController;
 use App\Http\Controllers\Api\V1\VehicleFinanceController;
+use App\Http\Controllers\Api\V1\VehicleFuelController;
 use App\Http\Controllers\Api\V1\VehicleFinanceDocumentController;
 use App\Http\Controllers\Api\V1\VehicleLookupController;
 use App\Http\Controllers\Api\V1\VehiclePortfolioController;
@@ -317,6 +318,13 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/{case}/events', [RepasseCaseController::class, 'events'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.cases.events');
         // Escrituração operacional, sem pagamentos ou liquidações.
+        // Dados opcionais de quilometragem e consumo. O gasto é criado
+        // atomically pelo endpoint financeiro existente, via campo fuel.
+        Route::get('/{case}/fuel', [VehicleFuelController::class, 'index'])
+            ->middleware('throttle:repasse-admin-read')->name('api.v1.cases.fuel.index');
+        Route::patch('/{case}/fuel/{fuelRecord}', [VehicleFuelController::class, 'update'])
+            ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.fuel.update');
+
         Route::get('/{case}/finance/summary', [VehicleFinanceController::class, 'summary'])->name('api.v1.cases.finance.summary');
         Route::get('/{case}/finance/entries', [VehicleFinanceController::class, 'index'])->name('api.v1.cases.finance.entries');
         Route::post('/{case}/finance/entries', [VehicleFinanceController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.entries.store');

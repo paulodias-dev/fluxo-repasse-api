@@ -8,9 +8,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RealizeVehicleFinanceEntryRequest;
 use App\Services\CaseOperations;
 use App\Services\VehicleFinanceWorkspace;
+use App\Services\VehicleFuelTracking;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -20,6 +23,7 @@ final class VehicleFinanceController extends Controller
     public function __construct(
         private readonly CaseOperations $operations,
         private readonly VehicleFinanceWorkspace $workspace,
+        private readonly VehicleFuelTracking $fuelTracking,
     ) {}
 
     private function filters(Request $request): array
@@ -141,27 +145,86 @@ final class VehicleFinanceController extends Controller
 
     public function store(Request $request, int $case): JsonResponse
     {
+        // Legacy React requests without fuel/request_key continue unchanged.
         $this->operations->restrict($request, [
             'kind', 'status', 'category', 'category_id', 'description',
             'amount_cents', 'effective_on', 'paid_by_user_id',
+            'fuel', 'request_key',
         ]);
-        $data = $this->normalizePayer($request, $request->validate($this->entryRules()));
-        $id = DB::transaction(function () use ($request, $case, $data): int {
-            $this->operations->editable($case);
+        $rules = $this->entryRules();
+        $rules['fuel'] = ['sometimes', 'required', 'array:odometer_km,volume_ml,full_tank'];
+        $rules['fuel.odometer_km'] = ['required_with:fuel', 'integer', 'min:0', 'max:9999999'];
+        $rules['fuel.volume_ml'] = ['required_with:fuel', 'integer', 'min:1', 'max:2000000'];
+        $rules['fuel.full_tank'] = ['required_with:fuel', 'boolean'];
+        $rules['request_key'] = ['required_with:fuel', 'prohibited_without:fuel', 'uuid'];
+        $validated = $request->validate($rules);
+        $fuel = $validated['fuel'] ?? null;
+        $requestKey = $validated['request_key'] ?? null;
+        unset($validated['fuel'], $validated['request_key']);
+        $data = $this->normalizePayer($request, $validated);
+
+        $result = DB::transaction(function () use ($request, $case, $data, $fuel, $requestKey): array {
+            // Tenant lock serializes UUID replays even when misaddressed to another vehicle.
+            if ($fuel !== null) {
+                DB::table('tenants')->where('id', TenantContext::requireId())
+                    ->lockForUpdate()->first();
+            }
+            $vehicle = $this->operations->editable($case);
+            $actor = (int) $request->user('api')->getAuthIdentifier();
+            $digest = null;
+            if ($fuel !== null) {
+                if ($data['kind'] !== 'expense' || $data['status'] !== 'realized') {
+                    throw ValidationException::withMessages([
+                        'fuel' => 'Abastecimento exige uma despesa efetivamente realizada.',
+                    ]);
+                }
+                $digest = $this->fuelTracking->digest($case, $actor, $data, $fuel);
+                $existing = $this->fuelTracking->existing($requestKey, $case, $actor, $digest);
+                if ($existing !== null) {
+                    return ['id' => $existing, 'created' => false];
+                }
+                $this->fuelTracking->validateReading(
+                    $case, $vehicle, $fuel, $data['effective_on'],
+                );
+            }
             $this->validatePayer($case, $data);
             $category = $this->workspace->category($data);
+            if ($fuel !== null && ! in_array(Str::slug($category['category']),
+                ['combustivel', 'abastecimento'], true)) {
+                throw ValidationException::withMessages([
+                    'category' => 'Selecione Combustível para registrar abastecimento.',
+                ]);
+            }
             $id = $this->createEntry($case, $request, $data, $category);
+            if ($fuel !== null) {
+                $this->fuelTracking->record($case, $id, $request, $fuel, $requestKey, $digest);
+                $this->workspace->event($case, $id, $request, 'fuel_recorded', [
+                    'odometer_km' => (int) $fuel['odometer_km'],
+                    'volume_ml' => (int) $fuel['volume_ml'],
+                    'full_tank' => (bool) $fuel['full_tank'],
+                ]);
+            }
             $this->workspace->event($case, $id, $request, 'created', [
                 'amount_cents' => (int) $data['amount_cents'],
                 'kind' => $data['kind'], 'status' => $data['status'],
             ]);
             $this->operations->event($case, $request, 'vehicle_entry_created');
 
-            return $id;
-        });
+            return ['id' => $id, 'created' => true];
+        }, 3);
 
-        return response()->json(['data' => $this->workspace->entry($case, $id)], 201)
-            ->header('Cache-Control', 'no-store, private');
+        // Preserve the legacy React response shape byte-for-byte at JSON
+        // key level when no optional fuel metadata was submitted.
+        if ($fuel === null) {
+            return response()->json([
+                'data' => $this->workspace->entry($case, $result['id']),
+            ], 201)->header('Cache-Control', 'no-store, private');
+        }
+
+        return response()->json([
+            'data' => $this->workspace->entry($case, $result['id']),
+            'created' => $result['created'],
+        ], $result['created'] ? 201 : 200)->header('Cache-Control', 'no-store, private');
     }
 
     public function replace(Request $request, int $case, int $entry): JsonResponse

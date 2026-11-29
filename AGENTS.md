@@ -268,3 +268,14 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
   não pulam as regras de estado.
 - Checklists de código podem atingir 100%; PHPUnit, MySQL, lint/build, QA visual e
   homologação só contam se forem **efetivamente executados** e evidenciados.
+
+## Macro de abastecimento opcional / consumo (28/11/2026)
+- Fluxo Repasse NÃO é um app de pagamentos. POST /repasse-cases/{case}/finance/entries continua sendo a fonte única do dinheiro; campo opcional fuel cria medição e despesa numa transação. Não abrir segundo financeiro.
+- React existente usa payload legado sem fuel e permanece compatível. Nunca tornar km/combustível obrigatórios, alterar nomes de contrato ou forçar migração com dados nulos. Testes feature de regressão da Web continuam necessários.
+- repasse_cases.odometer_at_purchase_km e fuel_type são anuláveis; fuel_type pertence à ficha, sem inferência automática da FIPE. GNV/energia elétrica precisam de unidades próprias e não são registrados em litros nesta macro.
+- fuel aceita apenas expense+realized, litros inteiros em ml (máx 2 milhões de ml), hodômetro inteiro 0..9.999.999 e full_tank boolean, request_key UUID obrigatório para idempotência. Não utilizar float, default de quilometragem, nem média desde a compra.
+- UUID vinculado a tenant, autor, veículo e intenção financeira completa. Tentativa repetida idem retorna 200 sem segunda despesa. UUID com outro payload retorna 409. Lock de tenant + veículo antes de gravar.
+- Consumo verdadeiro apenas entre DOIS tanques marcados cheios, somando parciais intermediários; o primeiro cheio é linha de base. Sem intervalos, média null. Valor em x1000 de km/L. Não inventar consumo para período ainda aberto.
+- Medições vinculadas ao finance_entry_id com UNIQUE. Despesa estornada/substituída deixa os cálculos sem apagar a auditoria. Correção de hodômetro/litros/tanque exige justificativa e gera evento; alterações de valor/data usam a retificação financeira original.
+- Todas as tabelas novas devem ser tenant-scoped via TenantDB, JWT + session.current + cases.manage para consulta/gravação. Nenhuma empresa pode consultar ou atualizar dados de outra.
+- Migrations estritamente aditivas; não executar migrate:fresh em base com dados. QA MySQL e SQLite, Pint, regressões financeiras e fluxo React devem ser executados antes do merge.
