@@ -266,12 +266,13 @@ final class RepasseCaseController extends Controller
     {
         $this->rejectUnknown($request, [
             'sale_amount_cents', 'sold_on', 'buyer_name',
-            'expected_closeout_sha256', 'acknowledge_pending',
+            'expected_closeout_sha256', 'acknowledge_pending', 'odometer_at_sale_km',
         ]);
         $data = $request->validate([
             'sale_amount_cents' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'sold_on' => ['required', 'date_format:Y-m-d'],
             'buyer_name' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'odometer_at_sale_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
             'expected_closeout_sha256' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'acknowledge_pending' => ['required', 'boolean'],
         ]);
@@ -280,11 +281,19 @@ final class RepasseCaseController extends Controller
             $review = $this->verifyCloseout($case, $data['expected_closeout_sha256'],
                 $data['acknowledge_pending']);
 
-            $purchasedOn = TenantDB::table('repasse_cases')->where('id', $case)
-                ->value('purchased_on');
+            $commercial = TenantDB::table('repasse_cases')->where('id', $case)
+                ->first(['purchased_on', 'odometer_at_purchase_km']);
+            $purchasedOn = $commercial?->purchased_on;
             $this->assertSaleCoherence(
                 $data['sold_on'], $purchasedOn, $data['sale_amount_cents']
             );
+            if (($data['odometer_at_sale_km'] ?? null) !== null
+                && $commercial?->odometer_at_purchase_km !== null
+                && (int) $data['odometer_at_sale_km'] < (int) $commercial->odometer_at_purchase_km) {
+                throw ValidationException::withMessages([
+                    'odometer_at_sale_km' => 'A quilometragem da venda não pode ser menor que a da compra.',
+                ]);
+            }
             // Uma obrigação aprovada congela os valores comerciais de origem.
             $saleChanged = $review['sold_on'] !== $data['sold_on']
                 || $review['sale_amount_cents'] !== (int) $data['sale_amount_cents'];
@@ -293,7 +302,7 @@ final class RepasseCaseController extends Controller
             }
 
             $buyer = trim((string) ($data['buyer_name'] ?? ''));
-            TenantDB::table('repasse_cases')->where('id', $case)->update([
+            $updates = [
                 'sale_amount_cents' => (int) $data['sale_amount_cents'],
                 'sold_on' => $data['sold_on'],
                 'buyer_name' => $buyer !== '' ? $buyer : null,
@@ -301,7 +310,11 @@ final class RepasseCaseController extends Controller
                 'operational_status' => 'sold',
                 'updated_by' => $request->user('api')->id,
                 'updated_at' => now(),
-            ]);
+            ];
+            if (array_key_exists('odometer_at_sale_km', $data)) {
+                $updates['odometer_at_sale_km'] = $data['odometer_at_sale_km'];
+            }
+            TenantDB::table('repasse_cases')->where('id', $case)->update($updates);
 
             // Um só evento auditável para uma única ação de usuário.
             $this->record($case, $request, 'case_sale_completed');
@@ -691,6 +704,8 @@ final class RepasseCaseController extends Controller
             'fipe_queried_at' => $case->fipe_queried_at,
             'odometer_at_purchase_km' => $case->odometer_at_purchase_km === null
                 ? null : (int) $case->odometer_at_purchase_km,
+            'odometer_at_sale_km' => $case->odometer_at_sale_km === null
+                ? null : (int) $case->odometer_at_sale_km,
             'fuel_type' => $case->fuel_type,
             'purchase_location' => $case->purchase_location,
             'seller_name' => $case->seller_name,

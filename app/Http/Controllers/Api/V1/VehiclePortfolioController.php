@@ -146,6 +146,10 @@ final class VehiclePortfolioController extends Controller
                 break;
         }
 
+        if (($filters['operational_status'] ?? 'all') !== 'all') {
+            $query->where('c.operational_status', $filters['operational_status']);
+        }
+
         // A period is a useful fleet snapshot when it includes a vehicle
         // created, purchased, sold, delivered or financially moved in the
         // selected interval. This also makes dashboard links meaningful for

@@ -21,6 +21,10 @@ final class VehiclePortfolioIndexRequest extends FormRequest
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'status' => ['sometimes', Rule::in(['all', 'draft', 'sold', 'archived'])],
+            'operational_status' => ['sometimes', Rule::in([
+                'all', 'ready_for_sale', 'awaiting_documents', 'awaiting_paint',
+                'awaiting_mechanics', 'awaiting_tow', 'sold', 'completed',
+            ])],
             'attention' => ['sometimes', Rule::in([
                 'all', 'overdue', 'open_tasks', 'missing_documents',
                 'incomplete_profile', 'planned_expenses',
