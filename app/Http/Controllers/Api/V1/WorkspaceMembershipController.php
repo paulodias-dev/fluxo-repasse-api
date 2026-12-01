@@ -90,6 +90,25 @@ final class WorkspaceMembershipController extends Controller
         return $this->reply(['message' => 'Convite aceito.']);
     }
 
+    public function decline(Request $request, int $invitation): JsonResponse
+    {
+        $this->pilot->decline($request->user('api'), $invitation);
+        return $this->reply(['message' => 'Convite recusado.']);
+    }
+
+    public function roles(Request $request): JsonResponse
+    {
+        return $this->reply(['data' => $this->pilot->roleOptions($request->user('api'))]);
+    }
+
+    public function assign(Request $request, int $member): JsonResponse
+    {
+        $data = $request->validate(['role_ids' => ['required', 'array', 'min:1', 'max:20'],
+            'role_ids.*' => ['required', 'integer', 'min:1', 'distinct']]);
+        $this->pilot->assign($request->user('api'), $member, $data['role_ids']);
+        return $this->reply(['message' => 'Papéis atualizados.']);
+    }
+
     public function members(Request $request): JsonResponse
     {
         return $this->reply(['data' => $this->pilot->members($request->user('api'))]);

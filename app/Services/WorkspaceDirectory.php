@@ -17,7 +17,11 @@ final class WorkspaceDirectory
             return $q->where('users.tenant_id', $tenant);
         }
 
-        return $q->whereExists(function ($m) use ($tenant): void {
+        return $q->whereExists(function ($home): void {
+            $home->selectRaw('1')->from('workspace_memberships as hm')
+                ->whereColumn('hm.user_id', 'users.id')->whereColumn('hm.tenant_id', 'users.tenant_id')
+                ->where('hm.state', 'active')->whereNull('hm.revoked_at');
+        })->whereExists(function ($m) use ($tenant): void {
             $m->selectRaw('1')->from('workspace_memberships as wm')
                 ->whereColumn('wm.user_id', 'users.id')->where('wm.tenant_id', $tenant)
                 ->where('wm.state', 'active')->whereNull('wm.revoked_at');

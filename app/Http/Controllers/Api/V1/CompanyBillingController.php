@@ -29,16 +29,18 @@ final class CompanyBillingController
         $v=$request->validate(['plan_id'=>'required|integer']);
         $user=$request->user('api');
         abort_unless($user->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
-        $sub=DB::transaction(function () use ($v) {
+        $secondary = (int) $user->tenant_id !== TenantContext::requireId();
+        $sub=DB::transaction(function () use ($v, $secondary) {
             $tenant=TenantContext::requireId();
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             $open=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->whereNotIn('status',['cancelled','expired'])->first();
             if ($open) {
+                abort_if($secondary && $open->environment !== 'test', 403, 'Espaços adicionais só utilizam o gateway de teste nesta versão.');
                 abort_if((int)$open->plan_id !== (int)$v['plan_id'],409,'Já existe uma assinatura em andamento.');
                 return $open;
             }
             $p=DB::table('saas_plans')->where('id',$v['plan_id'])->where('available',true)->where('monthly_cents','>',0)->firstOrFail();
-            $g=DB::table('saas_gateways')->where('active',true)->first();
+            $g=DB::table('saas_gateways')->where('active',true)->when($secondary, fn ($q) => $q->where('environment', 'test'))->first();
             abort_unless($g,503,'Mercado Pago não configurado.');
             $id=(string)Str::uuid();
             DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'monthly_cents'=>$p->monthly_cents,
@@ -73,9 +75,11 @@ final class CompanyBillingController
     {
         abort_unless($request->user('api')->roles()->where('roles.tenant_id',TenantContext::requireId())
             ->where('slug','tenant_admin')->exists(),403);
-        return DB::transaction(function () use ($subscription) {
+        $secondary = (int) $request->user('api')->tenant_id !== TenantContext::requireId();
+        return DB::transaction(function () use ($subscription, $secondary) {
             $sub=DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())
                 ->where('id',$subscription)->lockForUpdate()->firstOrFail();
+            abort_if($secondary && $sub->environment !== 'test', 403, 'Espaços adicionais só utilizam o gateway de teste nesta versão.');
             if ($sub->status !== 'cancelled' && $sub->provider_id) {
                 $remote=MercadoSubscriptions::call($sub->environment,'put','/preapproval/'.rawurlencode($sub->provider_id),['status'=>'cancelled']);
                 abort_unless(($remote['status'] ?? null) === 'cancelled',502);

@@ -81,6 +81,11 @@ final class AccessManagementController extends Controller
             }
             $permissionIds = Permission::query()->whereIn('key', $data['permissions'])->pluck('id')->all();
             $target->permissions()->sync($permissionIds);
+            // Invalidate context JWTs for secondary role members, independently of identity version.
+            DB::table('workspace_memberships')->where('tenant_id', $tenantId)
+                ->whereIn('user_id', DB::table('workspace_membership_roles')->where('tenant_id', $tenantId)
+                    ->where('role_id', $target->id)->select('user_id'))
+                ->update(['context_version' => DB::raw('context_version + 1'), 'updated_at' => now()]);
             // Alterações de privilégios invalidam tokens dos usuários afetados.
             User::query()->whereHas('roles', fn ($q) => $q->whereKey($target->id))
                 ->increment('auth_version');

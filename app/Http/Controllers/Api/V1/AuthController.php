@@ -179,6 +179,7 @@ final class AuthController extends Controller
                 'permissions' => $user->grantedPermissions(),
                 'roles' => $user->roles()->pluck('slug')->values()->all(),
                 'tenant_id' => \App\Support\TenantContext::requireId(),
+                'primary_workspace_id' => (int) $user->tenant_id,
                 'tenant' => Tenant::query()->whereKey(\App\Support\TenantContext::requireId())->first(['id', 'name', 'slug']),
                 'access_diagnostic' => $this->diagnostic($user),
             ],
@@ -190,9 +191,10 @@ final class AuthController extends Controller
     {
         $profile = $request->validated('usage_profile');
         $saved = DB::transaction(function () use ($request, $profile): string {
-            $user = User::query()->whereKey($request->user('api')->getKey())->lockForUpdate()->firstOrFail();
+            $user = User::withoutGlobalScope('tenant')->whereKey($request->user('api')->getKey())->lockForUpdate()->firstOrFail();
             $version = JWTAuth::parseToken()->getPayload()->get('av');
-            if (! $user->is_active || $user->privacy_closed_at !== null || ! is_int($version) || $version !== (int) $user->auth_version) {
+            if (! $user->is_active || $user->privacy_closed_at !== null || ! is_int($version) || $version !== (int) $user->auth_version ||
+                ! \App\Services\WorkspacePilot::allowsSession($user, \App\Support\TenantContext::requireId(), JWTAuth::parseToken()->getPayload()->get('wsv'))) {
                 throw new AuthenticationException('Sessão inválida.');
             }
             if ($user->usage_profile !== $profile) {
@@ -217,7 +219,12 @@ final class AuthController extends Controller
         ]);
 
         $preferences = DB::transaction(function () use ($request, $changes): array {
-            $user = User::query()->whereKey($request->user('api')->getKey())->lockForUpdate()->firstOrFail();
+            $user = User::withoutGlobalScope('tenant')->whereKey($request->user('api')->getKey())->lockForUpdate()->firstOrFail();
+            $payload = JWTAuth::parseToken()->getPayload();
+            if (! is_int($payload->get('av')) || (int) $user->auth_version !== $payload->get('av') ||
+                ! \App\Services\WorkspacePilot::allowsSession($user, \App\Support\TenantContext::requireId(), $payload->get('wsv'))) {
+                throw new AuthenticationException('Sessão inválida.');
+            }
             $preferences = array_replace($this->defaultPreferences(), $user->preferences ?? [], $changes);
             $user->preferences = $preferences;
             $user->save();
@@ -393,11 +400,12 @@ final class AuthController extends Controller
 
         // A atualização da senha, versão de sessão e auditoria são atômicas.
         DB::transaction(function () use ($user, $data, $request): void {
-            $current = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $current = User::withoutGlobalScope('tenant')->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $tokenVersion = JWTAuth::parseToken()->getPayload()->get('av');
 
             if (! $current->is_active || ! is_int($tokenVersion) ||
-                $tokenVersion !== (int) $current->auth_version) {
+                $tokenVersion !== (int) $current->auth_version ||
+                ! \App\Services\WorkspacePilot::allowsSession($current, \App\Support\TenantContext::requireId(), JWTAuth::parseToken()->getPayload()->get('wsv'))) {
                 throw new AuthenticationException('Sessão inválida.');
             }
 
