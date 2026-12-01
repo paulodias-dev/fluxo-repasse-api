@@ -213,8 +213,7 @@ final class CaseWorkController extends Controller
     private function validateAssignment(?int $id): void
     {
         if ($id === null) return;
-        $user = User::query()->find($id);
-        if (! $user || ! $user->is_active || ! $user->hasPermission('cases.manage')) {
+        if (! \App\Services\WorkspaceDirectory::can($id, 'cases.manage')) {
             throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso ao módulo.']);
         }
     }

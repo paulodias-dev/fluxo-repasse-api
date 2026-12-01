@@ -80,9 +80,7 @@ final class ChecklistWorkspaceController extends Controller
                 throw ValidationException::withMessages(['items' => 'Informe uma descrição válida para cada item.']);
             }
             if (isset($item['assigned_to'])) {
-                $user = \App\Models\User::query()->where('tenant_id', TenantContext::requireId())
-                    ->where('is_active', true)->find($item['assigned_to']);
-                if (! $user || ! $user->hasPermission('cases.manage')) {
+                if (! \App\Services\WorkspaceDirectory::can((int) $item['assigned_to'], 'cases.manage')) {
                     throw ValidationException::withMessages(['items' => 'Responsável sem acesso à operação.']);
                 }
             }
@@ -167,9 +165,7 @@ final class ChecklistWorkspaceController extends Controller
                 ->where('checklist_set_id', $set === 0 ? null : $set)
                 ->where('id', $item)->lockForUpdate()->firstOrFail();
             if (isset($data['assigned_to'])) {
-                $user = \App\Models\User::query()->where('tenant_id', TenantContext::requireId())
-                    ->where('is_active', true)->find($data['assigned_to']);
-                if (! $user || ! $user->hasPermission('cases.manage')) {
+                if (! \App\Services\WorkspaceDirectory::can((int) $data['assigned_to'], 'cases.manage')) {
                     throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso.']);
                 }
             }

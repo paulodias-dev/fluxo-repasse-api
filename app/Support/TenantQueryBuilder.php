@@ -122,10 +122,24 @@ final class TenantQueryBuilder extends Builder
             $alias = TenantDB::qualifierFor($table);
             if ($alias !== null && $this->tenantId !== null) {
                 $last = $this->joins[count($this->joins) - 1];
-                $last->where($alias.'.tenant_id', '=', $this->tenantId);
-                // parent::join já copiou os bindings. A nova condição ON
-                // precisa ser adicionada também aos bindings do builder pai.
-                $this->addBinding([$this->tenantId], 'join');
+                $before = count($last->getBindings());
+                if (preg_match('/^users(?:\\s|$)/i', trim($table)) && \App\Services\WorkspacePilot::enabled()) {
+                    $tenant = $this->tenantId;
+                    // Historical actor names remain linked to the record, even
+                    // after revocation. This is NOT an active member directory.
+                    $last->where(function ($scope) use ($alias, $tenant): void {
+                        $scope->where($alias.'.tenant_id', $tenant)
+                            ->orWhereExists(function ($membership) use ($alias, $tenant): void {
+                                $membership->selectRaw('1')->from('workspace_memberships as history_membership')
+                                    ->whereColumn('history_membership.user_id', $alias.'.id')
+                                    ->where('history_membership.tenant_id', $tenant);
+                            });
+                    });
+                } else {
+                    $last->where($alias.'.tenant_id', '=', $this->tenantId);
+                }
+                // parent::join copied the original bindings before this scope.
+                $this->addBinding(array_slice($last->getBindings(), $before), 'join');
             }
         }
 

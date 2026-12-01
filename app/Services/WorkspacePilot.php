@@ -32,6 +32,71 @@ final class WorkspacePilot
             'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
+            'api.v1.billing.overview',
+            'api.v1.cases.checklist',
+            'api.v1.cases.checklist.store',
+            'api.v1.cases.checklist.update',
+            'api.v1.cases.closeout.review',
+            'api.v1.cases.complete',
+            'api.v1.cases.events',
+            'api.v1.cases.evidence',
+            'api.v1.cases.evidence.archive',
+            'api.v1.cases.evidence.download',
+            'api.v1.cases.evidence.replace',
+            'api.v1.cases.evidence.store',
+            'api.v1.cases.evidence.update',
+            'api.v1.cases.finance.categories',
+            'api.v1.cases.finance.categories.store',
+            'api.v1.cases.finance.categories.update',
+            'api.v1.cases.finance.entries',
+            'api.v1.cases.finance.entries.documents.attach',
+            'api.v1.cases.finance.entries.documents.detach',
+            'api.v1.cases.finance.entries.documents.download',
+            'api.v1.cases.finance.entries.events',
+            'api.v1.cases.finance.entries.realize',
+            'api.v1.cases.finance.entries.replace',
+            'api.v1.cases.finance.entries.show',
+            'api.v1.cases.finance.entries.store',
+            'api.v1.cases.finance.entries.void',
+            'api.v1.cases.finance.export',
+            'api.v1.cases.finance.report',
+            'api.v1.cases.finance.summary',
+            'api.v1.cases.fuel.index',
+            'api.v1.cases.fuel.update',
+            'api.v1.cases.notes',
+            'api.v1.cases.notes.store',
+            'api.v1.cases.parties.attach',
+            'api.v1.cases.parties.detach',
+            'api.v1.cases.partnerships.destroy',
+            'api.v1.cases.partnerships.index',
+            'api.v1.cases.partnerships.store',
+            'api.v1.cases.sale.complete',
+            'api.v1.cases.tasks',
+            'api.v1.cases.tasks.store',
+            'api.v1.cases.tasks.update',
+            'api.v1.operations.agenda.attach',
+            'api.v1.operations.agenda.attachments',
+            'api.v1.operations.agenda.index',
+            'api.v1.operations.agenda.show',
+            'api.v1.operations.agenda.store',
+            'api.v1.operations.agenda.update',
+            'api.v1.operations.assignees',
+            'api.v1.operations.dashboard',
+            'api.v1.operations.expense_categories',
+            'api.v1.operations.export',
+            'api.v1.operations.native_bi',
+            'api.v1.operations.task',
+            'api.v1.operations.tasks',
+            'api.v1.operations.vehicles',
+            'api.v1.parties.events',
+            'api.v1.parties.index',
+            'api.v1.parties.links.index',
+            'api.v1.parties.links.store',
+            'api.v1.parties.links.update',
+            'api.v1.parties.show',
+            'api.v1.parties.status',
+            'api.v1.parties.store',
+            'api.v1.parties.update',
         );
     }
 
@@ -194,6 +259,7 @@ final class WorkspacePilot
                     'kind' => $m->kind ?? 'legacy', 'membership_id' => (int) $m->membership_id,
                     'roles' => $roles->pluck('r.slug')->all(), 'current' => $id === TenantContext::requireId(),
                     'primary' => $primary,
+                    'can_manage_members' => $this->canManage($user, $id),
                 ];
             })->values()->all();
     }
@@ -211,19 +277,23 @@ final class WorkspacePilot
         }, 3);
     }
 
+    private function canManage(User $user, int $tenant): bool
+    {
+        $profile = DB::table('workspace_profiles')->where('tenant_id', $tenant)->first();
+        if ($profile?->kind === 'personal') return false;
+        if ($profile && (int) $profile->owner_user_id !== (int) $user->id) return false;
+        if (! $profile && (int) $user->tenant_id !== $tenant) return false;
+        $pivot = (int) $user->tenant_id === $tenant ? 'role_user' : 'workspace_membership_roles';
+        $roles = DB::table($pivot.' as ru')->join('roles as r', 'r.id', '=', 'ru.role_id')
+            ->where('ru.user_id', $user->id)->where('r.tenant_id', $tenant)->where('r.slug', 'tenant_admin');
+        if ($pivot === 'workspace_membership_roles') $roles->where('ru.tenant_id', $tenant);
+        return $roles->exists() && WorkspaceDirectory::can((int) $user->id, 'users.manage', $tenant);
+    }
+
     private function assertManager(User $user, int $tenant): void
     {
         $this->assertEnabled($user);
-        $profile = DB::table('workspace_profiles')->where('tenant_id', $tenant)->first();
-        abort_if($profile?->kind === 'personal', 403, 'Carteira pessoal não recebe membros no piloto.');
-        if ($profile) {
-            abort_unless((int) $profile->owner_user_id === (int) $user->id
-                && $user->roles()->where('roles.tenant_id', $tenant)->where('slug', 'tenant_admin')->exists()
-                && $user->hasPermission('users.manage'), 403);
-        } else {
-            abort_unless((int) $user->tenant_id === $tenant && $user->roles()->where('roles.tenant_id', $tenant)
-                ->where('slug', 'tenant_admin')->exists() && $user->hasPermission('users.manage'), 403);
-        }
+        abort_unless($this->canManage($user, $tenant), 403);
     }
 
     public function invite(User $actor, string $email): void
@@ -282,6 +352,10 @@ final class WorkspacePilot
                 && $issuerRole->where('r.tenant_id', $tenant)->where('r.slug', 'tenant_admin')->exists()
                 && (! $profile || ($profile->kind === 'company' && (int) $profile->owner_user_id === (int) $issuer->id)), 404);
             $role = DB::table('roles')->where('tenant_id', $tenant)->where('slug', 'tenant_user')->firstOrFail();
+            abort_unless($this->canManage($issuer, $tenant), 404);
+            foreach (DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')->where('pr.role_id', $role->id)->pluck('p.key') as $permission) {
+                abort_unless(WorkspaceDirectory::can((int) $issuer->id, $permission, $tenant), 404);
+            }
             $this->grant($user, $tenant, (int) $role->id, 'pilot_invitation');
             DB::table('workspace_member_invitations')->where('id', $invite->id)->update([
                 'state' => 'accepted', 'resolved_at' => now(), 'updated_at' => now(),
@@ -297,7 +371,8 @@ final class WorkspacePilot
         return DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.tenant_id', $tenant)->where('m.state', 'active')->whereNull('m.revoked_at')
             ->whereNull('u.privacy_closed_at')->where('u.is_active', true)
-            ->orderBy('m.id')->get(['m.id', 'u.name', 'm.origin', 'm.joined_at'])->all();
+            ->orderBy('m.id')->get(['m.id', 'u.name', 'm.origin', 'm.joined_at'])
+            ->map(fn ($member) => [...(array) $member, 'can_revoke' => $member->origin === 'pilot_invitation'])->all();
     }
 
     public function revoke(User $actor, int $membershipId): void

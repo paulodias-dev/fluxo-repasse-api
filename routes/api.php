@@ -512,13 +512,13 @@ Route::prefix('v1')->group(function (): void {
         'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
     ])->group(function (): void {
         // Agenda integrada a tarefas existentes, sempre dentro do tenant validado.
-        Route::get('/calendar', [VehicleAgendaController::class, 'index']);
-        Route::post('/calendar', [VehicleAgendaController::class, 'store'])->middleware('throttle:repasse-admin-write');
-        Route::get('/calendar/{task}', [VehicleAgendaController::class, 'show']);
-        Route::patch('/calendar/{task}', [VehicleAgendaController::class, 'update'])->middleware('throttle:repasse-admin-write');
-        Route::get('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attachments']);
-        Route::post('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attach'])->middleware('throttle:repasse-admin-write');
-        Route::get('/native-bi', [\App\Http\Controllers\Api\V1\NativeBiController::class, 'show'])->middleware('throttle:repasse-admin-read');
+        Route::get('/calendar', [VehicleAgendaController::class, 'index'])->name('api.v1.operations.agenda.index');
+        Route::post('/calendar', [VehicleAgendaController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.agenda.store');
+        Route::get('/calendar/{task}', [VehicleAgendaController::class, 'show'])->name('api.v1.operations.agenda.show');
+        Route::patch('/calendar/{task}', [VehicleAgendaController::class, 'update'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.agenda.update');
+        Route::get('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attachments'])->name('api.v1.operations.agenda.attachments');
+        Route::post('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attach'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.agenda.attach');
+        Route::get('/native-bi', [\App\Http\Controllers\Api\V1\NativeBiController::class, 'show'])->middleware('throttle:repasse-admin-read')->name('api.v1.operations.native_bi');
         Route::get('/expense-categories', [OperationsCenterController::class, 'expenseCategories'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.operations.expense_categories');
         Route::get('/dashboard', [OperationsCenterController::class, 'dashboard'])

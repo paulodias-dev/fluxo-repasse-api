@@ -436,7 +436,7 @@ final class VehicleFinanceController extends Controller
             ]);
         }
         $tenant = \App\Support\TenantContext::requireId();
-        $local = TenantDB::table('users')->where('id', $payer)->where('is_active', true)->exists();
+        $local = \App\Services\WorkspaceDirectory::active($tenant)->where('users.id', $payer)->exists();
         $partner = DB::table('vehicle_access_grants')
             ->where('owner_tenant_id', $tenant)->where('vehicle_id', $case)
             ->where('recipient_id', $payer)->where('status', 'active')

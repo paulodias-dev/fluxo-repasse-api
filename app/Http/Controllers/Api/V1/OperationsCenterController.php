@@ -154,8 +154,7 @@ final class OperationsCenterController extends Controller
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
-        $query = User::query()->where('is_active', true)
-            ->whereHas('roles.permissions', fn ($q) => $q->where('key', 'cases.manage'))
+        $query = \App\Services\WorkspaceDirectory::permitted('cases.manage')
             ->select(['id', 'name'])->orderBy('name')->orderBy('id');
         if (trim($data['search'] ?? '') !== '') {
             $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($data['search']));
