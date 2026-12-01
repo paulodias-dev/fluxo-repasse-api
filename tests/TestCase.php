@@ -6,6 +6,14 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    private int $qaPlateSequence = 0;
+
+    /** Deterministic valid plates for unrelated vehicle fixtures; never mutates HTTP requests. */
+    protected function qaVehiclePlate(): string
+    {
+        return sprintf('QAT%04d', ++$this->qaPlateSequence);
+    }
+
     /**
      * Testes legados podem arquivar sem perder a proteção SHA/transação.
      * Não use PATCH status=archived: este atalho foi desabilitado na Macro 54.

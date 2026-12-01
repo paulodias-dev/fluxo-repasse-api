@@ -39,7 +39,7 @@ final class RepasseCaseController extends Controller
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = TenantDB::table('repasse_cases')->select([
-            'id', 'title', 'description', 'status', 'operational_status', 'plate', 'brand', 'model',
+            'id', 'title', 'description', 'status', 'operational_status', 'plate', 'brand', 'model', 'purpose',
             'purchased_on', 'purchase_amount_cents', 'sale_amount_cents', 'created_at', 'updated_at',
         ]);
         $query->whereNull('admin_deleted_at');
@@ -348,7 +348,7 @@ final class RepasseCaseController extends Controller
     public function store(Request $request): JsonResponse
     {
         $this->rejectUnknown($request, ['title', 'description', 'plate', 'chassis', 'brand',
-            'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location',
+            'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'purpose',
             'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
             'purchase_amount_cents', 'sale_amount_cents', 'request_key', 'fipe_quote_token',
             'odometer_at_purchase_km', 'fuel_type', 'operational_status']);
@@ -356,6 +356,7 @@ final class RepasseCaseController extends Controller
             'title' => ['required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'plate' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'purpose' => ['sometimes', 'required', 'string', Rule::in(['personal', 'commercial'])],
             'chassis' => ['sometimes', 'nullable', 'string', 'max:30'],
             'brand' => ['sometimes', 'nullable', 'string', 'max:100'],
             'model' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -408,7 +409,13 @@ final class RepasseCaseController extends Controller
                     return ['id' => (int) $existing->repasse_case_id, 'new' => false];
                 }
             }
-            if ($data['plate'] !== null) $this->assertNoDuplicateActivePlate($data['plate']);
+            // Keep exact retries of legacy creates valid; reject every new record without a definitive plate.
+            if ($data['plate'] === null) {
+                throw ValidationException::withMessages(['plate' => 'Informe a placa definitiva do veículo.']);
+            }
+            if (empty($data['sold_on'])) {
+                $this->assertNoDuplicateActivePlate($data['plate']);
+            }
             $fipe = [];
             if ($quoteToken !== null) {
                 $quote = $this->vehicleLookup->claimQuote($quoteToken,
@@ -438,7 +445,7 @@ final class RepasseCaseController extends Controller
                 'updated_by' => $request->user('api')->id,
                 'created_at' => now(), 'updated_at' => now(),
             ] + array_intersect_key($data, array_flip([
-                'plate', 'chassis', 'brand', 'model', 'model_year',
+                'plate', 'chassis', 'brand', 'model', 'model_year', 'purpose',
                 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name',
                 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
                 'purchase_amount_cents', 'sale_amount_cents',
@@ -464,7 +471,7 @@ final class RepasseCaseController extends Controller
         $normalized = VehicleLookupService::normalizePlate($plate);
         if ($normalized === null) {
             throw ValidationException::withMessages([
-                'plate' => 'Placa inválida. Informe AAA1234 ou AAA1A23, ou deixe sem placa.',
+                'plate' => 'Placa inválida. Informe AAA1234 ou AAA1A23.',
             ]);
         }
         return $normalized;
@@ -473,7 +480,8 @@ final class RepasseCaseController extends Controller
     private function assertNoDuplicateActivePlate(string $plate, ?int $exceptId = null): void
     {
         $query = TenantDB::table('repasse_cases')
-            ->where('plate', $plate)->where('status', 'draft');
+            ->where('plate', $plate)->where('status', 'draft')
+            ->whereNull('sold_on')->whereNull('admin_deleted_at');
         if ($exceptId !== null) $query->where('id', '!=', $exceptId);
         if ($query->exists()) {
             throw ValidationException::withMessages([
@@ -484,13 +492,14 @@ final class RepasseCaseController extends Controller
 
     public function update(Request $request, int $case): JsonResponse
     {
-        $this->rejectUnknown($request, ['title', 'description', 'status', 'operational_status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type']);
+        $this->rejectUnknown($request, ['title', 'description', 'status', 'operational_status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type', 'purpose']);
         $data = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'status' => ['sometimes', Rule::in(['draft', 'archived'])],
             'operational_status' => ['sometimes', Rule::in(self::OPERATIONAL_STATUSES)],
             'plate' => ['sometimes', 'nullable', 'string','max:10'],
+            'purpose' => ['sometimes', 'required', 'string', Rule::in(['personal', 'commercial'])],
             'chassis' => ['sometimes', 'nullable', 'string','max:30'],
             'brand' => ['sometimes', 'nullable', 'string','max:100'],
             'model' => ['sometimes', 'nullable', 'string','max:120'],
@@ -518,7 +527,7 @@ final class RepasseCaseController extends Controller
         }
         $changed = DB::transaction(function () use ($request, $case, $data): bool {
             DB::table('tenants')->where('id', TenantContext::requireId())->lockForUpdate()->first();
-            $current = TenantDB::table('repasse_cases')->where('id', $case)->lockForUpdate()->first();
+            $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
             if (! $current) abort(404);
             $title = array_key_exists('title', $data) ? trim($data['title']) : $current->title;
             if (mb_strlen($title) < 2) {
@@ -538,7 +547,13 @@ final class RepasseCaseController extends Controller
             if ($newStatus === 'draft' && ! $sold && ($current->status !== 'draft' || $current->sold_on)) {
                 \App\Services\CompanyPlan::check();
             }
-            if ($newPlate && $newStatus === 'draft') $this->assertNoDuplicateActivePlate($newPlate, $case);
+            if ($current->plate !== null && $newPlate === null) {
+                throw ValidationException::withMessages(['plate' => 'Não é permitido remover uma placa já cadastrada.']);
+            }
+            if ($newStatus === 'draft' && ! $sold && $newPlate === null && ($current->status !== 'draft' || $current->sold_on)) {
+                throw ValidationException::withMessages(['plate' => 'Informe a placa antes de reativar o veículo.']);
+            }
+            if ($newPlate && $newStatus === 'draft' && ! $sold) $this->assertNoDuplicateActivePlate($newPlate, $case);
             $description = array_key_exists('description', $data) ? $data['description'] : $current->description;
             $status = $data['status'] ?? $current->status;
             if ($status === 'archived' && $current->status !== 'archived') {
@@ -556,7 +571,7 @@ final class RepasseCaseController extends Controller
             }
             $profileUpdates = [];
             foreach (['plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents',
-                'odometer_at_purchase_km', 'fuel_type'] as $field) {
+                'odometer_at_purchase_km', 'fuel_type', 'purpose'] as $field) {
                 if (array_key_exists($field, $data) &&
                     (string) ($data[$field] ?? '') !== (string) ($current->{$field} ?? '')) {
                     $profileUpdates[$field] = $data[$field];
@@ -701,6 +716,7 @@ final class RepasseCaseController extends Controller
             'created_at' => $case->created_at,
             'updated_at' => $case->updated_at, 'parties' => $parties,
             'plate' => $case->plate,
+            'purpose' => $case->purpose,
             'chassis' => $case->chassis,
             'brand' => $case->brand,
             'model' => $case->model,

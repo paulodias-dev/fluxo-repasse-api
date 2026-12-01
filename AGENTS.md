@@ -288,3 +288,6 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 
 ## Macro 02 — cadastro progressivo (incremento parcial)
 - O perfil de utilização particular/repassador/lojista é descritivo e opcional; nunca confundir com papel, permissão ou verificação profissional. Cadastro sem empresa cria ambiente inicial isolado; legado mantém nome informado. Não apresentar esse ambiente como carteira multiworkspace até adequação integral. Toda segurança de tenant único permanece vigente. Testar migration e regressão de cadastro/ACL antes de merge.
+
+## Macro 02 — identificação veicular
+- Novas fichas exigem placa definitiva; replay exato de cadastro antigo permanece idempotente. Legados sem placa mantêm histórico e podem ser regularizados; reativação exige placa e não se permite remover placa existente. Unicidade ativa por tenant considera draft sem sold_on e sem exclusão administrativa, sob lock. Finalidade personal/commercial descritiva, opcional em clientes antigos; não inferir nem transferir automaticamente. Não alterar autorização de tenant. Verificar fixtures, MySQL concorrente e clientes antes de merge.
