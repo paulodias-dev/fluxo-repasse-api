@@ -265,13 +265,21 @@ final class RepasseCaseController extends Controller
     public function completeSale(Request $request, int $case): JsonResponse
     {
         $this->rejectUnknown($request, [
-            'sale_amount_cents', 'sold_on', 'buyer_name',
+            'sale_amount_cents', 'sold_on', 'buyer_name', 'buyer_cpf', 'buyer_phone',
             'expected_closeout_sha256', 'acknowledge_pending', 'odometer_at_sale_km',
+        ]);
+        $request->merge([
+            'buyer_cpf' => $request->filled('buyer_cpf')
+                ? preg_replace('/\D+/', '', (string) $request->input('buyer_cpf')) : null,
+            'buyer_phone' => $request->filled('buyer_phone')
+                ? preg_replace('/\D+/', '', (string) $request->input('buyer_phone')) : null,
         ]);
         $data = $request->validate([
             'sale_amount_cents' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'sold_on' => ['required', 'date_format:Y-m-d'],
             'buyer_name' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'buyer_cpf' => ['sometimes', 'nullable', 'regex:/^\d{11}$/'],
+            'buyer_phone' => ['sometimes', 'nullable', 'regex:/^\d{10,11}$/'],
             'odometer_at_sale_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
             'expected_closeout_sha256' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'acknowledge_pending' => ['required', 'boolean'],
@@ -306,6 +314,8 @@ final class RepasseCaseController extends Controller
                 'sale_amount_cents' => (int) $data['sale_amount_cents'],
                 'sold_on' => $data['sold_on'],
                 'buyer_name' => $buyer !== '' ? $buyer : null,
+                'buyer_cpf' => $data['buyer_cpf'] ?? null,
+                'buyer_phone' => $data['buyer_phone'] ?? null,
                 'status' => 'archived',
                 'operational_status' => 'sold',
                 'updated_by' => $request->user('api')->id,
@@ -710,6 +720,8 @@ final class RepasseCaseController extends Controller
             'purchase_location' => $case->purchase_location,
             'seller_name' => $case->seller_name,
             'buyer_name' => $case->buyer_name,
+            'buyer_cpf' => $case->buyer_cpf,
+            'buyer_phone' => $case->buyer_phone,
             'purchased_on' => $case->purchased_on,
             'delivered_on' => $case->delivered_on,
             'sold_on' => $case->sold_on,

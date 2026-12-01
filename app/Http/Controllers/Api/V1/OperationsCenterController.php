@@ -65,6 +65,14 @@ final class OperationsCenterController extends Controller
             'checklist_done' => TenantDB::table('repasse_case_checklist')->whereNotNull('checked_at')->count(),
             'evidence_total' => TenantDB::table('repasse_case_evidence')->whereNull('archived_at')->count(),
         ];
+        $operationalCounts = TenantDB::table('repasse_cases')
+            ->whereNull('admin_deleted_at')->where('status', 'draft')
+            ->selectRaw('operational_status, COUNT(*) AS total')
+            ->groupBy('operational_status')->pluck('total', 'operational_status');
+        $stats['vehicles_ready_for_sale'] = (int) ($operationalCounts['ready_for_sale'] ?? 0);
+        $stats['vehicles_awaiting_mechanics'] = (int) ($operationalCounts['awaiting_mechanics'] ?? 0);
+        $stats['vehicles_awaiting_paint'] = (int) ($operationalCounts['awaiting_paint'] ?? 0);
+        $stats['vehicles_awaiting_documents'] = (int) ($operationalCounts['awaiting_documents'] ?? 0);
         $stats['tasks_open'] = TenantDB::table('repasse_case_tasks')
             ->whereIn('status', ['pending', 'doing'])
             ->when($period, fn ($query) => $query->whereBetween('due_on', [$from, $to]))
