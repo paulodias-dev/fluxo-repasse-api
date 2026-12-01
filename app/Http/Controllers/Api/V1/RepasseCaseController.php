@@ -547,7 +547,7 @@ final class RepasseCaseController extends Controller
             if ($newStatus === 'draft' && ! $sold && ($current->status !== 'draft' || $current->sold_on)) {
                 \App\Services\CompanyPlan::check();
             }
-            if ($current->plate !== null && $newPlate === null) {
+            if (trim((string) $current->plate) !== '' && $newPlate === null) {
                 throw ValidationException::withMessages(['plate' => 'Não é permitido remover uma placa já cadastrada.']);
             }
             if ($newStatus === 'draft' && ! $sold && $newPlate === null && ($current->status !== 'draft' || $current->sold_on)) {
