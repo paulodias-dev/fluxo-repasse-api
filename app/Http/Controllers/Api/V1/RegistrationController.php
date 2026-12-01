@@ -21,6 +21,7 @@ final class RegistrationController extends Controller
         $result = $this->registrations->register($request->validated(), $request);
 
         if ($result['verification_token'] === null) {
+            app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($result['user']);
             $accessToken = Auth::guard('api')->login($result['user']);
 
             return response()->json([

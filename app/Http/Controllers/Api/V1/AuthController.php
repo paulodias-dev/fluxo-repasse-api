@@ -67,6 +67,7 @@ final class AuthController extends Controller
                 ->header('Cache-Control', 'no-store');
         }
 
+        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
@@ -96,6 +97,7 @@ final class AuthController extends Controller
         if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
         }
+        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
@@ -119,6 +121,7 @@ final class AuthController extends Controller
         if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
         }
+        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
@@ -175,8 +178,8 @@ final class AuthController extends Controller
                 ...$this->profileData($user),
                 'permissions' => $user->grantedPermissions(),
                 'roles' => $user->roles()->pluck('slug')->values()->all(),
-                'tenant_id' => (int) $user->tenant_id,
-                'tenant' => Tenant::query()->whereKey($user->tenant_id)->first(['id', 'name', 'slug']),
+                'tenant_id' => \App\Support\TenantContext::requireId(),
+                'tenant' => Tenant::query()->whereKey(\App\Support\TenantContext::requireId())->first(['id', 'name', 'slug']),
                 'access_diagnostic' => $this->diagnostic($user),
             ],
         ])->header('Cache-Control', 'no-store');
@@ -357,9 +360,7 @@ final class AuthController extends Controller
             $tenantId = $payload->get('tid');
 
             if (! $user || $user->privacy_closed_at !== null || ! $user->is_active || ! is_int($version) || $version !== (int) $user->auth_version ||
-                ! is_int($tenantId) || (int) $user->tenant_id !== $tenantId ||
-                ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists() ||
-                ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, $tenantId)) {
+                ! is_int($tenantId) || ! \App\Services\WorkspacePilot::allowsSession($user, $tenantId, $payload->get('wsv'))) {
                 JWTAuth::setToken($token)->invalidate();
 
                 return response()->json(['message' => 'Sessão inválida ou conta desativada.'], 401)

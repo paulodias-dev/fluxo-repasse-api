@@ -48,6 +48,7 @@ final class PublicRegistrationService
                 'terms_version' => config('app.terms_version'),
             ]);
             $user->roles()->sync([$roles['tenant_admin']->id]);
+            WorkspacePilot::classifyNewPrimary($user, ! $companyName);
             app(FinanceCategoryCatalog::class)->ensureForTenant((int) $tenant->id, (int) $user->id);
 
             $token = $requiresVerification ? $this->issueVerificationToken($user) : null;

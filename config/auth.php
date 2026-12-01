@@ -26,6 +26,8 @@ return [
 
     // Staged migration gate for the CURRENT primary workspace only. Never enables switching.
     'require_workspace_membership' => (bool) env('AUTH_REQUIRE_WORKSPACE_MEMBERSHIP', false),
+    // Experimental route allowlist, enforced only in local/testing. Never enables production switching.
+    'workspace_pilot_enabled' => (bool) env('AUTH_WORKSPACE_PILOT_ENABLED', false),
 
     /*
     |--------------------------------------------------------------------------

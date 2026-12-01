@@ -46,6 +46,12 @@ final class PrivacyProfileClosure
                         });
                 })->exists();
             if ($privileged) { $blockers[] = 'administrator_requires_handover'; }
+            if (\App\Services\WorkspacePilot::hasSecondary((int) $user->id, (int) $user->tenant_id)) {
+                $blockers[] = 'workspace_memberships_require_handover';
+            }
+            if (DB::table('workspace_profiles')->where('owner_user_id', $user->id)->exists()) {
+                $blockers[] = 'workspace_ownership_requires_handover';
+            }
             if (DB::table('repasse_cases')->where('tenant_id', $user->tenant_id)
                 ->where('created_by', $user->id)->where('status', 'draft')->whereNull('admin_deleted_at')->exists()) {
                 $blockers[] = 'active_owned_vehicles';

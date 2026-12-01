@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
-use App\Models\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
@@ -25,11 +24,19 @@ final class EnsureCurrentSession
 
         $tenantId = $payload->get('tid');
         if (! is_int($tenantId) || $tenantId <= 0 ||
-            (int) $user->tenant_id !== $tenantId ||
-            ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists() ||
-            ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, $tenantId)) {
+            ! \App\Services\WorkspacePilot::allowsSession($user, $tenantId, $payload->get('wsv'))) {
             return response()->json(['message' => 'Sessão da empresa inválida ou desativada.'], 401)
                 ->header('Cache-Control', 'no-store');
+        }
+
+        if ((int) $user->tenant_id !== $tenantId && ! \App\Services\WorkspacePilot::allowsRoute($request)) {
+            return response()->json(['code' => 'workspace_pilot_route_unavailable',
+                'message' => 'Esta operação ainda não está disponível neste espaço.'], 403)->header('Cache-Control', 'no-store');
+        }
+
+        if (\App\Services\WorkspacePilot::enabled() && $request->routeIs('api.v1.admin.users.store', 'api.v1.admin.invitations.store')
+            && \Illuminate\Support\Facades\DB::table('workspace_profiles')->where('tenant_id', $tenantId)->where('kind', 'personal')->exists()) {
+            return response()->json(['message' => 'Carteira pessoal não recebe membros no piloto.'], 403)->header('Cache-Control', 'no-store');
         }
 
         // Não aceitar tenant_id arbitrário do cliente, inclusive em headers.
