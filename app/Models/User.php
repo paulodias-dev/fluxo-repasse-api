@@ -27,6 +27,10 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
 
     protected static function booted(): void
     {
+        static::created(function (self $user): void {
+            \App\Services\WorkspaceMembershipRegistry::registerPrimary($user);
+        });
+
         static::updating(function (self $user): void {
             if ($user->getRawOriginal('privacy_closed_at') !== null) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['account' => 'Perfil encerrado não pode ser reativado ou alterado.']);
