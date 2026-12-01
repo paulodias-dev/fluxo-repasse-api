@@ -40,7 +40,7 @@ final class UpdateProfileRequest extends FormRequest
             'email' => ['required', 'email', 'max:254', Rule::unique('users', 'email')->ignore($userId)],
             'phone' => ['nullable', 'string', 'max:40'],
             'company_name' => ['nullable', 'string', 'max:255'],
-            'usage_profile' => ['sometimes', 'required', Rule::in(\App\Models\User::USAGE_PROFILES)],
+            'usage_profile' => ['sometimes', 'required', 'string', Rule::in(\App\Models\User::USAGE_PROFILES)],
             'avatar' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120',
                 'dimensions:max_width=2048,max_height=2048'],
             'roles' => ['prohibited'],

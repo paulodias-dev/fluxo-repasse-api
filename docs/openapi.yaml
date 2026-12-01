@@ -1093,6 +1093,29 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           description: Limite de tentativas excedido
+  /auth/profile:
+    post:
+      tags: [Autenticação]
+      summary: Atualizar dados e avatar do próprio perfil
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 255 }
+                email: { type: string, format: email }
+                phone: { type: string, nullable: true, maxLength: 40 }
+                company_name: { type: string, nullable: true, maxLength: 255 }
+                usage_profile: { type: string, enum: [particular, repassador, lojista] }
+                avatar: { type: string, format: binary }
+      responses:
+        '200': { description: Perfil atualizado; novo token quando o e-mail é alterado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /auth/usage-profile:
     patch:
       tags: [Autenticação]

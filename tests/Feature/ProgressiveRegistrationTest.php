@@ -58,6 +58,10 @@ final class ProgressiveRegistrationTest extends TestCase
         $after->assertJsonPath('data.usage_profile', 'lojista')->assertJsonPath('data.tenant_id', $user->tenant_id);
         $this->assertEqualsCanonicalizing($permissions, $after->json('data.permissions'));
         $this->assertEqualsCanonicalizing($roles, $after->json('data.roles'));
+
+        $this->withToken($token)->postJson('/api/v1/auth/profile', [
+            'name' => $payload['name'], 'email' => $payload['email'], 'usage_profile' => 'repassador',
+        ])->assertOk()->assertJsonPath('data.usage_profile', 'repassador');
     }
 
     public function test_profile_rejects_unknown_category_and_privilege_injection(): void

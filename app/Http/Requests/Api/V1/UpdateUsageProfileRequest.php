@@ -16,7 +16,7 @@ final class UpdateUsageProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'usage_profile' => ['required', Rule::in(User::USAGE_PROFILES)],
+            'usage_profile' => ['required', 'string', Rule::in(User::USAGE_PROFILES)],
             'tenant_id' => ['prohibited'],
             'user_id' => ['prohibited'],
             'roles' => ['prohibited'],
