@@ -40,11 +40,15 @@ final class WorkspaceMembershipRegistry
             return false;
         }
 
-        if (! config('auth.require_workspace_membership')) {
-            return true;
+        $membership = DB::table('workspace_memberships')->where('user_id', $user->id)
+            ->where('tenant_id', $tenantId)->first(['state', 'revoked_at']);
+        // Compatibility applies ONLY to a missing row during migration. An
+        // explicitly revoked or invalid grant can never regain access via flag.
+        if ($membership === null) {
+            return ! config('auth.require_workspace_membership');
         }
 
-        return self::primary($user, $tenantId) !== null;
+        return $membership->state === 'active' && $membership->revoked_at === null;
     }
 
     public static function primary(User $user, int $tenantId): ?object

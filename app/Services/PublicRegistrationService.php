@@ -133,6 +133,9 @@ final class PublicRegistrationService
     public function invite(array $data, User $actor, ?Request $request = null): array
     {
         [$invitation, $token] = DB::transaction(function () use ($data, $actor, $request): array {
+            $tenantId = (int) $actor->tenant_id;
+            Tenant::query()->whereKey($tenantId)->where('is_active', true)->lockForUpdate()->firstOrFail();
+            $this->authorizedInvitationRole($tenantId, (int) $actor->id, (int) $data['role_id']);
             TenantInvitation::query()
                 ->where('tenant_id', $actor->tenant_id)
                 ->where('email', $data['email'])
@@ -153,7 +156,7 @@ final class PublicRegistrationService
             $this->events->record('tenant_invitation_created', $request, null, $actor);
 
             return [$invitation, $plainToken];
-        });
+        }, 3);
 
         $tenant = Tenant::query()->findOrFail($actor->tenant_id);
         $notifiable = new User(['email' => $invitation->email, 'name' => $invitation->email]);
@@ -184,15 +187,14 @@ final class PublicRegistrationService
                 ]);
             }
 
-            $tenant = Tenant::query()->whereKey($invitation->tenant_id)->where('is_active', true)->first();
-            $role = Role::query()->whereKey($invitation->role_id)
-                ->where('tenant_id', $invitation->tenant_id)->first();
-            if (! $tenant || ! $role || $role->slug === 'platform_admin') {
+            $tenant = Tenant::query()->whereKey($invitation->tenant_id)->where('is_active', true)->lockForUpdate()->first();
+            if (! $tenant) {
                 throw ValidationException::withMessages([
                     'token' => ['O convite não está mais disponível.'],
                 ]);
             }
 
+            $role = $this->authorizedInvitationRole((int) $tenant->id, (int) $invitation->invited_by, (int) $invitation->role_id);
             $user = User::query()->create([
                 'tenant_id' => $tenant->id,
                 'name' => $data['name'],
@@ -209,7 +211,26 @@ final class PublicRegistrationService
             $this->events->record('tenant_invitation_accepted', $request, $user, null);
 
             return $user;
-        });
+        }, 3);
+    }
+
+    /** Recheck the grant at both issue and redemption; old invitations are not permanent privileges. */
+    private function authorizedInvitationRole(int $tenantId, int $actorId, int $roleId): Role
+    {
+        $actor = User::query()->where('tenant_id', $tenantId)->whereKey($actorId)->lockForUpdate()->first();
+        $role = Role::query()->where('tenant_id', $tenantId)->whereKey($roleId)->lockForUpdate()->first();
+        if (! $actor || ! WorkspaceMembershipRegistry::allowsPrimary($actor, $tenantId) ||
+            ! $role || $role->slug === 'platform_admin') {
+            throw ValidationException::withMessages(['token' => 'O convite não está mais disponível.']);
+        }
+
+        $allowed = $actor->grantedPermissions();
+        if (! in_array('users.manage', $allowed, true) ||
+            $role->permissions()->pluck('key')->diff($allowed)->isNotEmpty()) {
+            throw ValidationException::withMessages(['token' => 'O convite não está mais disponível.']);
+        }
+
+        return $role;
     }
 
     private function issueVerificationToken(User $user): string

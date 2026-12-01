@@ -67,9 +67,6 @@ final class AuthController extends Controller
                 ->header('Cache-Control', 'no-store');
         }
 
-        if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
-            return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
-        }
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),

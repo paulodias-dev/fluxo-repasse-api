@@ -62,7 +62,9 @@ final class WorkspaceMembershipTest extends TestCase
         $token = auth('api')->login($user);
         $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk();
         WorkspaceMembershipRegistry::revokeAll((int) $user->id, now());
+        config()->set('auth.require_workspace_membership', false);
         $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        config()->set('auth.require_workspace_membership', true);
         $this->withToken($token)->postJson('/api/v1/auth/refresh')->assertUnauthorized();
         $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Senha-Forte-123!'])->assertForbidden();
         $this->assertDatabaseHas('workspace_memberships', ['user_id' => $user->id, 'tenant_id' => $tenant->id, 'state' => 'revoked']);

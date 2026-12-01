@@ -49,6 +49,8 @@ final class PrivacyProfileClosureTest extends TestCase
         $this->assertFalse($closed->is_active);
         $this->assertNotSame($user->email,$closed->email);
         $this->assertNotNull($closed->privacy_closed_at);
+        $this->assertDatabaseHas('workspace_memberships', ['user_id' => $closed->id, 'tenant_id' => $closed->tenant_id, 'state' => 'revoked']);
+        $this->assertDatabaseHas('workspace_memberships', ['user_id' => $other->id, 'tenant_id' => $other->tenant_id, 'state' => 'active']);
         $this->assertTrue($other->fresh()->is_active);
         $this->assertSame('profile_closed',$service->inspect($id,true)['status']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
