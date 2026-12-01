@@ -1,0 +1,4505 @@
+{
+  "schema": "fluxo-repasse-backlog-v1",
+  "baseline": "1.0",
+  "date": "2026-12-01",
+  "repositories": [
+    "fluxo-repasse-api",
+    "fluxo-repasse-app",
+    "fluxo-repasse-flutter",
+    "fluxo-repasse-admin"
+  ],
+  "macro_dependencies": {
+    "01": [],
+    "02": [
+      "01"
+    ],
+    "03": [
+      "02"
+    ],
+    "04": [
+      "02",
+      "03"
+    ],
+    "05": [
+      "02",
+      "03",
+      "04"
+    ],
+    "06": [
+      "02",
+      "03",
+      "04",
+      "05"
+    ],
+    "REL": [
+      "06"
+    ],
+    "V11": [
+      "REL"
+    ],
+    "V12": [
+      "V11"
+    ],
+    "V20": [
+      "V12"
+    ],
+    "V21": [
+      "V20"
+    ],
+    "V30": [
+      "V21"
+    ]
+  },
+  "items": [
+    {
+      "id": "CORE-001",
+      "epic": "CORE",
+      "version": "1.0",
+      "macro": "01",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-01",
+        "GOV-03"
+      ],
+      "title": "Auditar as quatro mains",
+      "story": "Proprietário precisa de baseline verificável",
+      "acceptance": "Registrar SHA e data dos quatro repos; mapear requisito a arquivos, rotas e testes; classificar evidência e lacunas sem presumir conclusão.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/client.js",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "CORE-002",
+      "epic": "CORE",
+      "version": "1.0",
+      "macro": "01",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-01",
+        "GOV-02"
+      ],
+      "title": "Consolidar documentação e contratos",
+      "story": "Equipe precisa de fonte única",
+      "acceptance": "Docs/product indexado; referências locais nos quatro repos; decisões e divergências legadas registradas; nenhuma regra histórica removida sem análise.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "IAM-001",
+      "epic": "IAM",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "IAM-01",
+        "IAM-02",
+        "IAM-03"
+      ],
+      "title": "Cadastro e perfil progressivos",
+      "story": "Usuário quer começar sem formulário longo",
+      "acceptance": "Identidade única e carteira automática em transação; três perfis editáveis; sem campos fiscais prematuros; retomar onboarding sem duplicidade.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/AuthController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/auth_http_service.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "IAM-002",
+      "epic": "IAM",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "IAM-04",
+        "IAM-05"
+      ],
+      "title": "Login e recuperação de conta",
+      "story": "Usuário quer entrar com segurança",
+      "acceptance": "E-mail e Google validados no backend; Apple no iOS conforme requisitos; rejeitar token inválido, audience incorreta e vínculo inseguro; recuperação de uso único.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/AuthController.php:37-161",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/AppleNativeAuthTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/components/Login.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/components/ForgotPassword.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/auth_http_service.dart:19-144",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "pubspec.yaml",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "IAM-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "IAM-003",
+      "epic": "IAM",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "IAM-03",
+        "UX-02"
+      ],
+      "title": "Primeiro veículo e convite",
+      "story": "Usuário quer ativar sem bloqueio",
+      "acceptance": "Pode pular cadastro de veículo; convite abre contexto autorizado; primeiro veículo e primeira despesa instrumentados; estados vazios orientam próxima ação.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/components/Registration.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCreateWizard.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/presentation/registration_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_form_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "IAM-004",
+      "epic": "IAM",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "IAM-05",
+        "SEC-03"
+      ],
+      "title": "Sessões e revogação",
+      "story": "Titular quer proteger sua conta",
+      "acceptance": "Refresh/revogação definidos e testados; logout limpa cache; recuperação e rate limiting; sessão revogada não consegue operação protegida.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/AuthController.php:135-172",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/network/jwt_refresh_coordinator.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "test/core/jwt_refresh_coordinator_test.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "TNT-001",
+      "epic": "TNT",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "TNT-01",
+        "TNT-02",
+        "TNT-04"
+      ],
+      "title": "Carteira pessoal e empresas",
+      "story": "Usuário quer separar seus negócios",
+      "acceptance": "Criar e participar de empresas; papéis e vínculos verificáveis; tentativa de cruzar tenant rejeitada; nenhum privilégio por mera conexão.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php:17-30",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/plans.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "TNT-002",
+      "epic": "TNT",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "TNT-01",
+        "TNT-03"
+      ],
+      "title": "Seletor de espaços",
+      "story": "Usuário quer alternar sem novo login",
+      "acceptance": "Dashboard, veículos, cotas e permissões atualizam; cancelar/ignorar resposta antiga; cache e rascunho segregados; teste de corrida entre tenants.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/AuthController.php:161-173",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "TNT-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "TNT-003",
+      "epic": "TNT",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "TNT-01",
+        "TNT-04"
+      ],
+      "title": "Membros e permissões",
+      "story": "Gestor quer delegar tarefas",
+      "acceptance": "Convites, gestão e revogação de membros; impedir escalada de privilégio; usuário externo recebe somente ACL específica.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/AccessRolesPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/components/InvitationAccept.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/invite_token_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/companies.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/company360.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "TNT-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-001",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-01",
+        "VEH-02",
+        "VEH-03"
+      ],
+      "title": "Cadastro por FIPE e guiado",
+      "story": "Usuário quer adicionar veículo rapidamente",
+      "acceptance": "Placa normalizada e obrigatória; unicidade de ativo por tenant em concorrência; FIPE ou manual; referência datada; alternativa manual sem fornecedor.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/RepasseCaseController.php:338-348",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/VehicleLookupService.php:18-39",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCreateWizard.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/vehicleCatalogApi.ts",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:204-245",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "test/features/operations/vehicle_form_purchase_test.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "TNT-001",
+        "INT-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-002",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-03",
+        "VEH-04",
+        "UX-01"
+      ],
+      "title": "Carteira e Veículo 360",
+      "story": "Usuário quer concentrar informações",
+      "acceptance": "Lista/grade com filtros próprios/compartilhados/histórico; ficha central e ações contextuais; finalidade editável sem duplicar ficha.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/RepasseCaseController.php:34-64",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx:52-59",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:114-121",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "VEH-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-003",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-04",
+        "VEH-06",
+        "FIN-04"
+      ],
+      "title": "Ciclo de vida e venda",
+      "story": "Usuário quer encerrar operação",
+      "acceptance": "Ativo/vendido/arquivo distintos; venda registra receita apenas uma vez; histórico preservado; encerrado deixa de consumir cota; reabertura autorizada e auditada.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/RepasseCaseController.php:198-309",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CompanyPlan.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCloseoutDialog.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/domain/vehicle_status.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "VEH-002",
+        "FIN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-004",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SEC-01",
+        "VEH-06"
+      ],
+      "title": "Fotos e documentos privados",
+      "story": "Usuário quer anexar arquivos",
+      "acceptance": "Upload validado, miniatura, cota por categoria, URLs privadas; acesso negado a terceiro; documento não vira anúncio público por padrão.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/CaseEvidenceController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/MediaStorage.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/MediaStorageTest.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleDetailPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehiclePhotoMini.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/documents_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/private_file.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [
+        "INT-004",
+        "VEH-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-005",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-07",
+        "FIN-03"
+      ],
+      "title": "Abastecimento e consumo",
+      "story": "Usuário quer acompanhar uso",
+      "acceptance": "Odômetro e abastecimentos validados; consumo só com dados suficientes; vínculo financeiro sem duplicidade; relatório por período.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/VehicleFuelTracking.php:34-212",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleFinanceController.php:146-208",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/VehicleFuelTrackingTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:244-253",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "test/features/operations/fuel_tracking_test.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "VEH-006",
+      "epic": "VEH",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-07",
+        "GRW-01"
+      ],
+      "title": "Agenda, manutenção e checklist",
+      "story": "Usuário quer lembrar compromissos",
+      "acceptance": "CRUD de tarefas e estados; lembrete autorizado; evento ligado a veículo; lançamento financeiro vinculado sem duplicar despesa.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleAgendaController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/ChecklistWorkspaceController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/ChecklistAgendaWorkspaceTest.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/AgendaPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/ChecklistPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/agenda_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/checklist_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-001",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-01",
+        "FIN-02",
+        "FIN-06"
+      ],
+      "title": "Despesas e receitas",
+      "story": "Usuário quer registrar movimentação",
+      "acceptance": "Categoria, data, valor em centavos, autor e pagador; comprovante privado; validação e idempotência; refletir valores da API.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleFinanceController.php:46-56,146-169",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/SharedVehicleController.php:111-128",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleFinance360Panel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/financeApi.ts",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/finance_entry_page.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "VEH-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-002",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-03",
+        "FIN-04"
+      ],
+      "title": "Contas a pagar e receber",
+      "story": "Usuário quer distinguir compromisso de caixa",
+      "acceptance": "Previsto, baixa parcial e integral; saldo correto; sinal não duplica receita; caixa por data efetiva.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleFinanceController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/VehicleFinanceWorkspace.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleFinance360Panel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/finance_entry_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "FIN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-003",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-04",
+        "FIN-05",
+        "VEH-03"
+      ],
+      "title": "Rentabilidade e capital",
+      "story": "Repassador quer apurar resultado",
+      "acceptance": "Custo, capital, lucro, ROI e margem calculados no backend; cenários numéricos da regra testados; FIPE/estimativa identificadas; dado ausente indisponível.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/VehicleFinanceWorkspace.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/RepasseFinancialOverview.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleFinance360Panel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/domain/operations_models.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "FIN-001",
+        "FIN-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-004",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-05",
+        "FIN-04"
+      ],
+      "title": "Simulação comercial",
+      "story": "Usuário quer estimar preço de venda",
+      "acceptance": "Simular preço, custos e lucro sem criar receita; separar hipótese e realizado; denominador zero tratado.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/RepasseScenarioController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/ScenarioPlanner.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/FinanceScenariosPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "FIN-003"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-005",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-06",
+        "FIN-01"
+      ],
+      "title": "Cancelamento e estorno",
+      "story": "Usuário quer corrigir sem ocultar histórico",
+      "acceptance": "Justificativa e ator obrigatórios; registro original preservado; estorno idempotente; relatório e totais corrigidos.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleFinanceController.php:230-266",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleFinance360Panel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/finance_entry_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "FIN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "FIN-006",
+      "epic": "FIN",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-08",
+        "TNT-01"
+      ],
+      "title": "Dashboard financeiro e relatórios",
+      "story": "Gestor quer visão consolidada",
+      "acceptance": "Filtro período e espaço; deduplicar compartilhados; previsto/realizado/caixa separados; exportação autorizada, sem expor outro tenant.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/NativeBiController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehiclePortfolioController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/pages/dashboard/DashboardWrapper.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCycleReportPanel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/reports_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [
+        "FIN-003",
+        "FIN-005"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "COL-001",
+      "epic": "COL",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "COL-01",
+        "COL-02",
+        "TNT-02"
+      ],
+      "title": "Compartilhamento e convite externo",
+      "story": "Titular quer colaborar com parceiro",
+      "acceptance": "Convite com prazo, destinatário e escopo; aceita/rejeita; usuário novo pode criar conta e aceitar; acesso só à ficha autorizada.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleCollaborationController.php:22-116",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php:126-179",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx:54-58",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:160-217",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "TNT-003",
+        "VEH-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "COL-002",
+      "epic": "COL",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "COL-02",
+        "COL-03"
+      ],
+      "title": "Matriz de acesso por veículo",
+      "story": "Titular quer controlar leitura e escrita",
+      "acceptance": "Permissões separadas para financeiro, lançamentos, documentos e histórico; negar por padrão; verificar API em todos os endpoints e anexos.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php:39-54",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/SharedVehicleController.php:28-72",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleCollaborationController.php:91-100",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCollaborationPanel.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:177-209",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "COL-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "COL-003",
+      "epic": "COL",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "COL-04",
+        "SOC-05"
+      ],
+      "title": "Revogação segura",
+      "story": "Titular quer encerrar colaboração",
+      "acceptance": "Acesso e streams revogados; links privados limitados; registro anterior preservado; direitos financeiros não apagados; tentativa offline posterior rejeitada.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php:177-203",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php:57-88",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCollaborationPanel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/ConnectionsPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/vehicle_collaborators_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/data/chat_stream.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "COL-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "COL-004",
+      "epic": "COL",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-05",
+        "COL-02"
+      ],
+      "title": "Transferência de ficha",
+      "story": "Titular quer entregar acompanhamento",
+      "acceptance": "Aceite explícito, autorização societária aplicável; ciclo origem arquivado, destino ativo sem somar histórico; idempotência e rejeição de conflito de placa.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehicleCollaborationController.php:91-116",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php:204-217",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/TransferredHistoryPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/transfer_history_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "COL-002",
+        "VEH-003"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "SOC-001",
+      "epic": "SOC",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SOC-01",
+        "SOC-02"
+      ],
+      "title": "Ativar sociedade opcional",
+      "story": "Parceiros querem formalizar participação",
+      "acceptance": "Separar ACL e direito econômico; acordo igual/proporcional/personalizado; total 100%; aceite dos envolvidos e condições de prejuízo.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehiclePartnershipController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehiclePartnershipPanel.tsx:65-116",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "COL-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "SOC-002",
+      "epic": "SOC",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SOC-02",
+        "ADM-02"
+      ],
+      "title": "Versionar acordos",
+      "story": "Sócio quer evitar mudança unilateral",
+      "acceptance": "Acordo vigente imutável; nova versão pendente até aceites; histórico e auditoria preservados; rejeitar percentuais inválidos.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehiclePartnershipController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehiclePartnershipPanel.tsx:75-83",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "SOC-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "SOC-003",
+      "epic": "SOC",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SOC-03",
+        "FIN-07"
+      ],
+      "title": "Aportes e reembolsos",
+      "story": "Sócio quer saber quanto investiu",
+      "acceptance": "Aporte não é receita; custo e reembolso não duplicam; autor/pagador distintos; saldo individual reconciliado.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehiclePartnershipController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php:131-145",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehiclePartnershipPanel.tsx:65-116",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "SOC-002",
+        "FIN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "SOC-004",
+      "epic": "SOC",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SOC-03",
+        "SOC-04",
+        "FIN-05"
+      ],
+      "title": "Distribuir resultado gerencial",
+      "story": "Sócio quer saber seu direito",
+      "acceptance": "Testar exemplo de 65 mil e aportes desiguais; arredondar sem resíduo perdido; separar caixa disponível de direito; tratar prejuízo conforme acordo.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/VehiclePartnershipController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehiclePartnershipPanel.tsx:105-117",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/domain/operations_models.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "SOC-003",
+        "FIN-003"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "SOC-005",
+      "epic": "SOC",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SOC-04",
+        "SOC-05"
+      ],
+      "title": "Prestação de contas e acertos",
+      "story": "Sócio quer fechar operação",
+      "acceptance": "Extrato por participante e saldo; acertos externos parciais/integral com comprovante; impedimento de encerramento indevido; nenhuma transferência bancária.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/ControlledRepasseWorkspace.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/presentation/vehicle_detail_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "SOC-004",
+        "FIN-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "NET-001",
+      "epic": "NET",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "NET-01",
+        "COL-01"
+      ],
+      "title": "Conexões, busca e favoritos",
+      "story": "Usuário quer localizar parceiro",
+      "acceptance": "Busca exata e anti-enumeração; convites aceitos/rejeitados; favoritos privados; não conceder ACL automaticamente.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php:72-110",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx:54-56",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:160-169",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "NET-002",
+      "epic": "NET",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "NET-02",
+        "COL-03",
+        "COL-04"
+      ],
+      "title": "Chat individual e por veículo",
+      "story": "Usuário quer conversar em contexto seguro",
+      "acceptance": "Texto/anexo privado, não lidas, SSE ou transporte existente validado; novo membro sem histórico anterior automático; revogação encerra canal.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/ConversationsController.php:84-232",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/ConnectionsPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/collaborationApi.ts",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart:168-169",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "NET-001",
+        "COL-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "NET-003",
+      "epic": "NET",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "NET-02",
+        "SEC-01"
+      ],
+      "title": "Bloqueio e denúncia",
+      "story": "Usuário quer se proteger",
+      "acceptance": "Bloquear abordagens elegíveis e denunciar; moderação com acesso mínimo; não apagar obrigações financeiras; auditoria.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [
+        "NET-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "PLN-001",
+      "epic": "PLN",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "PLN-01",
+        "PLN-02"
+      ],
+      "title": "Catálogo de planos e cotas",
+      "story": "Operador quer definir benefícios dinamicamente",
+      "acceptance": "Free permanente e planos pagos; valores/cotas banco; null e zero distintos; atomicidade e testes de limite; direitos por espaço.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CompanyPlan.php:12-47",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformBillingController.php:68-94",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/PlatformBillingTest.php:32-66",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/BillingPanel.tsx:5-70",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart:13-24",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/plans.jsx:42-107",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "PLN-002",
+      "epic": "PLN",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "PLN-02",
+        "PLN-03",
+        "VEH-06"
+      ],
+      "title": "Upgrade, downgrade e cancelamento",
+      "story": "Cliente quer ajustar assinatura",
+      "acceptance": "Preservar históricos e vigência; impedir novas inclusões acima de cota; ação clara sem retenção obrigatória; cancelar no canal adequado.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/CompanyBillingController.php:27-83",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CompanyPlan.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/BillingPanel.tsx:26-70",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [
+        "PLN-001",
+        "BIL-003"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "PLN-003",
+      "epic": "PLN",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "GRW-01",
+        "PLN-01"
+      ],
+      "title": "Oferta contextual e comparação",
+      "story": "Usuário quer entender benefício",
+      "acceptance": "Aviso no limite e comparação dinâmica; sem interromper operação essencial; preço e vigência antes de contratar.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CompanyPlan.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/BillingPanel.tsx:10-70",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "BIL-001",
+      "epic": "BIL",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-01",
+        "BIL-02",
+        "BIL-03"
+      ],
+      "title": "Mercado Pago Web",
+      "story": "Cliente quer assinar com segurança",
+      "acceptance": "Mensal/anual elegível; checkout, confirmação servidor, webhook autenticado, reconciliação, idempotência; ambiente e dados de teste isolados.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/CompanyBillingController.php:27-68",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/MercadoSubscriptions.php:30-89",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/PlatformBillingTest.php:45-66",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/BillingPanel.tsx:42-70",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/plans.jsx:54-107",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [
+        "PLN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "BIL-002",
+      "epic": "BIL",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-01",
+        "BIL-02",
+        "BIL-03"
+      ],
+      "title": "Compras e assinaturas nativas",
+      "story": "Cliente mobile quer direitos reconhecidos",
+      "acceptance": "Integração Play/Apple conforme estratégia e políticas verificadas; backend valida recibos/tokens; restauração de compras, renovação, estorno; não duplicar assinatura por dispositivo.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/billing.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "pubspec.yaml",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [
+        "PLN-001"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "BIL-003",
+      "epic": "BIL",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-02",
+        "BIL-04",
+        "PLN-03"
+      ],
+      "title": "Reconciliação e histórico comercial",
+      "story": "Operador quer acompanhar cobrança",
+      "acceptance": "Pedidos, estados, taxas e restituição separados; simular evento fora de ordem e duplicado; conciliar falha sem perder direito vigente.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/MercadoSubscriptions.php:55-89",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformBillingController.php:157-161",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/BillingPanel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/company360.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/management.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [
+        "BIL-001",
+        "BIL-002"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "ADM-001",
+      "epic": "ADM",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "ADM-01",
+        "TNT-04",
+        "IAM-05"
+      ],
+      "title": "RBAC e MFA administrativo",
+      "story": "Proprietário quer delegar sem exposição",
+      "acceptance": "Papéis e permissões granulares, MFA obrigatório, negação de escalada e acesso privado; auditoria de ações críticas.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Middleware/PlatformOperator.php:10-13",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/billing.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx:74,182-189",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "ADM-002",
+      "epic": "ADM",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "ADM-01",
+        "PLN-01"
+      ],
+      "title": "Usuário 360 e Empresa 360",
+      "story": "Suporte quer conhecer relação comercial",
+      "acceptance": "Usuários, vínculos, status, consumo, assinatura e eventos autorizados; não expor documentos, chats ou finanças privadas; filtros e paginação.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformBillingController.php:12-42",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformVehicleController.php:160-175",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/billing.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx:5-8",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/company360.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/activity.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "ADM-003",
+      "epic": "ADM",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "ADM-02",
+        "INT-01",
+        "BIL-03"
+      ],
+      "title": "Configuração comercial e gateways",
+      "story": "Operador quer alterar preços e cotas",
+      "acceptance": "CRUD validado; snapshot de contrato preservado; credencial mascarada; sandbox separado; histórico antes/depois sem segredo.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformBillingController.php:68-94,128-151",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/billing.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/plans.jsx:54-107",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/gateways.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "ADM-004",
+      "epic": "ADM",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "ADM-03",
+        "INT-02"
+      ],
+      "title": "Feature flags e saúde básica",
+      "story": "Operador quer controlar disponibilidade",
+      "acceptance": "Flags por escopo, sem alterar ACL; health checks, filas, webhooks e alertas básicos; preservar pedidos pagos; sem comandos arbitrários.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/management.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "BI-001",
+      "epic": "BI",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-04",
+        "GRW-03"
+      ],
+      "title": "Dashboard SaaS e métricas básicas",
+      "story": "Proprietário quer acompanhar negócio",
+      "acceptance": "MRR normalizado, receita recebida, estornos, planos, utilização e contagem de ativos com definição; métricas sem eventos suficientes marcadas indisponíveis.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformAnalyticsController.php:60-112,155-211",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx:5",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/dashboard.jsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "test/biMetrics.test.js",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [
+        "BIL-003"
+      ],
+      "code_scope": true
+    },
+    {
+      "id": "BI-002",
+      "epic": "BI",
+      "version": "1.0",
+      "macro": "03",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "FIN-05",
+        "FIN-08"
+      ],
+      "title": "Dashboard adaptativo do cliente",
+      "story": "Usuário quer indicadores úteis",
+      "acceptance": "Três perfis com prioridade visual distinta; mesmos dados autorizados; custo, consumo ou resultado conforme dados; sem cálculo divergente no cliente.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/NativeBiController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/pages/dashboard/DashboardWrapper.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/home/presentation/home_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "INT-001",
+      "epic": "INT",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "INT-01",
+        "INT-02",
+        "VEH-02"
+      ],
+      "title": "FIPE resiliente",
+      "story": "Usuário quer consultar referência",
+      "acceptance": "Identificar fonte real; cache com competência e data; contingência manual; timeout/retry conforme risco; sem alegar API oficial sem comprovação.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/VehicleLookupService.php:14-39,107-135,248-316",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/vehicleCatalogApi.ts",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/operations/data/operations_api.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "INT-002",
+      "epic": "INT",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "INT-03",
+        "NET-02"
+      ],
+      "title": "Notificação interna e push",
+      "story": "Colaborador quer receber avisos relevantes",
+      "acceptance": "Persistir interna; FCM sem autenticar; preferências e ACL na entrega; deep link protegido; revogar token/sessão; fallback sem FCM.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php:123-145",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/NativePushDelivery.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/collaborationApi.ts",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/mobile/application/mobile_push_controller.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/platform/invite_links.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "INT-003",
+      "epic": "INT",
+      "version": "1.0",
+      "macro": "04",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api"
+      ],
+      "rules": [
+        "INT-01",
+        "INT-02",
+        "COL-01"
+      ],
+      "title": "E-mail transacional",
+      "story": "Usuário quer receber convites e recuperação",
+      "acceptance": "Envio em fila, template pt-BR, link temporário, sem duplicidade; falha observável e reprocessamento controlado.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "INT-004",
+      "epic": "INT",
+      "version": "1.0",
+      "macro": "02",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "SEC-01",
+        "INT-01"
+      ],
+      "title": "Storage privado",
+      "story": "Usuário quer guardar arquivos com segurança",
+      "acceptance": "Laravel storage abstraído; arquivos privados por padrão; autorização e links curtos; validar tipo/tamanho e acesso cruzado.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/MediaStorage.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/MediaStorageTest.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleDetailPage.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/collaboration/presentation/private_file.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "01"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "SEC-001",
+      "epic": "SEC",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SEC-02",
+        "SEC-03"
+      ],
+      "title": "Privacidade e direitos",
+      "story": "Titular quer controlar dados",
+      "acceptance": "Inventário, política, termos versionados, preferências, canal de direitos, exportação e exclusão com retenção fundamentada; sem apagar direitos de terceiros.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PrivacyProfileClosure.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/profile/components/account/Account.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/auth_http_service.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "SEC-002",
+      "epic": "SEC",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SEC-01",
+        "SEC-05",
+        "TNT-01"
+      ],
+      "title": "Auditoria de segurança transversal",
+      "story": "Proprietário quer evitar vazamento",
+      "acceptance": "Testar IDOR/BOLA, mass assignment, cache, ACL, jobs, streams, arquivos e sessões; corrigir falhas impeditivas; evidência por requisito.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/CollaborationAccess.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/SaasTenantIsolationTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PermissionRoute.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/core/Auth.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/security/token_vault.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/network/jwt_refresh_coordinator.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/client.js:38-62",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx:74,182-189",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "SEC-003",
+      "epic": "SEC",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SEC-04",
+        "ADM-02"
+      ],
+      "title": "Resiliência e incidentes",
+      "story": "Operador quer recuperar operação",
+      "acceptance": "Documentar backup e restore, runbook, classificação, responsáveis e alertas; testes locais de recuperação; restauração real é gate de homologação.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/ReadinessController.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/management.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "UX-001",
+      "epic": "UX",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "UX-01",
+        "UX-02"
+      ],
+      "title": "Design System e navegação",
+      "story": "Usuário quer experiência consistente",
+      "acceptance": "Auditar Stitch e layouts reais; tokens e componentes reutilizados, temas, mobile duas colunas quando viável, desktop adaptado; sem redesign arbitrário.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/theme/app_theme.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/style.css",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/bi.css",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "UX-002",
+      "epic": "UX",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "UX-02",
+        "TNT-03"
+      ],
+      "title": "Estados de interface e rascunhos",
+      "story": "Usuário quer não perder trabalho",
+      "acceptance": "Loading, vazio, erro, sucesso, cota, permissão; preservar rascunho seguro quando viável, sem contabilizar antes da confirmação; limpar ao trocar contexto.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleCreateWizard.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/VehicleFinance360Panel.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/widgets/async_state.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "UX-003",
+      "epic": "UX",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "UX-01"
+      ],
+      "title": "Acessibilidade, localização e desempenho",
+      "story": "Usuário quer utilizar com conforto",
+      "acceptance": "pt-BR UTF-8, rótulos, contraste AA aplicável, teclado web, zoom/fonte, sem overflow; metas medidas em perfil definido, resultados documentados.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/repasse/CompactActionsMenu.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/core/theme/app_theme.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/style.css",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "UX-004",
+      "epic": "UX",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-02",
+        "UX-01"
+      ],
+      "title": "Paridade funcional por canal",
+      "story": "Proprietário quer evitar divergência",
+      "acceptance": "Matriz por requisito e canal; contratos compatíveis e cenários iguais; diferenças nativas documentadas; nenhum mock essencial em produção.",
+      "status": "Divergente",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/routing/PrivateRoutes.tsx",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/data/billing_api.dart",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "GRW-001",
+      "epic": "GRW",
+      "version": "1.0",
+      "macro": "05",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GRW-01",
+        "GRW-03"
+      ],
+      "title": "Instrumentar ativação e cobrança",
+      "story": "Proprietário quer medir uso real",
+      "acceptance": "Eventos idempotentes backend, onboarding, primeiro veículo/despesa, upgrade, assinatura; definição de coorte e origem; sem conteúdo privado.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Services/PublicRegistrationService.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "app/Http/Controllers/Api/V1/PlatformAnalyticsController.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/modules/auth/components/Registration.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/features/auth/presentation/registration_page.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/dashboard.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "MKT-001",
+      "epic": "MKT",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "GRW-03",
+        "UX-01"
+      ],
+      "title": "Presença pública e ASO inicial",
+      "story": "Visitante quer entender produto",
+      "acceptance": "Página pública, perfis, planos e cadastro; SEO técnico indexável, OG/JSON-LD, privacidade; ASO usa recursos reais e capturas; sem anunciar módulos futuros como disponíveis.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "src/app/App.tsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "lib/app/router.dart",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "QA-001",
+      "epic": "QA",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-02",
+        "SEC-05"
+      ],
+      "title": "Testes automatizados e contratos",
+      "story": "Equipe quer evitar regressão",
+      "acceptance": "Testes unitários, feature, contrato e UI das jornadas críticas; build afetado; matriz evidência por SHA; falhas impeditivas resolvidas.",
+      "status": "Parcial",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/CrossTenantCollaborationTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/PlatformBillingTest.php",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "test/features/operations/fuel_tracking_test.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "test/core/jwt_refresh_coordinator_test.dart",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "test/client.test.js",
+          "level": "leitura dirigida ou regra documentada"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "test/biMetrics.test.js",
+          "level": "leitura dirigida ou regra documentada"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "QA-002",
+      "epic": "QA",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-02",
+        "GOV-04"
+      ],
+      "title": "Seeders de demonstração",
+      "story": "Equipe quer homologar cenários",
+      "acceptance": "Criar perfis, tenants, veículos, finanças, sócios, convites, planos e histórico BI; cenários cross-tenant; não usar dados reais ou produção.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/DatabaseSeederTest.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "tests/Feature/TenantSeedCommandTest.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "QA-003",
+      "epic": "QA",
+      "version": "1.0",
+      "macro": "06",
+      "priority": "P0",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-02",
+        "GOV-03"
+      ],
+      "title": "Fechamento do código",
+      "story": "Proprietário quer versão candidata",
+      "acceptance": "Swagger, instalação, env exemplo sem segredos, release notes e backlog atualizados; PRs não draft; código integrado contabilizado separadamente; evidências e próximos passos.",
+      "status": "Não verificado",
+      "evidence": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6509462478d23557683dbf4a4e9b829bf42cc1af",
+          "path": "routes/api.php",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "23d13560fe00f8be601d10af906c5066dd07e942",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "5afcad4471debf37600b628c887566cc4e2ed38e",
+          "path": "AGENTS.md",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "7199bb007ed4564281d76871ba49fed847f404c1",
+          "path": "src/main.jsx",
+          "level": "inventário de caminho; sem confirmação de conteúdo"
+        }
+      ],
+      "weight": null,
+      "macro_dependencies": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "dependencies": [],
+      "code_scope": true
+    },
+    {
+      "id": "REL-001",
+      "epic": "REL",
+      "version": "1.0",
+      "macro": "REL",
+      "priority": "Release",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SEC-05",
+        "GOV-03"
+      ],
+      "title": "Homologação funcional e segurança",
+      "story": "Proprietário quer liberar com confiança",
+      "acceptance": "Executar E2E, restore real, teste de carga e ambiente, dispositivos físicos por canal; sem falha impeditiva; validação jurídica/privacidade registrada.",
+      "status": "Não verificado",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "06"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "REL-002",
+      "epic": "REL",
+      "version": "1.0",
+      "macro": "REL",
+      "priority": "Release",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-03",
+        "GOV-03"
+      ],
+      "title": "Homologação financeira e publicação",
+      "story": "Proprietário quer comercializar canal pronto",
+      "acceptance": "Pagamento real e cancelamento/estorno, provisionamento, termos, suporte, rollback, lojas quando aplicável; release gate por canal; Web independente quando pronta.",
+      "status": "Não verificado",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "06"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "REL-003",
+      "epic": "REL",
+      "version": "1.0",
+      "macro": "REL",
+      "priority": "Release",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GOV-03",
+        "GRW-03"
+      ],
+      "title": "Alpha, beta e lançamento controlado",
+      "story": "Proprietário quer validar produto",
+      "acceptance": "Registrar coortes e feedback; tratar erros críticos; observar ativação e disposição a pagar; expandir por evidências, não por data rígida.",
+      "status": "Não verificado",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "06"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "QRY-001",
+      "epic": "QRY",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "QRY-01",
+        "INT-01"
+      ],
+      "title": "Catálogo Zap Car e fornecedor",
+      "story": "Operador quer definir oferta sustentável",
+      "acceptance": "Contrato de revenda e retenção validado; catálogo autenticado, snapshots de custos, margem e saldo; credenciais protegidas e ambiente separado.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "QRY-002",
+      "epic": "QRY",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "QRY-02",
+        "BIL-01",
+        "BIL-02"
+      ],
+      "title": "Compra e processamento de consulta",
+      "story": "Usuário quer consultar procedência",
+      "acceptance": "Preço e cobertura claros; pagamento validado antes da execução; fila, idempotência, webhook/reconciliação e estado visível; sem nova cobrança por timeout.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [
+        "QRY-001",
+        "BIL-003"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "QRY-003",
+      "epic": "QRY",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "QRY-03",
+        "FIN-09"
+      ],
+      "title": "Relatório privado e vínculo ao veículo",
+      "story": "Usuário quer consultar antes da compra",
+      "acceptance": "Central independente e Veículo 360; data, fonte, cobertura, acesso e retenção; PDF/JSON só se permitido; vínculo e despesa opcionais sem duplicidade.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [
+        "QRY-002"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "QRY-004",
+      "epic": "QRY",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "QRY-04",
+        "ADM-02"
+      ],
+      "title": "Falhas e restituição",
+      "story": "Usuário quer solução se consulta falhar",
+      "acceptance": "Reconciliar falha ambígua; falha definitiva restitui conforme política; resultado válido sem registro tratado distintamente; histórico e alertas de margem.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [
+        "QRY-002"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "INT-005",
+      "epic": "INT",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "VEH-02",
+        "INT-02"
+      ],
+      "title": "Consulta por placa",
+      "story": "Usuário quer agilizar cadastro",
+      "acceptance": "Fornecedor e custo confirmados; cota administrável, dados confirmados pelo usuário; fallback FIPE/manual; não acessar procedência sem compra.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "PLN-004",
+      "epic": "PLN",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "PLN-01",
+        "BIL-05"
+      ],
+      "title": "Adicionais e pacotes",
+      "story": "Cliente quer ampliar sem trocar plano",
+      "acceptance": "Produto e validade configuráveis; consumo atômico, histórico e regras de estorno; sem dupla cobrança por item incluso.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "GRW-002",
+      "epic": "GRW",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GRW-02",
+        "BIL-05"
+      ],
+      "title": "Indicação, cupons e experimentação",
+      "story": "Usuário quer recomendar o produto",
+      "acceptance": "Código e eventos elegíveis, antifraude, orçamento/limites/validade; teste sem renovação não autorizada; crédito não sacável.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "GRW-003",
+      "epic": "GRW",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GRW-01",
+        "GRW-03"
+      ],
+      "title": "Resumos, preferências e automações",
+      "story": "Usuário quer comunicação útil",
+      "acceptance": "Campanhas segmentadas e frequência; respeitar opt-out; resumo autorizado; recuperação não dificulta cancelamento.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "BI-003",
+      "epic": "BI",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-04",
+        "GRW-03"
+      ],
+      "title": "Growth e economia unitária",
+      "story": "Proprietário quer medir retenção",
+      "acceptance": "Coortes, CAC completo vs mídia, LTV estimado, churn e NRR; DRE gerencial com custos e margens; não inventar dados ausentes.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "MKT-002",
+      "epic": "MKT",
+      "version": "1.1",
+      "macro": "V11",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "GRW-03"
+      ],
+      "title": "Calculadoras públicas e conteúdo",
+      "story": "Visitante quer resolver problema real",
+      "acceptance": "Ferramentas de ROI/combustível/sociedade sem exigir cadastro; SEO indexável, dados não persistidos sem necessidade; CTA gratuito.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "REL"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "NET-004",
+      "epic": "NET",
+      "version": "1.2",
+      "macro": "V12",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "NET-03",
+        "NET-04"
+      ],
+      "title": "Perfil e descoberta opt-in",
+      "story": "Profissional quer ser encontrado",
+      "acceptance": "Opt-in revogável; cidade e contato autorizados, informações privadas ocultas; bloqueio e anti-enumeração; verificação não comercializada.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V11"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "DEAL-001",
+      "epic": "DEAL",
+      "version": "1.2",
+      "macro": "V12",
+      "priority": "P1",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "DEAL-01",
+        "MKTPL-02"
+      ],
+      "title": "Oportunidades privadas e profissionais",
+      "story": "Parceiro quer divulgar repasse",
+      "acceptance": "Publicação autorizada em público restrito; aceite ou proposta sem pagamento; dados comerciais independentes da ficha; moderação e disponibilidade.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V11"
+      ],
+      "dependencies": [
+        "NET-004"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "MKTPL-001",
+      "epic": "MKTPL",
+      "version": "2.0",
+      "macro": "V20",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "MKTPL-01",
+        "MKTPL-04"
+      ],
+      "title": "Anúncio público e moderação",
+      "story": "Vendedor quer publicar oportunidade",
+      "acceptance": "Consentimento explícito, mídia autorizada, campos minimizados, fluxo de estado e expiração, moderação e denúncia; não divulgar finanças privadas.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V12"
+      ],
+      "dependencies": [
+        "DEAL-001"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "MKTPL-002",
+      "epic": "MKTPL",
+      "version": "2.0",
+      "macro": "V20",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "MKTPL-02",
+        "DEAL-01"
+      ],
+      "title": "Busca, propostas e contrapropostas",
+      "story": "Comprador quer negociar veículo",
+      "acceptance": "Filtros, conversa contextual, proposta e contraproposta; aceite não gera transferência/receita; confirmação explícita no Veículo 360.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V12"
+      ],
+      "dependencies": [
+        "MKTPL-001"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "MKTPL-003",
+      "epic": "MKTPL",
+      "version": "2.0",
+      "macro": "V20",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "MKTPL-03",
+        "BIL-01"
+      ],
+      "title": "Vitrines, cotas e impulsionamento",
+      "story": "Anunciante quer visibilidade",
+      "acceptance": "Duração e preço dinâmicos, pagamento validado, indicação de patrocínio; não garantir venda; expiração e relatório de entrega.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V12"
+      ],
+      "dependencies": [
+        "MKTPL-001"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "MKTPL-004",
+      "epic": "MKTPL",
+      "version": "2.0",
+      "macro": "V20",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "MKTPL-04",
+        "NET-04"
+      ],
+      "title": "Intenção de compra e reputação",
+      "story": "Comprador quer encontrar oferta",
+      "acceptance": "Intenção voluntária, alertas limitados, avaliação elegível e contestável, antifraude; separar verificação de publicidade.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V12"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "SRV-001",
+      "epic": "SRV",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SRV-01",
+        "ADM-01"
+      ],
+      "title": "Diretório e perfil comercial",
+      "story": "Prestador quer divulgar serviço",
+      "acceptance": "Categoria/região, verificação e documentos privados, ativação moderada; capacidade opcional, não novo perfil obrigatório.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "SRV-002",
+      "epic": "SRV",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SRV-02",
+        "SRV-03"
+      ],
+      "title": "Orçamentos e distribuição de leads",
+      "story": "Cliente quer receber propostas",
+      "acceptance": "Solicitação autorizada, resumo mínimo, limite de prestadores, pagamento/consumo de acesso, liberação consentida, contestação de inválidos.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [
+        "SRV-001"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "PTR-001",
+      "epic": "PTR",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "SRV-01",
+        "BIL-04"
+      ],
+      "title": "Planos de parceiros e painel",
+      "story": "Prestador quer gerir oportunidades",
+      "acceptance": "Catálogo, presença e visibilidade, indicadores de lead e custo; assinaturas distintas das de gestão; sem garantia de fechamento.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [
+        "SRV-001",
+        "SRV-002"
+      ],
+      "code_scope": false
+    },
+    {
+      "id": "ADS-001",
+      "epic": "ADS",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "ADS-01",
+        "NET-04"
+      ],
+      "title": "Publicidade contextual",
+      "story": "Parceiro quer anunciar",
+      "acceptance": "Campanha com posicionamento, período, orçamento, região e categoria; identificada; dados privados não segmentam; métricas agregadas e limites.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "PTR-002",
+      "epic": "PTR",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "GRW-02",
+        "BIL-05"
+      ],
+      "title": "Afiliados e comissões",
+      "story": "Parceiro quer indicar clientes",
+      "acceptance": "Atribuição e pagamento confirmado; cálculo contratual, estorno, antifraude, aprovação de comissão; sem pagar por cadastro falso.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "BI-004",
+      "epic": "BI",
+      "version": "2.1",
+      "macro": "V21",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "BIL-04",
+        "SRV-03"
+      ],
+      "title": "BI de parceiros e mercado",
+      "story": "Proprietário quer avaliar expansão",
+      "acceptance": "Leads, campanhas, propostas, anúncios, qualidade e margem; GMV informado separado da receita; sem expor conteúdo privado.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V20"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "AI-001",
+      "epic": "AI",
+      "version": "3.0",
+      "macro": "V30",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "INT-04",
+        "FIN-01"
+      ],
+      "title": "OCR de comprovantes",
+      "story": "Usuário quer reduzir digitação",
+      "acceptance": "Extração sugere valor/data/categoria; confirmação antes do lançamento, custo e privacidade controlados; não executar automaticamente.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V21"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "AI-002",
+      "epic": "AI",
+      "version": "3.0",
+      "macro": "V30",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "INT-04",
+        "SEC-02"
+      ],
+      "title": "Assistência inteligente",
+      "story": "Usuário quer compreender dados",
+      "acceptance": "IA explica cálculo determinístico, sugere anúncio e checklist; minimizar contexto e validar autorização; cotas, custos, erros e revisão humana.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V21"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "INT-006",
+      "epic": "INT",
+      "version": "3.0",
+      "macro": "V30",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "INT-01",
+        "SEC-02"
+      ],
+      "title": "Assinatura eletrônica e documentos",
+      "story": "Parceiros querem formalizar acordo",
+      "acceptance": "Fornecedor avaliado; documento e aceite auditáveis, preço claro, sem substituir transferência oficial; armazenamento autorizado.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V21"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "INT-007",
+      "epic": "INT",
+      "version": "3.0",
+      "macro": "V30",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter",
+        "fluxo-repasse-admin"
+      ],
+      "rules": [
+        "INT-02",
+        "GRW-01"
+      ],
+      "title": "Comunicação e automação avançadas",
+      "story": "Usuário quer comunicações úteis",
+      "acceptance": "WhatsApp API oficial quando contratado; consentimento e opt-out, custo e rate limiting; não substituir chat privado.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V21"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    },
+    {
+      "id": "UX-005",
+      "epic": "UX",
+      "version": "3.0",
+      "macro": "V30",
+      "priority": "P2",
+      "repositories": [
+        "fluxo-repasse-api",
+        "fluxo-repasse-app",
+        "fluxo-repasse-flutter"
+      ],
+      "rules": [
+        "UX-02",
+        "TNT-03"
+      ],
+      "title": "Offline avançado",
+      "story": "Usuário quer trabalhar com rede instável",
+      "acceptance": "Fila idempotente, conflitos explícitos, revogação revalidada, cache protegido; não executar compra ou transferência offline.",
+      "status": "Futuro",
+      "evidence": [],
+      "weight": null,
+      "macro_dependencies": [
+        "V21"
+      ],
+      "dependencies": [],
+      "code_scope": false
+    }
+  ]
+}

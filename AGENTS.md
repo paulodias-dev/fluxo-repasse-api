@@ -279,3 +279,9 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 - Medições vinculadas ao finance_entry_id com UNIQUE. Despesa estornada/substituída deixa os cálculos sem apagar a auditoria. Correção de hodômetro/litros/tanque exige justificativa e gera evento; alterações de valor/data usam a retificação financeira original.
 - Todas as tabelas novas devem ser tenant-scoped via TenantDB, JWT + session.current + cases.manage para consulta/gravação. Nenhuma empresa pode consultar ou atualizar dados de outra.
 - Migrations estritamente aditivas; não executar migrate:fresh em base com dados. QA MySQL e SQLite, Pint, regressões financeiras e fluxo React devem ser executados antes do merge.
+
+## Master Product Plan v1.0 — governança aprovada em 01/12/2026
+- Fonte canônica: [docs/product/README.md](docs/product/README.md); consultar briefing, regras, backlog, roadmap, decision log e auditoria antes de cada macroentrega.
+- A decisão 03 aprova identidade universal e múltiplos espaços; as regras legadas de tenant único acima descrevem o contrato em execução e continuam obrigatórias até migração autorizada, validada e testada. Não aceitar tenant_id fornecido pelo cliente como autorização. Registrar divergências, não alterar runtime nesta entrega.
+- Preservar regras históricas de repasses externos, isolamento, centavos e auditoria. MVP 1.0 precede expansão Zap Car/marketplace. Preços e cotas configuráveis; hipóteses comerciais não são valores fixos de código.
+- PRs não draft, sem merge automático. Macroentregas completas; evidências de testes reais, progresso por requisitos e pesos aprovados, main separado de PR e homologação. Não fabricar percentual, não executar produção, não adicionar funcionalidade fora do escopo autorizado.
