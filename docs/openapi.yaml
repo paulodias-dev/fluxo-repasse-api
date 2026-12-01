@@ -34,6 +34,28 @@ tags:
   - name: Repasses externos informados
   - name: Pacotes documentais
 paths:
+  /auth/register:
+    post:
+      tags: [Autenticação]
+      summary: Criar conta e ambiente inicial isolado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation, terms_accepted]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 255 }
+                email: { type: string, format: email }
+                company_name: { type: string, nullable: true, maxLength: 180 }
+                usage_profile: { type: string, nullable: true, enum: [particular, repassador, lojista, null] }
+                password: { type: string, format: password, minLength: 12 }
+                password_confirmation: { type: string, format: password }
+                terms_accepted: { type: boolean, enum: [true] }
+      responses:
+        '201': { description: Conta criada; pode exigir confirmação de e-mail }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /auth/privacy/deletion:
     get:
       summary: Consultar solicitação própria de exclusão
@@ -1071,6 +1093,34 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           description: Limite de tentativas excedido
+  /auth/usage-profile:
+    patch:
+      tags: [Autenticação]
+      summary: Atualizar o próprio perfil de utilização sem alterar permissões
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usage_profile]
+              properties:
+                usage_profile: { type: string, enum: [particular, repassador, lojista] }
+      responses:
+        '200':
+          description: Perfil atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      usage_profile: { type: string, enum: [particular, repassador, lojista] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /auth/me:
     get:
       summary: Consultar perfil autenticado
@@ -5751,6 +5801,7 @@ components:
                 id: { type: integer, minimum: 1 }
                 name: { type: string }
                 slug: { type: string }
+            usage_profile: { type: string, nullable: true, enum: [particular, repassador, lojista, null] }
             access_diagnostic: { $ref: '#/components/schemas/AccessDiagnostic' }
     Error:
       type: object

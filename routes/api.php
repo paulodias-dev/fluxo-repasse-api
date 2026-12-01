@@ -87,6 +87,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'store'])->middleware('throttle:repasse-password');
             Route::delete('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'cancel'])->middleware('throttle:repasse-password');
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');
+            Route::patch('/usage-profile', [AuthController::class, 'updateUsageProfile'])
+                ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.usage-profile.update');
             Route::patch('/preferences', [AuthController::class, 'updatePreferences'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.preferences.update');
         Route::post('/profile', [AuthController::class, 'updateProfile'])
