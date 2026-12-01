@@ -54,7 +54,7 @@ final class VehicleCloseoutReviewTest extends TestCase
     {
         $token = $this->token();
         $id = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo para encerrar', 'purchase_amount_cents' => 5000000,
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo para encerrar', 'purchase_amount_cents' => 5000000,
             'sale_amount_cents' => 7000000, 'sold_on' => '2026-11-14',
         ])->assertCreated()->json('data.id');
         $base = "/api/v1/repasse-cases/{$id}";
@@ -153,7 +153,7 @@ final class VehicleCloseoutReviewTest extends TestCase
     {
         $token = $this->token();
         $id = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Acompanhamento ainda sem venda',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Acompanhamento ainda sem venda',
         ])->assertCreated()->json('data.id');
 
         $endpoint = "/api/v1/repasse-cases/{$id}/closeout-review";

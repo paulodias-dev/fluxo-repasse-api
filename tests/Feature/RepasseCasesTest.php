@@ -50,7 +50,7 @@ final class RepasseCasesTest extends TestCase
         $token = $this->token(true);
         $url = '/api/v1/repasse-cases';
         $id = $this->withToken($token)->postJson($url, [
-            'title' => 'Caso documental', 'description' => 'Aguardando definição das regras',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Caso documental', 'description' => 'Aguardando definição das regras',
         ])->assertCreated()->assertJsonPath('data.status', 'draft')->json('data.id');
         $this->withToken($token)->postJson("$url/$id/parties", [
             'party_id' => $party->id, 'description' => 'Participante identificado',
@@ -86,7 +86,7 @@ final class RepasseCasesTest extends TestCase
             'title' => 'Incorreto', 'amount' => 1000, 'commission' => 20,
         ])->assertUnprocessable();
         $id = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Caso sem valor',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Caso sem valor',
         ])->assertCreated()->json('data.id');
         $this->withToken($token)->postJson("/api/v1/repasse-cases/$id/parties", [
             'party_id' => $party->id,
@@ -98,7 +98,7 @@ final class RepasseCasesTest extends TestCase
         $token = $this->token(true);
         $url = '/api/v1/repasse-cases';
         $id = $this->withToken($token)->postJson($url, [
-            'title' => 'Veículo em preparação',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo em preparação',
         ])->assertCreated()
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.operational_status', 'ready_for_sale')

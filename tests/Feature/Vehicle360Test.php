@@ -92,7 +92,7 @@ final class Vehicle360Test extends TestCase
         $jwt = $this->token();
         $base = '/api/v1/repasse-cases';
         $case = $this->withToken($jwt)->postJson($base, [
-            'title' => 'Veículo com venda rápida',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo com venda rápida',
             'purchased_on' => '2026-11-10', 'purchase_amount_cents' => 2500000,
         ])->assertCreated()->json('data.id');
         $url = "$base/$case";
@@ -137,10 +137,10 @@ final class Vehicle360Test extends TestCase
 
         $token = $this->token();
         $id = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo seguro',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo seguro',
         ])->assertCreated()->json('data.id');
         $other = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Outro veículo',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Outro veículo',
         ])->assertCreated()->json('data.id');
 
         $base = "/api/v1/repasse-cases/$id";

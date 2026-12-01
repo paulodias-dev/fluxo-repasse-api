@@ -39,7 +39,7 @@ final class RepasseScenariosTest extends TestCase
     private function fixture(string $token): array
     {
         $id = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Dossiê documental do cenário',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Dossiê documental do cenário',
         ])->assertCreated()->json('data.id');
         $source = Party::query()->create(['type' => 'company', 'name' => 'Origem de cenário']);
         $recipient = Party::query()->create(['type' => 'person', 'name' => 'Destinatário de cenário']);

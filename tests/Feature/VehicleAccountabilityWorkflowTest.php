@@ -40,7 +40,7 @@ final class VehicleAccountabilityWorkflowTest extends TestCase
     private function vehicle(string $token, string $title = 'Veículo documental'): int
     {
         return $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => $title,
+            'plate' => $this->qaVehiclePlate(), 'title' => $title,
         ])->assertCreated()->json('data.id');
     }
 
