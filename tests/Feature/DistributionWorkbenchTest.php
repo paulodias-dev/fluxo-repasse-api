@@ -40,7 +40,7 @@ final class DistributionWorkbenchTest extends TestCase
     private function fixture(string $token): array
     {
         $case = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Dossiê para modelos',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Dossiê para modelos',
         ])->assertCreated()->json('data.id');
         $source = Party::query()->create(['type' => 'company', 'name' => 'Origem fictícia QA']);
         $a = Party::query()->create(['type' => 'person', 'name' => 'Primeiro cadastro QA']);

@@ -47,7 +47,7 @@ final class ChecklistAgendaWorkspaceTest extends TestCase
     private function vehicle(string $jwt): int
     {
         return $this->withToken($jwt)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Corolla XEi 2022',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Corolla XEi 2022',
         ])->assertCreated()->json('data.id');
     }
 

@@ -42,7 +42,7 @@ final class CasePackagesTest extends TestCase
     private function fixtures(string $jwt): array
     {
         $case = $this->withToken($jwt)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Dossiê de prestação de contas QA', 'description' => 'Somente conferência',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Dossiê de prestação de contas QA', 'description' => 'Somente conferência',
         ])->assertCreated()->json('data.id');
         $base = "/api/v1/repasse-cases/{$case}";
 

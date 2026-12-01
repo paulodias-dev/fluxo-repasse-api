@@ -41,7 +41,7 @@ final class CommercialPortfolioTest extends TestCase
     private function fixture(string $token, string $title): array
     {
         $vehicle = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => $title,
+            'plate' => $this->qaVehiclePlate(), 'title' => $title,
         ])->assertCreated()->json('data.id');
 
         $parties = [

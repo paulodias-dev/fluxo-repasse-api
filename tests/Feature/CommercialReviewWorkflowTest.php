@@ -41,7 +41,7 @@ final class CommercialReviewWorkflowTest extends TestCase
     private function fixture(string $jwt): array
     {
         $case = $this->withToken($jwt)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo revisão comercial',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo revisão comercial',
         ])->assertCreated()->json('data.id');
 
         $parties = [

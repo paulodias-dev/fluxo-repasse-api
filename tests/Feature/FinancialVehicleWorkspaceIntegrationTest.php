@@ -122,7 +122,7 @@ final class FinancialVehicleWorkspaceIntegrationTest extends TestCase
     {
         $token = $this->jwt(['cases.manage']);
         $vehicle = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo somente operacional',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo somente operacional',
         ])->assertCreated()->json('data.id');
 
         $this->withToken($token)->getJson("/api/v1/repasse-cases/{$vehicle}")
