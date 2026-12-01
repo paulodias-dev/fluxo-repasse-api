@@ -24,6 +24,9 @@ return [
     // flow without changing the API contract or the frontend deployment.
     'require_email_verification' => (bool) env('AUTH_REQUIRE_EMAIL_VERIFICATION', false),
 
+    // Staged migration gate for the CURRENT primary workspace only. Never enables switching.
+    'require_workspace_membership' => (bool) env('AUTH_REQUIRE_WORKSPACE_MEMBERSHIP', false),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards

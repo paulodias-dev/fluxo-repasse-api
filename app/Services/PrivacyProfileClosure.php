@@ -65,6 +65,7 @@ final class PrivacyProfileClosure
             DB::table('sessions')->where('user_id', $user->id)->delete();
             DB::table('social_accounts')->where('user_id', $user->id)->delete();
             DB::table('role_user')->where('user_id', $user->id)->delete();
+            \App\Services\WorkspaceMembershipRegistry::revokeAll((int) $user->id, $now);
             DB::table('user_connections')->where(fn ($q) => $q->where('user_low_id', $user->id)->orWhere('user_high_id', $user->id))
                 ->whereIn('status', ['pending','accepted'])->update(['status'=>'blocked','favorite_low'=>false,'favorite_high'=>false,'updated_at'=>$now]);
             DB::table('vehicle_access_grants')->where('recipient_id',$user->id)->where('status','active')

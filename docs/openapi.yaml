@@ -1144,6 +1144,37 @@ paths:
                       usage_profile: { type: string, enum: [particular, repassador, lojista] }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /auth/workspaces:
+    get:
+      tags: [Autenticação]
+      summary: Consultar o vínculo do próprio usuário com o espaço atual
+      description: Fundação de memberships; a troca de contexto permanece indisponível. Não concede acesso a outros tenants.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Vínculo primário atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, current_workspace_id, switching_enabled]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, slug, membership_id, roles, current]
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        slug: { type: string }
+                        membership_id: { type: integer }
+                        roles: { type: array, items: { type: string } }
+                        current: { type: boolean, enum: [true] }
+                  current_workspace_id: { type: integer }
+                  switching_enabled: { type: boolean, enum: [false] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: Vínculo atual não disponível }
   /auth/me:
     get:
       summary: Consultar perfil autenticado

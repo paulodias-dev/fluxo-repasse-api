@@ -58,5 +58,23 @@ final class TenantInvitationTest extends TestCase
         $this->assertSame($tenant->id, $created->tenant_id);
         $this->assertTrue($created->roles()->where('slug', 'tenant_user')->exists());
         $this->assertSame(1, User::query()->where('email', 'colaborador@convite.test')->count());
+        $this->assertDatabaseHas('workspace_memberships', ['user_id' => $created->id, 'tenant_id' => $tenant->id, 'state' => 'active']);
+    }
+
+    public function test_invitation_cannot_grant_role_after_issuer_loses_authority(): void
+    {
+        Notification::fake();
+        $tenant = Tenant::query()->create(['name' => 'Empresa QA', 'slug' => 'convite-autoridade', 'is_active' => true]);
+        $admin = User::factory()->create(['tenant_id' => $tenant->id]);
+        $roles = TenantRoles::provision((int) $tenant->id);
+        $admin->roles()->sync([$roles['tenant_admin']->id]);
+        $service = app(\App\Services\PublicRegistrationService::class);
+        $result = $service->invite(['email' => 'pendente@example.test', 'role_id' => $roles['tenant_user']->id], $admin);
+        $admin->roles()->sync([$roles['tenant_user']->id]);
+        $this->postJson('/api/v1/auth/invitations/'.$result['token'].'/accept', [
+            'name' => 'Convidado QA', 'password' => 'Outra-Senha-123!', 'password_confirmation' => 'Outra-Senha-123!',
+        ])->assertUnprocessable()->assertJsonValidationErrors('token');
+        $this->assertDatabaseMissing('users', ['email' => 'pendente@example.test']);
+        $this->assertDatabaseHas('tenant_invitations', ['id' => $result['invitation']->id, 'accepted_at' => null]);
     }
 }

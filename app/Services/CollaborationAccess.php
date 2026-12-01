@@ -26,7 +26,9 @@ final class CollaborationAccess
             ->first(['is_active', 'auth_version', 'tenant_id']);
         abort_unless($live && $live->is_active &&
             (int) $live->tenant_id === (int) $user->tenant_id &&
-            (int) $live->auth_version === (int) $user->auth_version, 403);
+            (int) $live->auth_version === (int) $user->auth_version &&
+            WorkspaceMembershipRegistry::allowsPrimary($user, TenantContext::requireId()) &&
+            DB::table('tenants')->where('id', TenantContext::requireId())->where('is_active', true)->exists(), 403);
 
         return $user;
     }

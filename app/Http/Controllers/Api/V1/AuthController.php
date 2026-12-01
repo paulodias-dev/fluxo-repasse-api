@@ -61,7 +61,8 @@ final class AuthController extends Controller
                 ->header('Cache-Control', 'no-store');
         }
 
-        if (! $user->tenant_id || ! Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists()) {
+        if (! $user->tenant_id || ! Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists() ||
+            ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)
                 ->header('Cache-Control', 'no-store');
         }
@@ -92,6 +93,9 @@ final class AuthController extends Controller
                 'message' => 'Este é seu primeiro acesso. Aceite os termos para criar seu ambiente.',
             ], 409)->header('Cache-Control', 'no-store');
         }
+        if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
+            return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
+        }
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
@@ -112,6 +116,9 @@ final class AuthController extends Controller
             ], 409)->header('Cache-Control', 'no-store');
         }
 
+        if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
+            return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
+        }
         $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
@@ -349,9 +356,10 @@ final class AuthController extends Controller
             $version = $payload->get('av');
             $tenantId = $payload->get('tid');
 
-            if (! $user || ! $user->is_active || ! is_int($version) || $version !== (int) $user->auth_version ||
+            if (! $user || $user->privacy_closed_at !== null || ! $user->is_active || ! is_int($version) || $version !== (int) $user->auth_version ||
                 ! is_int($tenantId) || (int) $user->tenant_id !== $tenantId ||
-                ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists()) {
+                ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists() ||
+                ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, $tenantId)) {
                 JWTAuth::setToken($token)->invalidate();
 
                 return response()->json(['message' => 'Sessão inválida ou conta desativada.'], 401)

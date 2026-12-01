@@ -70,11 +70,16 @@ final class TenantInvitationController extends Controller
     {
         abort_unless((int) $invitation->tenant_id === TenantContext::requireId(), 404);
 
-        if ($invitation->accepted_at !== null) {
+        // Conditional update serializes with the acceptance transaction. Do not
+        // revoke a token that was accepted while the route model was being loaded.
+        $changed = TenantInvitation::query()->whereKey($invitation->id)
+            ->where('tenant_id', TenantContext::requireId())
+            ->whereNull('accepted_at')->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
+        if ($changed === 0 && TenantInvitation::query()->whereKey($invitation->id)
+            ->where('tenant_id', TenantContext::requireId())->whereNotNull('accepted_at')->exists()) {
             return response()->json(['message' => 'Convites aceitos não podem ser revogados.'], 422);
         }
-
-        $invitation->update(['revoked_at' => now()]);
 
         return response()->json(['message' => 'Convite revogado.'])
             ->header('Cache-Control', 'no-store');

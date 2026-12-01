@@ -26,7 +26,8 @@ final class EnsureCurrentSession
         $tenantId = $payload->get('tid');
         if (! is_int($tenantId) || $tenantId <= 0 ||
             (int) $user->tenant_id !== $tenantId ||
-            ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists()) {
+            ! Tenant::query()->whereKey($tenantId)->where('is_active', true)->exists() ||
+            ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, $tenantId)) {
             return response()->json(['message' => 'Sessão da empresa inválida ou desativada.'], 401)
                 ->header('Cache-Control', 'no-store');
         }
