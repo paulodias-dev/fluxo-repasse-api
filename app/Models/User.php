@@ -34,6 +34,8 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         });
     }
 
+    public const USAGE_PROFILES = ['particular', 'repassador', 'lojista'];
+
     protected $attributes = [
         'is_active' => true,
         'auth_version' => 1,
@@ -49,6 +51,7 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         'email',
         'phone',
         'company_name',
+        'usage_profile',
         'preferences',
         'avatar_path',
         'avatar_external_url',

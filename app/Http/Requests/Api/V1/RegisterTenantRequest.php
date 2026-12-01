@@ -35,7 +35,8 @@ final class RegisterTenantRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'min:2', 'max:255'],
-            'company_name' => ['required', 'string', 'min:2', 'max:180'],
+            'company_name' => ['sometimes', 'nullable', 'string', 'min:2', 'max:180'],
+            'usage_profile' => ['sometimes', 'nullable', 'string', Rule::in(\App\Models\User::USAGE_PROFILES)],
             'email' => ['required', 'email', 'max:254', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'confirmed', Password::min(12)->mixedCase()->numbers()->symbols()],
             'terms_accepted' => ['accepted'],

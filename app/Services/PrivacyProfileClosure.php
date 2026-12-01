@@ -78,7 +78,7 @@ final class PrivacyProfileClosure
             // Preserve an opaque foreign key for accounting; remove direct profile identifiers.
             DB::table('users')->where('id',$user->id)->where('tenant_id',$user->tenant_id)->update([
                 'name'=>'Perfil encerrado', 'email'=>'closed-'.Str::uuid().'@invalid.example',
-                'phone'=>null,'company_name'=>null,'preferences'=>null,'avatar_external_url'=>null,
+                'phone'=>null,'company_name'=>null,'usage_profile'=>null,'preferences'=>null,'avatar_external_url'=>null,
                 'email_verified_at'=>null,'password'=>Hash::make(Str::random(96)),'remember_token'=>null,
                 'is_active'=>false,'auth_version'=>(int)$user->auth_version+1,'privacy_closed_at'=>$now,'updated_at'=>$now,
             ]);

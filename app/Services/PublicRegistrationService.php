@@ -25,9 +25,12 @@ final class PublicRegistrationService
         $requiresVerification = (bool) config('auth.require_email_verification');
 
         [$user, $verificationToken] = DB::transaction(function () use ($data, $request, $requiresVerification): array {
+            // Preserve the legacy company label when provided; otherwise derive the initial space from the person's name.
+            $companyName = $data['company_name'] ?? null;
+            $environmentName = $companyName ?: Str::limit($data['name'], 180, '');
             $tenant = Tenant::query()->create([
-                'name' => $data['company_name'],
-                'slug' => $this->uniqueTenantSlug($data['company_name']),
+                'name' => $environmentName,
+                'slug' => $this->uniqueTenantSlug($environmentName),
                 'is_active' => true,
             ]);
 
@@ -36,7 +39,8 @@ final class PublicRegistrationService
                 'tenant_id' => $tenant->id,
                 'name' => $data['name'],
                 'email' => $data['email'],
-                'company_name' => $data['company_name'],
+                'company_name' => $companyName,
+                'usage_profile' => $data['usage_profile'] ?? null,
                 'password' => $data['password'],
                 'is_active' => ! $requiresVerification,
                 'email_verified_at' => $requiresVerification ? null : now(),

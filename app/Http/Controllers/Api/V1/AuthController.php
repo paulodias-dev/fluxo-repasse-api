@@ -175,6 +175,28 @@ final class AuthController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    /** Usage profile is descriptive only; never changes tenant, roles, quotas or grants. */
+    public function updateUsageProfile(\App\Http\Requests\Api\V1\UpdateUsageProfileRequest $request): JsonResponse
+    {
+        $profile = $request->validated('usage_profile');
+        $saved = DB::transaction(function () use ($request, $profile): string {
+            $user = User::query()->whereKey($request->user('api')->getKey())->lockForUpdate()->firstOrFail();
+            $version = JWTAuth::parseToken()->getPayload()->get('av');
+            if (! $user->is_active || $user->privacy_closed_at !== null || ! is_int($version) || $version !== (int) $user->auth_version) {
+                throw new AuthenticationException('Sessão inválida.');
+            }
+            if ($user->usage_profile !== $profile) {
+                $user->usage_profile = $profile;
+                $user->save();
+                $this->events->record('usage_profile_updated', $request, $user);
+            }
+
+            return $profile;
+        });
+
+        return response()->json(['data' => ['usage_profile' => $saved]])->header('Cache-Control', 'no-store, private');
+    }
+
     /** Per-user UI preferences; the user ID comes exclusively from the JWT session. */
     public function updatePreferences(Request $request): JsonResponse
     {
@@ -299,6 +321,7 @@ final class AuthController extends Controller
             'email' => $user->email,
             'phone' => $user->phone,
             'company_name' => $user->company_name,
+            'usage_profile' => $user->usage_profile,
             'preferences' => array_replace($this->defaultPreferences(), $user->preferences ?? []),
             'avatar_url' => $user->avatar_external_url
                 ?? ($user->avatar_path !== null ? $this->avatarUrl($user->avatar_path) : null),
