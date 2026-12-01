@@ -20,7 +20,7 @@ final class WorkspacePilot
     public static function enabled(): bool
     {
         return app()->environment(['local', 'testing']) && (bool) config('auth.workspace_pilot_enabled')
-            && (bool) config('jwt.blacklist_enabled');
+            && (bool) config('jwt.blacklist_enabled') && (bool) config('auth.require_workspace_membership');
     }
 
     public static function allowsRoute(Request $request): bool
@@ -83,7 +83,8 @@ final class WorkspacePilot
         $user = User::withoutGlobalScope('tenant')->whereKey($actor->id)->lockForUpdate()->firstOrFail();
         abort_unless($user->is_active && $user->privacy_closed_at === null
             && (int) $user->auth_version === (int) $actor->auth_version
-            && WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id), 401);
+            && WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)
+            && Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists(), 401);
         $this->assertEnabled($user);
         return $user;
     }

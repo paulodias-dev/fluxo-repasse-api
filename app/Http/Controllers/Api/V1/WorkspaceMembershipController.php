@@ -58,9 +58,13 @@ final class WorkspaceMembershipController extends Controller
         $original = JWTAuth::parseToken()->getToken();
         try {
             $token = JWTAuth::claims($claims)->fromUser($user);
+            $payload = JWTAuth::setToken($token)->getPayload();
+            abort_unless($payload->get('tid') === $claims['tid'] && $payload->get('wsv') === $claims['wsv']
+                && $payload->get('av') === $claims['av'], 500, 'Não foi possível emitir a sessão do espaço.');
             JWTAuth::setToken($original)->invalidate();
         } finally {
             JWTAuth::claims([]);
+            JWTAuth::unsetToken();
         }
         return $this->reply(['access_token' => $token, 'token_type' => 'Bearer',
             'expires_in' => Auth::guard('api')->factory()->getTTL() * 60,
