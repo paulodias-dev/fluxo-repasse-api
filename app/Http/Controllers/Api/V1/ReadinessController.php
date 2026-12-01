@@ -12,6 +12,7 @@ final class ReadinessController extends Controller
 {
     private const REQUIRED_TABLES = [
         'users', 'roles', 'permissions', 'role_user', 'permission_role', 'auth_security_events', 'migrations',
+        'workspace_memberships',
         'vehicle_catalog_brands', 'vehicle_catalog_models', 'vehicle_catalog_years', 'vehicle_catalog_prices',
     ];
 

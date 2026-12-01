@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 use LogicException;
 
 /**
@@ -68,7 +68,7 @@ final class WorkspaceMembershipRegistry
             ->first(['t.id', 't.name', 't.slug', 'm.id as membership_id']);
     }
 
-    public static function revokeAll(int $userId, Carbon $now): void
+    public static function revokeAll(int $userId, CarbonInterface $now): void
     {
         // Called inside the approved privacy-closure transaction. Keep history.
         DB::table('workspace_memberships')->where('user_id', $userId)

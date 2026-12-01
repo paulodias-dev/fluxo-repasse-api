@@ -22,3 +22,5 @@ Snapshot main 6a2ee35a58b2a9cbe4bdeeb366fd82d1172df68a. Testes novos escritos, n
 
 ## Reforço da segurança dos convites legados
 Na emissão e no aceite, validar novamente empresa ativa, papel do tenant, identidade do emissor, vínculo, users.manage e limites das permissões que ele possui naquele momento. Revogação usa update condicionado a não aceito/não revogado; aceite permanece em transação com lock e retry. SSE revalida vínculo primário e tenant ativo. Nenhum convite para identidade já existente é aceito nesta fase. Testes novos e regressões ampliados, não executados.
+
+Readiness /ready exige a nova tabela, mas não certifica seus vínculos; usar o comando strict separadamente. A configuração consta no .env.example. O check strict não altera registros. O contexto primário ainda depende do tenant_id legado.
