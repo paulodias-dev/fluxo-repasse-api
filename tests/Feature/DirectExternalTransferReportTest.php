@@ -44,7 +44,7 @@ final class DirectExternalTransferReportTest extends TestCase
     private function vehicle(string $token, bool $sold = true): array
     {
         $data = [
-            'title' => 'Veículo operacional sem minuta',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo operacional sem minuta',
             'purchased_on' => '2026-11-01',
             'purchase_amount_cents' => 2000000,
         ];

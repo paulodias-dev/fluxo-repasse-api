@@ -44,7 +44,7 @@ final class CommercialTermsModuleTest extends TestCase
     private function fixture(string $token): array
     {
         $vehicle = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo de minuta comercial',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo de minuta comercial',
         ])->assertCreated()->json('data.id');
         $origin = Party::query()->create(['type' => 'company', 'name' => 'Origem QA']);
         $one = Party::query()->create(['type' => 'person', 'name' => 'Participante A']);

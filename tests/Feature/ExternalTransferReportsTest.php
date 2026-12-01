@@ -46,7 +46,7 @@ final class ExternalTransferReportsTest extends TestCase
     private function fixture(string $jwt): array
     {
         $case = $this->withToken($jwt)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo com repasse externo',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo com repasse externo',
             'purchase_amount_cents' => 2500000, 'purchased_on' => '2026-11-01',
         ])->assertCreated()->json('data.id');
         $origin = Party::query()->create(['type' => 'company', 'name' => 'Responsável por repasse']);

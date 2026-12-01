@@ -85,7 +85,7 @@ final class UserPreferencesAndVehicleDocumentsTest extends TestCase
         Storage::fake('local');
         [, $token] = $this->token(true);
         $case = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo com documentação',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo com documentação',
         ])->assertCreated()->json('data.id');
         $base = "/api/v1/repasse-cases/{$case}";
 

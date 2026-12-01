@@ -36,7 +36,7 @@ final class NativeCompletionTest extends TestCase
         [$a, $jwtA] = $this->account();
         [$b, $jwtB] = $this->account();
         foreach ([[$a, $jwtA, 1234], [$b, $jwtB, 9876]] as [$user, $jwt, $amount]) {
-            $id = $this->withToken($jwt)->postJson('/api/v1/repasse-cases', ['title' => 'Veículo QA'])
+            $id = $this->withToken($jwt)->postJson('/api/v1/repasse-cases', ['plate' => $this->qaVehiclePlate(), 'title' => 'Veículo QA'])
                 ->assertCreated()->json('data.id');
             foreach ([['realized', $amount, null], ['planned', 400, null], ['realized', 500, now()]] as [$status, $value, $voided]) {
                 DB::table('repasse_case_financial_entries')->insert([

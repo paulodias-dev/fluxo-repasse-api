@@ -36,6 +36,42 @@ final class VehicleAssistedRegistrationTest extends TestCase
         return [$tenant, auth('api')->login($user)];
     }
 
+    public function test_new_vehicle_requires_plate_and_purpose_can_change_without_new_record(): void
+    {
+        [$a, $tokenA] = $this->actor('identidade-a');
+        [$b, $tokenB] = $this->actor('identidade-b');
+        $url = '/api/v1/repasse-cases';
+        $this->withToken($tokenA)->postJson($url, ['title' => 'Sem placa'])
+            ->assertUnprocessable()->assertJsonValidationErrors('plate');
+        $this->withToken($tokenA)->postJson($url, ['title' => 'Placa inválida', 'plate' => 'XYZ'])
+            ->assertUnprocessable()->assertJsonValidationErrors('plate');
+        $payload = ['title' => 'Veículo pessoal', 'plate' => 'abc-1d23', 'purpose' => 'personal', 'request_key' => (string) Str::uuid()];
+        $id = $this->withToken($tokenA)->postJson($url, $payload)->assertCreated()
+            ->assertJsonPath('data.plate', 'ABC1D23')->assertJsonPath('data.purpose', 'personal')->json('data.id');
+        $this->withToken($tokenA)->postJson($url, $payload)->assertOk()->assertJsonPath('data.id', $id);
+        $this->withToken($tokenA)->postJson($url, ['title' => 'Duplicado', 'plate' => 'ABC1D23'])->assertUnprocessable()->assertJsonValidationErrors('plate');
+        $this->withToken($tokenB)->patchJson("$url/$id", ['purpose' => 'commercial'])->assertNotFound();
+        $this->withToken($tokenB)->postJson($url, ['title' => 'Outro tenant', 'plate' => 'ABC1D23'])->assertCreated();
+        $this->withToken($tokenA)->patchJson("$url/$id", ['purpose' => 'commercial'])->assertOk()->assertJsonPath('data.purpose', 'commercial');
+        $this->withToken($tokenA)->patchJson("$url/$id", ['purpose' => 'investor'])->assertUnprocessable()->assertJsonValidationErrors('purpose');
+        $this->withToken($tokenA)->patchJson("$url/$id", ['plate' => null])->assertUnprocessable()->assertJsonValidationErrors('plate');
+        $this->assertSame(1, DB::table('repasse_cases')->where('tenant_id', $a->id)->count());
+        $this->assertDatabaseHas('repasse_cases', ['id' => $id, 'tenant_id' => $a->id, 'plate' => 'ABC1D23', 'purpose' => 'commercial']);
+        $this->withToken($tokenA)->patchJson("$url/$id", ['sold_on' => now()->toDateString(), 'sale_amount_cents' => 10000])->assertOk();
+        $this->withToken($tokenA)->postJson($url, ['title' => 'Novo ciclo', 'plate' => 'ABC1D23'])->assertCreated();
+        $this->withToken($tokenA)->patchJson("$url/$id", ['sold_on' => null])->assertUnprocessable()->assertJsonValidationErrors('plate');
+    }
+
+    public function test_legacy_record_without_plate_keeps_history_and_can_be_regularized(): void
+    {
+        [$tenant, $token] = $this->actor('legado-placa');
+        $url = '/api/v1/repasse-cases';
+        $id = $this->withToken($token)->postJson($url, ['title' => 'Ficha antiga', 'plate' => 'DEF1234'])->assertCreated()->json('data.id');
+        DB::table('repasse_cases')->where('tenant_id', $tenant->id)->where('id', $id)->update(['plate' => null]);
+        $this->withToken($token)->patchJson("$url/$id", ['title' => 'Ficha antiga editada'])->assertOk()->assertJsonPath('data.plate', null);
+        $this->withToken($token)->patchJson("$url/$id", ['plate' => 'DEF-1234', 'purpose' => 'personal'])->assertOk()->assertJsonPath('data.plate', 'DEF1234');
+    }
+
     public function test_consulta_exige_jwt_permissao_e_configuracao_sem_consultar_api_sem_token(): void
     {
         $this->getJson('/api/v1/vehicle-lookup/plate?plate=ABC1D23')->assertUnauthorized();

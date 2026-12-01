@@ -33,11 +33,11 @@ final class PlatformBillingTest extends TestCase
     {
         $this->company();
         DB::table('saas_plans')->where('default_free',true)->update(['vehicle_limit'=>1]);
-        $payload=['title'=>'Primeiro','request_key'=>(string)Str::uuid()];
+        $payload=['title'=>'Primeiro','plate'=>$this->qaVehiclePlate(),'request_key'=>(string)Str::uuid()];
         $this->postJson('/api/v1/repasse-cases',$payload)->assertCreated();
         $this->postJson('/api/v1/repasse-cases',$payload)->assertOk();
         DB::table('saas_plans')->where('default_free',true)->update(['vehicle_limit'=>0]);
-        $this->postJson('/api/v1/repasse-cases',['title'=>'Segundo'])->assertConflict()->assertJsonPath('quota','vehicle_limit');
+        $this->postJson('/api/v1/repasse-cases',['title'=>'Segundo','plate'=>$this->qaVehiclePlate()])->assertConflict()->assertJsonPath('quota','vehicle_limit');
         $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('active_vehicles',1);
         $this->getJson('/api/v1/platform/users')->assertForbidden();
     }

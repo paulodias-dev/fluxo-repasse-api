@@ -281,6 +281,10 @@ final class VehicleCollaborationController extends Controller
 
     private function completeTransfer(object $invite, object $vehicle, object $actor): array
     {
+        $plate = \App\Services\VehicleLookupService::normalizePlate($vehicle->plate);
+        if ($plate === null) {
+            throw ValidationException::withMessages(['plate' => 'Regularize a placa do veículo antes de transferir a ficha.']);
+        }
         // Nova titularidade no tenant de destino, original arquivado em seu
         // tenant e preservado integralmente para auditoria, sem movê-lo por SQL.
         if (! $invite->include_history &&
@@ -299,22 +303,25 @@ final class VehicleCollaborationController extends Controller
         if ($previous) {
             throw ValidationException::withMessages(['vehicle' => 'Veículo já transferido.']);
         }
-        foreach (array_unique([(int) $invite->owner_tenant_id, (int) $actor->tenant_id]) as $tenantId) {
+        $tenantIds = array_unique([(int) $invite->owner_tenant_id, (int) $actor->tenant_id]);
+        sort($tenantIds);
+        foreach ($tenantIds as $tenantId) {
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
         }
         DB::table('repasse_cases')->where('id', $vehicle->id)
             ->where('tenant_id', $invite->owner_tenant_id)
             ->update(['status' => 'archived', 'updated_at' => now()]);
-        if ($vehicle->plate !== null && DB::table('repasse_cases')
+        if (DB::table('repasse_cases')
             ->where('tenant_id', $actor->tenant_id)->where('status', 'draft')
-            ->where('plate', $vehicle->plate)->exists()) {
+            ->whereNull('sold_on')->whereNull('admin_deleted_at')
+            ->where('plate', $plate)->exists()) {
             throw ValidationException::withMessages(['plate' => 'Já existe um veículo ativo com esta placa no destino.']);
         }
         $profile = [
             'tenant_id' => $actor->tenant_id, 'title' => $vehicle->title,
             'description' => $vehicle->description, 'status' => 'draft',
             'created_by' => $actor->id, 'updated_by' => $actor->id,
-            'plate' => $vehicle->plate, 'chassis' => $vehicle->chassis,
+            'plate' => $plate, 'chassis' => $vehicle->chassis,
             'brand' => $vehicle->brand, 'model' => $vehicle->model,
             'model_year' => $vehicle->model_year, 'vehicle_type' => $vehicle->vehicle_type,
             'vehicle_version' => $vehicle->vehicle_version,

@@ -1535,6 +1535,51 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /repasse-cases:
+    post:
+      tags: [Central operacional]
+      summary: Cadastrar veículo com placa definitiva
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, plate]
+              properties:
+                title: { type: string, minLength: 2, maxLength: 180 }
+                plate: { type: string, description: Placa definitiva brasileira normalizada e única entre ativos do tenant }
+                purpose: { type: string, enum: [personal, commercial], description: Finalidade descritiva independente do perfil ou do plano }
+                request_key: { type: string, format: uuid }
+                fipe_quote_token: { type: string }
+      responses:
+        '201': { description: Veículo criado }
+        '200': { description: Retry idempotente de cadastro anterior }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: Cota ou chave de cadastro conflitante }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /repasse-cases/{case}:
+    patch:
+      tags: [Central operacional]
+      summary: Atualizar ficha existente sem duplicação
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plate: { type: string, description: Não remover placa já cadastrada }
+                purpose: { type: string, enum: [personal, commercial] }
+      responses:
+        '200': { description: Ficha atualizada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Ficha não encontrada no tenant }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /repasse-cases/{case}/closeout-review:
     get:
       tags: [Central operacional]
@@ -5660,6 +5705,7 @@ components:
         title: { type: string }
         status: { type: string, enum: [draft, archived] }
         plate: { type: string, nullable: true }
+        purpose: { type: string, nullable: true, enum: [personal, commercial, null] }
         brand: { type: string, nullable: true }
         model: { type: string, nullable: true }
         purchased_on: { type: string, format: date, nullable: true }

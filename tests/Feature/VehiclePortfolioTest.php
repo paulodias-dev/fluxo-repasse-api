@@ -39,7 +39,7 @@ final class VehiclePortfolioTest extends TestCase
 
     private function vehicle(string $token, array $profile): int
     {
-        return $this->withToken($token)->postJson('/api/v1/repasse-cases', $profile)
+        return $this->withToken($token)->postJson('/api/v1/repasse-cases', $profile + ['plate' => $this->qaVehiclePlate()])
             ->assertCreated()->json('data.id');
     }
 
@@ -260,7 +260,7 @@ final class VehiclePortfolioTest extends TestCase
     {
         $token = $this->token();
         $complete = [
-            'plate' => 'ABC1D23', 'brand' => 'Toyota', 'model' => 'Etios',
+            'brand' => 'Toyota', 'model' => 'Etios',
             'purchase_amount_cents' => 1200000,
         ];
         // Registro neutro e perfis incompletos não ganham prioridade

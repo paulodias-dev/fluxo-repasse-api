@@ -41,7 +41,7 @@ final class VehicleSaleCompletionTest extends TestCase
     private function vehicle(string $token, array $override = []): int
     {
         return $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Veículo de teste de venda',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Veículo de teste de venda',
             'purchase_amount_cents' => 3000000,
             'purchased_on' => '2026-11-01',
             ...$override,

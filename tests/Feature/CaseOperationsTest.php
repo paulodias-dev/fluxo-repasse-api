@@ -39,7 +39,7 @@ final class CaseOperationsTest extends TestCase
     private function createCase(string $token): int
     {
         return $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Caso para operação',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Caso para operação',
         ])->assertCreated()->json('data.id');
     }
 

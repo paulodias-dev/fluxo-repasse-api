@@ -42,7 +42,7 @@ final class VehicleFinanceWorkspaceTest extends TestCase
     private function vehicle(string $token, string $name = 'Veículo de homologação'): int
     {
         return $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => $name, 'purchase_amount_cents' => 5000000,
+            'plate' => $this->qaVehiclePlate(), 'title' => $name, 'purchase_amount_cents' => 5000000,
             'sale_amount_cents' => 7000000,
         ])->assertCreated()->json('data.id');
     }

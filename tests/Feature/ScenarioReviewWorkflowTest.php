@@ -39,7 +39,7 @@ final class ScenarioReviewWorkflowTest extends TestCase
     private function scenario(string $token): int
     {
         $case = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
-            'title' => 'Dossiê de revisão',
+            'plate' => $this->qaVehiclePlate(), 'title' => 'Dossiê de revisão',
         ])->assertCreated()->json('data.id');
         return $this->withToken($token)->postJson('/api/v1/finance/scenarios', [
             'case_id' => $case,
