@@ -216,7 +216,9 @@ final class WorkspacePilot
         $profile = DB::table('workspace_profiles')->where('tenant_id', $tenant)->first();
         abort_if($profile?->kind === 'personal', 403, 'Carteira pessoal não recebe membros no piloto.');
         if ($profile) {
-            abort_unless((int) $profile->owner_user_id === (int) $user->id && $user->hasPermission('users.manage'), 403);
+            abort_unless((int) $profile->owner_user_id === (int) $user->id
+                && $user->roles()->where('roles.tenant_id', $tenant)->where('slug', 'tenant_admin')->exists()
+                && $user->hasPermission('users.manage'), 403);
         } else {
             abort_unless((int) $user->tenant_id === $tenant && $user->roles()->where('roles.tenant_id', $tenant)
                 ->where('slug', 'tenant_admin')->exists() && $user->hasPermission('users.manage'), 403);

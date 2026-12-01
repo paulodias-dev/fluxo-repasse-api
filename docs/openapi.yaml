@@ -1148,7 +1148,7 @@ paths:
     get:
       tags: [Autenticação]
       summary: Consultar o vínculo do próprio usuário com o espaço atual
-      description: Fundação de memberships; a troca de contexto permanece indisponível. Não concede acesso a outros tenants.
+      description: Em produção retorna apenas o vínculo primário. Piloto local/testing, quando habilitado, retorna vínculos válidos e permite troca de JWT.
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -1170,11 +1170,108 @@ paths:
                         slug: { type: string }
                         membership_id: { type: integer }
                         roles: { type: array, items: { type: string } }
-                        current: { type: boolean, enum: [true] }
+                        current: { type: boolean }
+                        kind: { type: string, enum: [legacy, personal, company] }
+                        primary: { type: boolean }
                   current_workspace_id: { type: integer }
-                  switching_enabled: { type: boolean, enum: [false] }
+                  switching_enabled: { type: boolean }
+                  pilot_only: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: Vínculo atual não disponível }
+    post:
+      tags: [Autenticação]
+      summary: Provisionar carteira pessoal ou empresa (piloto local/testing)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_key]
+              properties:
+                kind: { type: string, enum: [personal, company] }
+                name: { type: string, minLength: 2, maxLength: 180, description: Obrigatório para company }
+                request_key: { type: string, format: uuid }
+      responses:
+        '200': { description: Identificador do espaço criado ou já existente }
+        '404': { description: Piloto indisponível }
+        '409': { description: Chave conflitante ou limite do piloto }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /auth/workspaces/switch:
+    post:
+      tags: [Autenticação]
+      summary: Emitir JWT restrito ao espaço autorizado (piloto)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace_id]
+              properties:
+                workspace_id: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: access_token, token_type, expires_in, workspace_id e pilot_only; JWT anterior invalidado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Piloto ou vínculo indisponível }
+  /auth/workspaces/invitations:
+    get:
+      tags: [Autenticação]
+      summary: Listar convites pendentes destinados à própria identidade (piloto)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Convites pendentes }
+        '404': { description: Piloto indisponível }
+    post:
+      tags: [Autenticação]
+      summary: Solicitar convite interno por e-mail (piloto; apenas identidade existente)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202': { description: Resposta genérica sem revelar cadastro }
+        '403': { description: Sem autoridade para convidar }
+        '404': { description: Piloto indisponível }
+  /auth/workspaces/invitations/{invitation}/accept:
+    post:
+      tags: [Autenticação]
+      summary: Aceitar convite destinado ao titular autenticado (piloto)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: invitation, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Vínculo aceito; selecionar espaço separadamente }
+        '404': { description: Convite ou piloto indisponível }
+        '409': { description: Vínculo existente }
+  /auth/workspaces/members:
+    get:
+      tags: [Autenticação]
+      summary: Listar membros ativos do espaço atual (piloto)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Lista de vínculos }
+        '403': { description: Sem autoridade administrativa }
+        '404': { description: Piloto indisponível }
+  /auth/workspaces/members/{member}:
+    delete:
+      tags: [Autenticação]
+      summary: Revogar vínculo convidado, sem apagar identidade nem histórico (piloto)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: member, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Vínculo revogado }
+        '403': { description: Vínculo protegido ou sem autoridade }
+        '404': { description: Vínculo ou piloto indisponível }
   /auth/me:
     get:
       summary: Consultar perfil autenticado

@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\TenantRoles;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class WorkspacePilotTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('jwt.secret', str_repeat('workspace-pilot-qa-', 4));
+        config()->set('jwt.blacklist_enabled', true);
+        config()->set('auth.require_workspace_membership', true);
+        config()->set('auth.workspace_pilot_enabled', true);
+    }
+
+    private function actor(string $slug): array
+    {
+        $tenant = Tenant::query()->create(['name' => $slug, 'slug' => $slug, 'is_active' => true]);
+        $user = User::factory()->create(['tenant_id' => $tenant->id, 'password' => 'Senha-Forte-123!']);
+        $roles = TenantRoles::provision((int) $tenant->id);
+        $user->roles()->sync([$roles['tenant_admin']->id]);
+        return [$tenant, $user];
+    }
+
+    private function login(User $user): string
+    {
+        return $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Senha-Forte-123!'])
+            ->assertOk()->json('access_token');
+    }
+
+    private function workspace(string $token, string $kind, ?string $name = null, ?string $key = null): int
+    {
+        return $this->withToken($token)->postJson('/api/v1/auth/workspaces', [
+            'kind' => $kind, 'name' => $name, 'request_key' => $key ?? (string) Str::uuid(),
+        ])->assertOk()->json('data.id');
+    }
+
+    private function switchTo(string $token, int $workspace): string
+    {
+        return $this->withToken($token)->postJson('/api/v1/auth/workspaces/switch', ['workspace_id' => $workspace])
+            ->assertOk()->assertJsonPath('workspace_id', $workspace)->json('access_token');
+    }
+
+    public function test_distinct_spaces_and_jwt_context_isolate_vehicle_records_and_refresh(): void
+    {
+        [$a, $owner] = $this->actor('pilot-owner');
+        [$b, $stranger] = $this->actor('pilot-stranger');
+        $token = $this->login($owner);
+        $wallet = $this->workspace($token, 'personal');
+        $this->assertSame($wallet, $this->workspace($token, 'personal'));
+        $key = (string) Str::uuid();
+        $company = $this->workspace($token, 'company', 'Empresa QA', $key);
+        $this->assertSame($company, $this->workspace($token, 'company', 'Empresa QA', $key));
+        $this->assertNotSame($wallet, $company);
+        $this->assertSame($a->id, $owner->fresh()->tenant_id);
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces/switch', ['workspace_id' => $b->id])->assertNotFound();
+        $this->withToken($token)->getJson('/api/v1/auth/workspaces')->assertOk()->assertJsonCount(3, 'data');
+        $originalVehicle = $this->withToken($token)->postJson('/api/v1/repasse-cases', [
+            'title' => 'Somente primário', 'plate' => 'ABC1234',
+        ])->assertCreated()->json('data.id');
+
+        $secondary = $this->switchTo($token, $company);
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.tenant_id', $company)->assertJsonPath('data.roles.0', 'tenant_admin');
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle)->assertNotFound();
+        $secondaryVehicle = $this->withToken($secondary)->postJson('/api/v1/repasse-cases', [
+            'title' => 'Somente empresa', 'plate' => 'ABC1234',
+        ])->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('repasse_cases', ['id' => $secondaryVehicle, 'tenant_id' => $company]);
+        $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
+        $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
+        $refresh = $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertOk()->json('access_token');
+        $this->withToken($refresh)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.tenant_id', $company);
+        $primary = $this->switchTo($refresh, (int) $a->id);
+        $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle)->assertNotFound();
+        $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$originalVehicle)->assertOk();
+    }
+
+    public function test_existing_identity_accepts_invitation_and_revocation_blocks_secondary_token(): void
+    {
+        [$home, $owner] = $this->actor('pilot-inviter');
+        [$recipientHome, $recipient] = $this->actor('pilot-recipient');
+        $ownerToken = $this->login($owner);
+        $company = $this->workspace($ownerToken, 'company', 'Empresa compartilhada');
+        $ownerToken = $this->switchTo($ownerToken, $company);
+        $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $recipient->email])
+            ->assertAccepted();
+        $recipientToken = $this->login($recipient);
+        $invite = $this->withToken($recipientToken)->getJson('/api/v1/auth/workspaces/invitations')
+            ->assertOk()->assertJsonCount(1, 'data')->json('data.0.id');
+        $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite.'/accept')->assertNotFound();
+        $this->withToken($recipientToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite.'/accept')->assertOk();
+        $memberId = DB::table('workspace_memberships')->where('user_id', $recipient->id)
+            ->where('tenant_id', $company)->value('id');
+        $secondary = $this->switchTo($recipientToken, $company);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.tenant_id', $company)->assertJsonPath('data.roles.0', 'tenant_user');
+        $this->withToken($secondary)->getJson('/api/v1/auth/workspaces/members')->assertForbidden();
+        $this->withToken($ownerToken)->deleteJson('/api/v1/auth/workspaces/members/'.$memberId)->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertUnauthorized();
+        $newPrimary = $this->login($recipient);
+        $this->withToken($newPrimary)->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.tenant_id', $recipientHome->id);
+        $this->assertDatabaseHas('workspace_memberships', ['id' => $memberId, 'state' => 'revoked']);
+        $this->assertSame(1, User::query()->where('email', $recipient->email)->count());
+    }
+
+    public function test_default_disabled_and_production_environment_do_not_enable_pilot(): void
+    {
+        [$tenant, $user] = $this->actor('pilot-disabled');
+        $token = $this->login($user);
+        config()->set('auth.workspace_pilot_enabled', false);
+        $this->withToken($token)->getJson('/api/v1/auth/workspaces')->assertOk()->assertJsonPath('switching_enabled', false);
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces', ['kind' => 'personal', 'request_key' => (string) Str::uuid()])
+            ->assertNotFound();
+        config()->set('auth.workspace_pilot_enabled', true);
+        $this->app->instance('env', 'production');
+        try {
+            $this->assertFalse(\App\Services\WorkspacePilot::enabled());
+        } finally {
+            $this->app->instance('env', 'testing');
+        }
+    }
+}
