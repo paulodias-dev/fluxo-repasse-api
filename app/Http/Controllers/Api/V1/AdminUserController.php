@@ -117,6 +117,7 @@ final class AdminUserController extends Controller
         DB::transaction(function () use ($request, $user, $changes, $assigningRoles, $roleIds, $actor): void {
             $target = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             abort_if($target->privacy_closed_at !== null, 409, 'Perfil encerrado.');
+            abort_if($changes !== [] && \App\Services\WorkspacePilot::hasSecondary((int) $target->id, (int) $target->tenant_id), 409, 'A identidade participa de outros espaços. Os dados globais devem ser alterados pelo titular.');
             $roleChanged = false;
 
             if ($assigningRoles) {
@@ -193,6 +194,7 @@ final class AdminUserController extends Controller
         $changed = DB::transaction(function () use ($request, $user, $active): bool {
             $target = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             abort_if($target->privacy_closed_at !== null, 409, 'Perfil encerrado.');
+            abort_if(\App\Services\WorkspacePilot::hasSecondary((int) $target->id, (int) $target->tenant_id), 409, 'Não altere o estado global de uma identidade vinculada a outros espaços.');
 
             if ($target->is_active === $active) {
                 return false;

@@ -4,36 +4,101 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\WorkspaceMembershipRegistry;
+use App\Services\WorkspacePilot;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 final class WorkspaceMembershipController extends Controller
 {
+    public function __construct(private readonly WorkspacePilot $pilot) {}
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user('api');
         $current = TenantContext::requireId();
-        $membership = WorkspaceMembershipRegistry::primary($user, $current);
-
-        if (! $membership) {
-            return response()->json([
-                'message' => 'Vínculo do espaço atual indisponível.',
-                'code' => 'workspace_registry_unavailable',
-            ], 409)->header('Cache-Control', 'no-store, private');
+        if (WorkspacePilot::enabled() && ! WorkspacePilot::isOperator($user) && $user->email_verified_at !== null) {
+            return $this->reply(['data' => $this->pilot->contexts($user), 'current_workspace_id' => $current,
+                'switching_enabled' => true, 'pilot_only' => true]);
         }
+        $membership = WorkspaceMembershipRegistry::primary($user, $current);
+        if (! $membership) {
+            return $this->reply(['message' => 'Vínculo do espaço atual indisponível.',
+                'code' => 'workspace_registry_unavailable'], 409);
+        }
+        return $this->reply(['data' => [[
+            'id' => (int) $membership->id, 'name' => $membership->name, 'slug' => $membership->slug,
+            'membership_id' => (int) $membership->membership_id,
+            'roles' => $user->roles()->where('roles.tenant_id', $current)->pluck('slug')->values()->all(), 'current' => true,
+        ]], 'current_workspace_id' => $current, 'switching_enabled' => false]);
+    }
 
-        return response()->json([
-            'data' => [[
-                'id' => (int) $membership->id,
-                'name' => $membership->name,
-                'slug' => $membership->slug,
-                'membership_id' => (int) $membership->membership_id,
-                'roles' => $user->roles()->where('roles.tenant_id', $current)->pluck('slug')->values()->all(),
-                'current' => true,
-            ]],
-            'current_workspace_id' => $current,
-            'switching_enabled' => false,
-        ])->header('Cache-Control', 'no-store, private');
+    public function store(Request $request): JsonResponse
+    {
+        $this->pilot->assertEnabled($request->user('api'));
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['personal', 'company'])],
+            'name' => ['required_if:kind,company', 'nullable', 'string', 'min:2', 'max:180'],
+            'request_key' => ['required', 'uuid'],
+        ]);
+        return $this->reply(['data' => ['id' => $this->pilot->create($request->user('api'), $data)]], 200);
+    }
+
+    public function switchContext(Request $request): JsonResponse
+    {
+        $user = $request->user('api');
+        $this->pilot->assertEnabled($user);
+        $data = $request->validate(['workspace_id' => ['required', 'integer', 'min:1']]);
+        $claims = $this->pilot->switchClaims($user, (int) $data['workspace_id']);
+        // Never persist a selected workspace in users.tenant_id. Invalidate the
+        // incoming token, mint a new context-bound token and reset custom claims.
+        $original = JWTAuth::parseToken()->getToken();
+        try {
+            $token = JWTAuth::claims($claims)->fromUser($user);
+            JWTAuth::setToken($original)->invalidate();
+        } finally {
+            JWTAuth::claims([]);
+        }
+        return $this->reply(['access_token' => $token, 'token_type' => 'Bearer',
+            'expires_in' => Auth::guard('api')->factory()->getTTL() * 60,
+            'workspace_id' => (int) $claims['tid'], 'pilot_only' => true]);
+    }
+
+    public function invitations(Request $request): JsonResponse
+    {
+        return $this->reply(['data' => $this->pilot->invitations($request->user('api'))]);
+    }
+
+    public function invite(Request $request): JsonResponse
+    {
+        $this->pilot->assertEnabled($request->user('api'));
+        $data = $request->validate(['email' => ['required', 'email', 'max:254']]);
+        $this->pilot->invite($request->user('api'), $data['email']);
+        return $this->reply(['message' => 'Solicitação recebida.'], 202);
+    }
+
+    public function accept(Request $request, int $invitation): JsonResponse
+    {
+        $this->pilot->accept($request->user('api'), $invitation);
+        return $this->reply(['message' => 'Convite aceito.']);
+    }
+
+    public function members(Request $request): JsonResponse
+    {
+        return $this->reply(['data' => $this->pilot->members($request->user('api'))]);
+    }
+
+    public function revoke(Request $request, int $member): JsonResponse
+    {
+        $this->pilot->revoke($request->user('api'), $member);
+        return $this->reply(['message' => 'Vínculo revogado.']);
+    }
+
+    private function reply(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status)->header('Cache-Control', 'no-store, private');
     }
 }

@@ -172,6 +172,8 @@ return [
 
     'persistent_claims' => [
         'av',
+        'tid',
+        'wsv',
         // 'foo',
         // 'bar',
     ],

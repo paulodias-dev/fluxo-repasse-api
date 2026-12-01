@@ -89,6 +89,13 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');
             Route::get('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'index'])
                 ->middleware('throttle:repasse-admin-read')->name('api.v1.auth.workspaces.index');
+            Route::post('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.store');
+            Route::post('/workspaces/switch', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'switchContext'])->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.switch');
+            Route::get('/workspaces/invitations', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'invitations'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.workspaces.invitations');
+            Route::post('/workspaces/invitations', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'invite'])->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.invite');
+            Route::post('/workspaces/invitations/{invitation}/accept', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'accept'])->whereNumber('invitation')->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.accept');
+            Route::get('/workspaces/members', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'members'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.workspaces.members');
+            Route::delete('/workspaces/members/{member}', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'revoke'])->whereNumber('member')->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.revoke');
             Route::patch('/usage-profile', [AuthController::class, 'updateUsageProfile'])
                 ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.usage-profile.update');
             Route::patch('/preferences', [AuthController::class, 'updatePreferences'])
