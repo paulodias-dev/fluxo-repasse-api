@@ -101,7 +101,7 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
     public function roles(): BelongsToMany
     {
         $tenantId = \App\Support\TenantContext::current() ?? $this->tenant_id;
-        if ($tenantId !== null && $this->tenant_id !== null && (int) $tenantId !== (int) $this->tenant_id) {
+        if (\App\Services\WorkspacePilot::enabled() && $tenantId !== null && $this->tenant_id !== null && (int) $tenantId !== (int) $this->tenant_id) {
             // Secondary grants are never written to the legacy role_user pivot.
             return $this->belongsToMany(Role::class, 'workspace_membership_roles', 'user_id', 'role_id')
                 ->wherePivot('tenant_id', $tenantId)->where('roles.tenant_id', $tenantId);

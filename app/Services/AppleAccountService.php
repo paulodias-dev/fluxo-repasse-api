@@ -60,6 +60,7 @@ final class AppleAccountService
                     'email_verified_at' => now(), 'terms_accepted_at' => now(), 'terms_version' => config('app.terms_version'),
                 ]);
                 $user->roles()->sync([$roles['tenant_admin']->id]);
+                WorkspacePilot::classifyNewPrimary($user, true);
                 app(FinanceCategoryCatalog::class)->ensureForTenant((int) $tenant->id, (int) $user->id);
                 $account = SocialAccount::query()->create([
                     'user_id' => $user->id, 'provider' => 'apple', 'provider_id' => $subject,

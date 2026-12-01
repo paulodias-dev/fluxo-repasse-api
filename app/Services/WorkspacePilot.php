@@ -19,14 +19,17 @@ final class WorkspacePilot
 {
     public static function enabled(): bool
     {
-        return app()->environment(['local', 'testing']) && (bool) config('auth.workspace_pilot_enabled');
+        return app()->environment(['local', 'testing']) && (bool) config('auth.workspace_pilot_enabled')
+            && (bool) config('jwt.blacklist_enabled');
     }
 
     public static function allowsRoute(Request $request): bool
     {
         return $request->routeIs(
             'api.v1.auth.me', 'api.v1.auth.access', 'api.v1.auth.logout',
-            'api.v1.auth.workspaces.*',
+            'api.v1.auth.workspaces.index', 'api.v1.auth.workspaces.store', 'api.v1.auth.workspaces.switch',
+            'api.v1.auth.workspaces.invitations', 'api.v1.auth.workspaces.invite', 'api.v1.auth.workspaces.accept',
+            'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
         );
@@ -54,7 +57,7 @@ final class WorkspacePilot
         if ($primary === $tenantId) {
             return true;
         }
-        if (! self::enabled() || self::isOperator($user) || ! is_int($version)) {
+        if (! self::enabled() || self::isOperator($user) || $user->email_verified_at === null || ! is_int($version)) {
             return false;
         }
 
@@ -85,12 +88,38 @@ final class WorkspacePilot
         return $user;
     }
 
+    /** Called only for newly self-provisioned accounts, never infer legacy ownership. */
+    public static function classifyNewPrimary(User $user, bool $personal): void
+    {
+        if (! self::enabled()) return;
+        DB::table('workspace_profiles')->insert([
+            'tenant_id' => $user->tenant_id, 'owner_user_id' => $user->id,
+            'kind' => $personal ? 'personal' : 'company',
+            'personal_owner_id' => $personal ? $user->id : null,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    /** First verified access after a new company registration provisions its personal wallet. */
+    public function ensurePersonalForNewOwner(User $user): void
+    {
+        if (! self::enabled() || self::isOperator($user) || $user->email_verified_at === null) return;
+        if (! DB::table('workspace_profiles')->where('tenant_id', $user->tenant_id)
+            ->where('owner_user_id', $user->id)->where('kind', 'company')->exists()) return;
+        if (! DB::table('workspace_profiles')->where('personal_owner_id', $user->id)->exists()) {
+            $this->create($user, ['kind' => 'personal', 'request_key' => (string) Str::uuid()]);
+        }
+    }
+
     public function create(User $actor, array $data): int
     {
         $this->assertEnabled($actor);
         return DB::transaction(function () use ($actor, $data): int {
             $user = $this->lockedIdentity($actor);
             $personal = $data['kind'] === 'personal';
+            if (! $personal && mb_strlen(trim($data['name'])) < 2) {
+                throw ValidationException::withMessages(['name' => 'Informe o nome da empresa.']);
+            }
             $existing = DB::table('workspace_profiles')->where('owner_user_id', $user->id)
                 ->where('request_key', $data['request_key'])->first();
             if ($existing) {
