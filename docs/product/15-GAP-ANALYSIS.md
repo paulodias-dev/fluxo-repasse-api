@@ -1,5 +1,7 @@
 # 15 — Gap Analysis e plano de auditoria
 
+> **Atualização Macro 01:** os estados iniciais deste documento são a baseline estratégica de origem. Consulte [MACRO-01-AUDITORIA.md](MACRO-01-AUDITORIA.md), [AUDIT-MATRIX.json](AUDIT-MATRIX.json) e [BACKLOG.json](BACKLOG.json) para o levantamento estático atualizado, sem certificação integral nem percentual real. Pesos continuam a definir.
+
 **Fluxo Repasse | Master Product Plan v1.0 | 01/12/2026**
 
 ## Estado desta análise

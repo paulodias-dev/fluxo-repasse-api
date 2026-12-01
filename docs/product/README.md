@@ -24,3 +24,6 @@
 - [MACRO-01-AUDITORIA.md](MACRO-01-AUDITORIA.md) — snapshots, achados, critérios e limites.
 
 Os documentos de estratégia preservam a decisão aprovada; a auditoria tem precedência sobre estados iniciais de código. Consultar AGENTS de cada projeto, não mudar regras legadas em produção sem macro funcional autorizada.
+
+## Estado após leitura dirigida ampliada
+MVP: 39 parciais, 22 divergentes, 0 não verificados; 0 certificados integralmente. Este levantamento não representa progresso de código. A matriz mantém as 295 entradas e referências aos snapshots. Os quatro PRs são exclusivamente documentais.

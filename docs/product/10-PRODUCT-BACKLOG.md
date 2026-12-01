@@ -1,5 +1,7 @@
 # 10 — Product Backlog consolidado
 
+> **Atualização Macro 01:** os estados iniciais deste documento são a baseline estratégica de origem. Consulte [MACRO-01-AUDITORIA.md](MACRO-01-AUDITORIA.md), [AUDIT-MATRIX.json](AUDIT-MATRIX.json) e [BACKLOG.json](BACKLOG.json) para o levantamento estático atualizado, sem certificação integral nem percentual real. Pesos continuam a definir.
+
 **Fluxo Repasse | Master Product Plan v1.0 | 01/12/2026**
 
 Backlog canônico derivado das 20 decisões. Os IDs substituem referências ilustrativas anteriores; mapear aliases antigos durante a auditoria, sem duplicar trabalho. Status inicial “Não verificado” para todos: não significa inexistente. A prioridade é da versão indicada; requisitos futuros não entram no denominador da 1.0. Cada item tem necessidade, critérios de aceite, regras, repositórios e dependências explícitas quando conhecidas. Dependências entre macroentregas são ordem de marcos, não impedem contratos preparatórios; por exemplo, a macro 02 prepara o contrato do ciclo veicular; a macro 03 fecha a venda junto ao núcleo financeiro. A matriz técnica deve reconciliar tais cruzamentos antes da execução.
