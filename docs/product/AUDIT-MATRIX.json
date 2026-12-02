@@ -5530,6 +5530,41 @@
       "scope": "Snapshots de assinatura, vigência/cancelamento e contratação subsequente, comparação e histórico, idempotência e preço esperado, cotas transversais, segregação de ambientes, auditoria/reautenticação, reconciliação por cobrança e flag de checkout.",
       "limitations": "Testes escritos, não executados; migration/builds pendentes. Sem compra nativa/recibos, MFA ou RBAC granular completo; sem troca imediata proporcional ou agendamento automático de nova contratação. Backfill não reconstrói contrato original. Sem ativação produtiva ou percentual certificado.",
       "certified_percentage": null
+    },
+    {
+      "macro": "06",
+      "date": "2026-12-02",
+      "status": "Em PR — acerto final, MFA, guardas e paridade parcial",
+      "requirement_ids": [
+        "SOC-004",
+        "SOC-005",
+        "ADM-001",
+        "SEC-001",
+        "SEC-002",
+        "UX-004",
+        "QA-001"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 82
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 76
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 21
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "number": 5
+        }
+      ],
+      "scope": "Segundo fator TOTP, recuperação e sessão administrativa; acerto final externo por consentimento, reabertura multilateral, proteção contra perda de direitos, preflight e histórico comercial secundário.",
+      "limitations": "Testes escritos, não executados; migrations/builds pendentes. Compras nativas e recibos, RBAC granular, saída parcial de sócio, sinal pré-venda e caixa histórico por estorno, cutover de produção multiworkspace ainda não implementados/certificados. MFA exigível por flag, não habilitado globalmente. Sem percentual integral certificado.",
+      "certified_percentage": null
     }
   ]
 }

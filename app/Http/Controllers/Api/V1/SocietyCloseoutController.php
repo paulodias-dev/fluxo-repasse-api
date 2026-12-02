@@ -32,7 +32,8 @@ final class SocietyCloseoutController {
     },3);return $this->reply(['closeout_id'=>$id],201);
  }
  public function respond(Request $r,int $vehicle,int $closeout){
-    $u=$this->actor($r);$d=$r->validate(['accept'=>'required|boolean','external_settlement_acknowledged'=>'required_if:accept,true|accepted']);
+    $u=$this->actor($r);$d=$r->validate(['accept'=>'required|boolean','external_settlement_acknowledged'=>'sometimes|accepted']);
+    abort_if($d['accept']&&!array_key_exists('external_settlement_acknowledged',$d),422,'Confirme o acerto externo.');
     DB::transaction(function()use($u,$vehicle,$closeout,$d){
       $v=$this->vehicle($vehicle,true);$row=Closeout::rows($v)->where('id',$closeout)->lockForUpdate()->firstOrFail();$m=Closeout::members($row)->where('user_id',$u->id)->lockForUpdate()->firstOrFail();
       abort_unless($row->state==='pending',409);

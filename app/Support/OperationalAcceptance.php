@@ -85,6 +85,9 @@ final class OperationalAcceptance
         '2026_11_16_000010_create_vehicle_finance_workspace',
         '2026_11_17_000001_create_commercial_terms_module',
         '2026_11_17_000002_create_commercial_term_reviews',
+        '2026_12_01_170000_create_workspace_memberships',
+        '2026_12_01_180000_add_workspace_pilot_tables',
+        '2026_12_02_120000_allow_external_workspace_invitations',
         '2026_12_02_160000_create_vehicle_cash_ledger',
         '2026_12_02_180000_create_vehicle_societies',
         '2026_12_02_200000_add_billing_contract_snapshots',
@@ -193,6 +196,9 @@ final class OperationalAcceptance
         $checks[] = ['id' => 'active_administrator',
             'ok' => $data['active_admin_count'] > 0];
 
+        // Report rollout separately: this is not a certificate of production readiness.
+        $data['platform_mfa_required']=(bool)config('auth.platform_mfa_required');
+        $data['workspace_pilot_enabled']=\App\Services\WorkspacePilot::enabled();
         $jwtBlacklisting = config('jwt.blacklist_enabled') === true;
         $checks[] = ['id' => 'jwt_revocation', 'ok' => $jwtBlacklisting];
 

@@ -1,0 +1,43 @@
+<?php
+namespace Tests\Feature;
+use App\Models\User;
+use App\Models\Role;
+use App\Services\PlatformMfa;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class PlatformMfaTest extends TestCase {
+ use RefreshDatabase;
+ private function operator():array {
+    request()->attributes->remove('verified_tenant_id');
+    $u=User::factory()->create(['password'=>'Strong-Operator-123!']);
+    $r=Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
+    $u->roles()->attach($r->id);return [$u,auth('api')->login($u)];
+ }
+ public function test_totp_vectors_and_replay():void {
+    $key='12345678901234567890';
+    $this->assertSame('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',PlatformMfa::encode($key));
+    $this->assertSame('287082',PlatformMfa::code($key,1));
+    $this->assertSame(1,PlatformMfa::matchingCounter($key,'287082',null,59));
+    $this->assertNull(PlatformMfa::matchingCounter($key,'287082',1,59));
+ }
+ public function test_required_enrollment_session_binding_and_single_use_recovery():void {
+    config()->set('auth.platform_mfa_required',true);
+    [$u,$jwt]=$this->operator();$this->withToken($jwt);
+    $this->getJson('/api/v1/platform/plans')->assertForbidden()->assertJsonPath('code','platform_mfa_required');
+    $this->postJson('/api/v1/platform/mfa/enroll',['password'=>'wrong'])->assertForbidden();
+    $this->postJson('/api/v1/platform/mfa/enroll',['password'=>'Strong-Operator-123!'])->assertOk()->assertJsonPath('digits',6);
+    $row=DB::table('platform_mfa_credentials')->where('user_id',$u->id)->first();
+    $code=PlatformMfa::code(PlatformMfa::decrypt($row),intdiv(time(),30));
+    $grant=$this->postJson('/api/v1/platform/mfa/confirm',['code'=>$code])->assertOk()->assertJsonCount(8,'recovery_codes')->json();
+    $this->withHeader('X-Platform-MFA',$grant['mfa_token'])->getJson('/api/v1/platform/plans')->assertOk();
+    $this->postJson('/api/v1/platform/mfa/unlock',['code'=>$code])->assertUnprocessable();
+    $this->postJson('/api/v1/platform/mfa/lock')->assertNoContent();
+    $this->getJson('/api/v1/platform/plans')->assertForbidden();
+    $next=$this->postJson('/api/v1/platform/mfa/unlock',['code'=>$grant['recovery_codes'][0]])->assertOk()->json('mfa_token');
+    $this->postJson('/api/v1/platform/mfa/unlock',['code'=>$grant['recovery_codes'][0]])->assertUnprocessable();
+    [, $other]=$this->operator();
+    $this->withToken($other)->withHeader('X-Platform-MFA',$next)->getJson('/api/v1/platform/plans')->assertForbidden();
+ }
+}
