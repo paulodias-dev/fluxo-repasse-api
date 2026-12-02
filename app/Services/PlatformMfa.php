@@ -27,7 +27,7 @@ final class PlatformMfa
         return null;
     }
     public static function required(int $user):bool {
-        return (bool)config('auth.platform_mfa_required')||DB::table('platform_mfa_credentials')->where('user_id',$user)->whereNotNull('confirmed_at')->exists();
+        return PlatformScopes::restricted($user)||(bool)config('auth.platform_mfa_required')||DB::table('platform_mfa_credentials')->where('user_id',$user)->whereNotNull('confirmed_at')->exists();
     }
     public static function jwtHash(Request $r):string {return hash('sha256',(string)$r->bearerToken());}
     public static function authorized(Request $r):bool {

@@ -437,3 +437,62 @@ Artisan::command('repasse:native-push:dispatch', function (): int {
 \Illuminate\Support\Facades\Schedule::command('repasse:native-push:dispatch')
     ->everyMinute()->withoutOverlapping(10)
     ->when(fn () => (bool) config('services.expo_push.enabled'));
+
+Artisan::command('repasse:platform:scopes {user : ID do operador global existente} {--scope=* : Permissões explícitas} {--full : Restaurar acesso integral} {--apply : Aplicar após confirmação}', function (): int {
+    $id = filter_var($this->argument('user'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $scopes = array_values(array_unique($this->option('scope')));
+    $full = (bool) $this->option('full');
+    if (! $id || array_diff($scopes, \App\Services\PlatformScopes::KEYS) || ($full && $scopes !== [])) {
+        $this->error('ID ou permissões inválidas. Informe --full OU --scope repetido.');
+        return Command::FAILURE;
+    }
+    $this->line('Permissões válidas: '.implode(', ', \App\Services\PlatformScopes::KEYS));
+    $this->line('Destino #'.$id.': '.($full ? 'acesso integral' : (implode(', ', $scopes) ?: 'nenhuma permissão')));
+    if (! $this->option('apply')) {
+        $this->info('Simulação sem alteração. Use --apply para confirmar.');
+        return Command::SUCCESS;
+    }
+    $reason = trim((string) $this->ask('Justificativa (10 a 250 caracteres; sem dados sensíveis)'));
+    if (mb_strlen($reason) < 10 || mb_strlen($reason) > 250 || ! $this->confirm('Revogar sessões e aplicar esta política?')) {
+        return Command::FAILURE;
+    }
+    try {
+        DB::transaction(function () use ($id, $scopes, $full, $reason): void {
+            $role = DB::table('roles')->whereNull('tenant_id')->where('slug', 'platform_admin')->lockForUpdate()->firstOrFail();
+            $operator = DB::table('users')->where('id', $id)->where('is_active', true)->whereNull('privacy_closed_at')->lockForUpdate()->first();
+            if (! $operator || ! DB::table('role_user')->where('role_id', $role->id)->where('user_id', $id)->exists()) {
+                throw new \RuntimeException('Operador global ativo não encontrado.');
+            }
+            if (! $full && ! DB::table('role_user as ru')->join('users as u', 'u.id', '=', 'ru.user_id')
+                ->join('tenants as t', 't.id', '=', 'u.tenant_id')
+                ->where('ru.role_id', $role->id)->where('u.id', '<>', $id)->where('u.is_active', true)
+                ->whereNull('u.privacy_closed_at')->where('t.is_active', true)
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('platform_operator_scopes as s')->whereColumn('s.user_id', 'u.id'))->exists()) {
+                throw new \RuntimeException('Preserve pelo menos outro operador integral ativo.');
+            }
+            $before = \App\Services\PlatformScopes::keys($id);
+            $wasRestricted = \App\Services\PlatformScopes::restricted($id);
+            $after = $full ? \App\Services\PlatformScopes::KEYS : $scopes;
+            if ($before === $after && $wasRestricted === ! $full) return;
+            if ($full) {
+                DB::table('platform_operator_scopes')->where('user_id', $id)->delete();
+            } else {
+                DB::table('platform_operator_scopes')->updateOrInsert(['user_id' => $id], [
+                    'scopes' => json_encode($scopes, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            DB::table('users')->where('id', $id)->increment('auth_version');
+            DB::table('platform_mfa_grants')->where('user_id', $id)->delete();
+            DB::table('platform_scope_events')->insert([
+                'user_id' => $id, 'before_scopes' => json_encode(['restricted' => $wasRestricted, 'keys' => $before], JSON_THROW_ON_ERROR),
+                'after_scopes' => json_encode(['restricted' => ! $full, 'keys' => $after], JSON_THROW_ON_ERROR),
+                'reason' => $reason, 'created_at' => now(),
+            ]);
+        }, 3);
+    } catch (\RuntimeException $e) {
+        $this->error($e->getMessage());
+        return Command::FAILURE;
+    }
+    $this->info('Política registrada. Novo login necessário.');
+    return Command::SUCCESS;
+})->purpose('Restringir permissões globais de um operador existente com auditoria e revogação');

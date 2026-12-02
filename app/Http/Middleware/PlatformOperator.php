@@ -17,6 +17,9 @@ final class PlatformOperator
                 return response()->json(['message'=>'Confirme o segundo fator para acessar a administração.','code'=>'platform_mfa_required'],403)->header('Cache-Control','no-store, private');
             }
         }
+        if (! $request->routeIs('platform.mfa.status', 'platform.mfa.enroll', 'platform.mfa.confirm', 'platform.mfa.unlock', 'platform.mfa.lock', 'platform.capabilities')) {
+            abort_unless(\App\Services\PlatformScopes::allows($request), 403, 'Permissão administrativa insuficiente.');
+        }
         return $next($request);
     }
 }

@@ -88,6 +88,8 @@ final class WorkspacePilotTest extends TestCase
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/finance/summary')->assertNotFound();
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/evidence')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/evidence')->assertNotFound();
+        $this->withToken($secondary)->getJson('/api/v1/operations/dashboard')->assertOk()
+            ->assertJsonPath('stats.cases_total', 1)->assertJsonPath('recent_cases.0.id', $secondaryVehicle);
         $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
