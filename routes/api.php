@@ -340,6 +340,10 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('/{case}/fuel/{fuelRecord}', [VehicleFuelController::class, 'update'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.fuel.update');
 
+        Route::get('/{case}/finance/simulate', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'simulate'])->middleware('throttle:repasse-admin-read')->name('api.v1.cases.finance.simulate');
+        Route::get('/{case}/finance/cash', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'index'])->name('api.v1.cases.finance.cash.index');
+        Route::post('/{case}/finance/cash', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.cash.store');
+        Route::post('/{case}/finance/cash/{movement}/reverse', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'reverse'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.cash.reverse');
         Route::get('/{case}/finance/summary', [VehicleFinanceController::class, 'summary'])->name('api.v1.cases.finance.summary');
         Route::get('/{case}/finance/entries', [VehicleFinanceController::class, 'index'])->name('api.v1.cases.finance.entries');
         Route::post('/{case}/finance/entries', [VehicleFinanceController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.entries.store');
@@ -527,6 +531,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:repasse-admin-read')->name('api.v1.operations.expense_categories');
         Route::get('/dashboard', [OperationsCenterController::class, 'dashboard'])
             ->name('api.v1.operations.dashboard');
+        Route::get('/cash', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'portfolio'])->middleware('throttle:repasse-admin-read')->name('api.v1.operations.cash');
         Route::get('/vehicles', [VehiclePortfolioController::class, 'index'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.operations.vehicles');
         Route::get('/assignees', [OperationsCenterController::class, 'assignees'])

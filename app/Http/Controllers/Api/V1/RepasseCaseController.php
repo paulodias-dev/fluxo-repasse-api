@@ -308,6 +308,7 @@ final class RepasseCaseController extends Controller
             $saleChanged = $review['sold_on'] !== $data['sold_on']
                 || $review['sale_amount_cents'] !== (int) $data['sale_amount_cents'];
             if ($saleChanged) {
+                \App\Services\VehicleCashLedger::assertProfileChange($case, ['sold_on', 'sale_amount_cents']);
                 $this->assertNoApprovedSettlement($case);
             }
 
@@ -581,6 +582,7 @@ final class RepasseCaseController extends Controller
                     $profileUpdates[$field] = $data[$field];
                 }
             }
+            \App\Services\VehicleCashLedger::assertProfileChange($case, array_keys($profileUpdates));
             // Do not allow edits that contradict existing active full/partial fill-ups.
             $this->fuelTracking->validateVehicleProfileChange($case, $current, $profileUpdates);
             if (array_intersect(
