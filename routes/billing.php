@@ -10,13 +10,14 @@ use Illuminate\Support\Facades\Route;
 Route::post('v1/billing/notifications/{environment}', [Company::class,'webhook'])
     ->whereIn('environment',['test','production']);
 Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->group(function () {
-    Route::get('billing/overview',[Company::class,'overview']);
+    Route::get('billing/overview',[Company::class,'overview'])->name('api.v1.billing.overview');
     Route::post('billing/checkout',[Company::class,'checkout'])->middleware('throttle:repasse-admin-write');
     Route::post('billing/subscriptions/{subscription}/cancel',[Company::class,'cancel'])->middleware('throttle:repasse-admin-write');
     Route::prefix('platform')->middleware([PlatformOperator::class,'throttle:repasse-admin-write'])->group(function () {
         Route::get('analytics/overview', [Analytics::class, 'overview']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
         Route::get('users',[Platform::class,'users']);
+        Route::get('workspaces', [\App\Http\Controllers\Api\V1\PlatformWorkspaceController::class, 'index']);
         Route::get('users/{user}/activity',[Platform::class,'userActivity']);
         Route::get('plans',[Platform::class,'plans']);
         Route::post('plans',[Platform::class,'save']);

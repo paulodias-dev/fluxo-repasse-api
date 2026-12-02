@@ -1,0 +1,5 @@
+# Macro 02 — integração operacional do piloto
+
+Base: 7d2b85de4f0bc7a2f3a1841034620a3788aa6083. O piloto permanece limitado a local/testing, com strict e blacklist. Não constitui cutover de produção. API expõe workspace_mode/workspace_switching_enabled em /auth/me e can_manage_members em /auth/workspaces. Expande lista fechada para portfólio, operações financeiras especificadas, evidências privadas e leitura de assinatura. Pagador secundário verificado por vínculo ativo e identidade/empresa válidas. Admin tem inventário agregado paginado de identidades únicas e vínculos registrados, sem conteúdo privado. Os clientes devem descartar dados antigos, validar o contexto retornado pelo servidor, e bloquear rotas não suportadas em espaço secundário.
+
+Pendente: auditoria integral dos writes financeiros concorrentes, idempotência convencional, joins de membros e autoria histórica, colaboração/transferências/SSE, checkout e demais operações, papéis personalizados, revogação completa concorrente, QA. Nenhum teste ou build executado neste ambiente. Não declarar macro completa nem habilitar em produção.

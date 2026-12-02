@@ -32,6 +32,15 @@ final class WorkspacePilot
             'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
+            'api.v1.operations.vehicles', 'api.v1.billing.overview',
+            'api.v1.cases.finance.summary', 'api.v1.cases.finance.entries',
+            'api.v1.cases.finance.entries.store', 'api.v1.cases.finance.entries.show',
+            'api.v1.cases.finance.entries.events', 'api.v1.cases.finance.report',
+            'api.v1.cases.finance.entries.void', 'api.v1.cases.finance.entries.realize',
+            'api.v1.cases.finance.entries.replace', 'api.v1.cases.finance.categories',
+            'api.v1.cases.evidence', 'api.v1.cases.evidence.store',
+            'api.v1.cases.evidence.download', 'api.v1.cases.evidence.update',
+            'api.v1.cases.evidence.archive', 'api.v1.cases.evidence.replace',
         );
     }
 
@@ -173,6 +182,29 @@ final class WorkspacePilot
         ]);
     }
 
+    /** Explicit membership check; never changes the global users scope. */
+    public static function activeMember(int $tenant, int $userId): bool
+    {
+        if (! self::enabled()) return false;
+        $user = User::withoutGlobalScope('tenant')->whereKey($userId)->first();
+        if (! $user) return false;
+        $version = DB::table('workspace_memberships')->where('user_id', $userId)
+            ->where('tenant_id', $tenant)->where('state', 'active')->whereNull('revoked_at')->value('context_version');
+        return $version !== null && self::allowsSession($user, $tenant, (int) $version);
+    }
+
+    public function canManageCurrent(User $user): bool
+    {
+        $tenant = TenantContext::requireId();
+        if (! self::enabled() || self::isOperator($user) || $user->email_verified_at === null) return false;
+        $profile = DB::table('workspace_profiles')->where('tenant_id', $tenant)->first();
+        if ($profile?->kind === 'personal') return false;
+        if ($profile && (int) $profile->owner_user_id !== (int) $user->id) return false;
+        if (! $profile && (int) $user->tenant_id !== $tenant) return false;
+        return $user->roles()->where('roles.tenant_id', $tenant)->where('slug', 'tenant_admin')->exists()
+            && $user->hasPermission('users.manage');
+    }
+
     public function contexts(User $user): array
     {
         $this->assertEnabled($user);
@@ -213,6 +245,7 @@ final class WorkspacePilot
 
     private function assertManager(User $user, int $tenant): void
     {
+        abort_unless($tenant === TenantContext::requireId(), 403);
         $this->assertEnabled($user);
         $profile = DB::table('workspace_profiles')->where('tenant_id', $tenant)->first();
         abort_if($profile?->kind === 'personal', 403, 'Carteira pessoal não recebe membros no piloto.');

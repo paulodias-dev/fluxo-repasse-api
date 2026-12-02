@@ -22,7 +22,8 @@ final class WorkspaceMembershipController extends Controller
         $current = TenantContext::requireId();
         if (WorkspacePilot::enabled() && ! WorkspacePilot::isOperator($user) && $user->email_verified_at !== null) {
             return $this->reply(['data' => $this->pilot->contexts($user), 'current_workspace_id' => $current,
-                'switching_enabled' => true, 'pilot_only' => true]);
+                'switching_enabled' => true, 'pilot_only' => true,
+                'can_manage_members' => $this->pilot->canManageCurrent($user)]);
         }
         $membership = WorkspaceMembershipRegistry::primary($user, $current);
         if (! $membership) {
