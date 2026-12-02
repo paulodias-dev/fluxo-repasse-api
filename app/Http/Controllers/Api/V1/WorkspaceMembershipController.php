@@ -23,7 +23,8 @@ final class WorkspaceMembershipController extends Controller
         if (WorkspacePilot::enabled() && ! WorkspacePilot::isOperator($user) && $user->email_verified_at !== null) {
             return $this->reply(['data' => $this->pilot->contexts($user), 'current_workspace_id' => $current,
                 'switching_enabled' => true, 'pilot_only' => true,
-                'can_manage_members' => $this->pilot->canManageCurrent($user)]);
+                'can_manage_members' => $this->pilot->canManage($user, $current),
+                'can_manage_roles' => $this->pilot->canManage($user, $current) && $user->hasPermission('roles.manage')]);
         }
         $membership = WorkspaceMembershipRegistry::primary($user, $current);
         if (! $membership) {
@@ -89,6 +90,19 @@ final class WorkspaceMembershipController extends Controller
     {
         $this->pilot->accept($request->user('api'), $invitation);
         return $this->reply(['message' => 'Convite aceito.']);
+    }
+
+    public function decline(Request $request, int $invitation): JsonResponse
+    {
+        $this->pilot->decline($request->user('api'), $invitation);
+        return $this->reply(['message' => 'Convite recusado.']);
+    }
+
+    public function role(Request $request, int $member): JsonResponse
+    {
+        $data = $request->validate(['role' => ['required', Rule::in(['tenant_admin', 'tenant_user'])]]);
+        $this->pilot->changeRole($request->user('api'), $member, $data['role']);
+        return $this->reply(['message' => 'Papel atualizado.']);
     }
 
     public function members(Request $request): JsonResponse

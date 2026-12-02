@@ -178,6 +178,8 @@ final class AuthController extends Controller
                 ...$this->profileData($user),
                 'permissions' => $user->grantedPermissions(),
                 'roles' => $user->roles()->pluck('slug')->values()->all(),
+                'workspace_pilot_available' => \App\Services\WorkspacePilot::enabled() && ! \App\Services\WorkspacePilot::isOperator($user) && $user->email_verified_at !== null,
+                'workspace_secondary' => (int) $user->tenant_id !== \App\Support\TenantContext::requireId(),
                 'workspace_mode' => (int) $user->tenant_id === \App\Support\TenantContext::requireId() ? 'primary' : 'secondary',
                 'workspace_switching_enabled' => \App\Services\WorkspacePilot::enabled() && ! \App\Services\WorkspacePilot::isOperator($user) && $user->email_verified_at !== null,
                 'tenant_id' => \App\Support\TenantContext::requireId(),

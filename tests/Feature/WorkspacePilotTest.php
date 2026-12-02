@@ -78,6 +78,17 @@ final class WorkspacePilotTest extends TestCase
             'title' => 'Somente empresa', 'plate' => 'ABC1234',
         ])->assertCreated()->json('data.id');
         $this->assertDatabaseHas('repasse_cases', ['id' => $secondaryVehicle, 'tenant_id' => $company]);
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/categories')->assertOk();
+        $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/entries', [
+            'kind' => 'expense', 'status' => 'realized', 'category' => 'Geral', 'description' => 'Despesa QA',
+            'amount_cents' => 1234, 'effective_on' => now()->toDateString(),
+        ])->assertCreated();
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/summary')
+            ->assertOk()->assertJsonPath('data.expense_realized_cents', 1234);
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/finance/summary')->assertNotFound();
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/evidence')->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/evidence')->assertNotFound();
+        $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
         $refresh = $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertOk()->json('access_token');
@@ -107,6 +118,10 @@ final class WorkspacePilotTest extends TestCase
         $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()
             ->assertJsonPath('data.tenant_id', $company)->assertJsonPath('data.roles.0', 'tenant_user');
         $this->withToken($secondary)->getJson('/api/v1/auth/workspaces/members')->assertForbidden();
+        $this->withToken($secondary)->patchJson('/api/v1/auth/workspaces/members/'.$memberId.'/role', ['role' => 'tenant_admin'])->assertForbidden();
+        $this->withToken($ownerToken)->patchJson('/api/v1/auth/workspaces/members/'.$memberId.'/role', ['role' => 'platform_admin'])->assertUnprocessable();
+        $this->withToken($ownerToken)->patchJson('/api/v1/auth/workspaces/members/'.$memberId.'/role', ['role' => 'tenant_admin'])->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
         $this->withToken($ownerToken)->deleteJson('/api/v1/auth/workspaces/members/'.$memberId)->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
         $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertUnauthorized();
