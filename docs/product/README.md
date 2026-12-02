@@ -27,3 +27,10 @@ Os documentos de estratégia preservam a decisão aprovada; a auditoria tem prec
 
 ## Estado após leitura dirigida ampliada
 MVP: 39 parciais, 22 divergentes, 0 não verificados; 0 certificados integralmente. Este levantamento não representa progresso de código. A matriz mantém as 295 entradas e referências aos snapshots. Os quatro PRs são exclusivamente documentais.
+
+## Inventário atualizado após a Macro 12
+
+- [MVP-INVENTORY-2026-12-02.json](MVP-INVENTORY-2026-12-02.json): 61 requisitos de código, associação de candidatos por canal nos quatro SHAs atuais e lacunas conhecidas; não certifica aceite.
+- [MACRO-13-INTEGRIDADE.md](MACRO-13-INTEGRIDADE.md): implementação de consistência e exportação, separada de homologação.
+
+Os números da auditoria inicial acima são históricos. O inventário corrente não atribui peso ou percentual de conclusão sem validação.

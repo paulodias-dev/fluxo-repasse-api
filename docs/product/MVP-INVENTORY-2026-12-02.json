@@ -1,0 +1,2641 @@
+{
+  "schema": "fluxo-repasse-mvp-inventory-v1",
+  "date": "2026-12-02",
+  "snapshots": {
+    "api": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+    "app": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+    "flutter": "30318ea5093049aa01505c11b3c19510bed50cf5",
+    "admin": "802013c362326d037ab5a6b24e0eddb1740ad0b8"
+  },
+  "repo_blob_counts": {
+    "api": 482,
+    "app": 3213,
+    "flutter": 211,
+    "admin": 35
+  },
+  "method": "Inventário de árvores Git completas dos SHAs, associação dirigida por nomes e escopo do backlog. Não é auditoria funcional de todos os arquivos; nenhum candidato prova o critério. Preserva matriz histórica e pesos nulos; sem percentual de evolução funcional.",
+  "stats": {
+    "requirements": 61,
+    "requirements_with_candidate": 61,
+    "channel_cells": 189,
+    "channel_cells_with_candidate": 181,
+    "certified": 0,
+    "homologation_excluded": true
+  },
+  "entries": [
+    {
+      "id": "CORE-001",
+      "title": "Auditar as quatro mains",
+      "macro": "01",
+      "acceptance": "Registrar SHA e data dos quatro repos; mapear requisito a arquivos, rotas e testes; classificar evidência e lacunas sem presumir conclusão.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "AGENTS.md",
+            "routes/api.php",
+            "docs/product/AUDIT-MATRIX.json"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "AGENTS.md",
+            "src/app/routing/PrivateRoutes.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "AGENTS.md",
+            "lib/app/router.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "AGENTS.md",
+            "src/main.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "CORE-002",
+      "title": "Consolidar documentação e contratos",
+      "macro": "01",
+      "acceptance": "Docs/product indexado; referências locais nos quatro repos; decisões e divergências legadas registradas; nenhuma regra histórica removida sem análise.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "qa/README.md",
+            "ops/README.md",
+            "docs/openapi.yaml",
+            "docs/product/README.md",
+            "docs/product/16-DECISION-LOG.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "docs/product/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "docs/product/README.md",
+            "ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "docs/product/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "IAM-001",
+      "title": "Cadastro e perfil progressivos",
+      "macro": "02",
+      "acceptance": "Identidade única e carteira automática em transação; três perfis editáveis; sem campos fiscais prematuros; retomar onboarding sem duplicidade.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/PublicRegistrationService.php",
+            "tests/Feature/ProgressiveRegistrationTest.php",
+            "app/Http/Controllers/Api/V1/AuthController.php",
+            "app/Http/Requests/Api/V1/RegisterTenantRequest.php",
+            "app/Http/Controllers/Api/V1/RegistrationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/pwa/registerPwa.ts",
+            "src/app/modules/auth/components/Registration.tsx",
+            "src/app/modules/profile/components/ProfileEditModal.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "test/features/auth/session_user_test.dart",
+            "lib/features/auth/domain/session_user.dart",
+            "lib/features/auth/presentation/registration_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "IAM-002",
+      "title": "Login e recuperação de conta",
+      "macro": "02",
+      "acceptance": "E-mail e Google validados no backend; Apple no iOS conforme requisitos; rejeitar token inválido, audience incorreta e vínculo inseguro; recuperação de uso único.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/AuthApiTest.php",
+            "app/Services/AppleIdentity.php",
+            "app/Services/SocialAuthService.php",
+            "tests/Feature/AuthLifecycleTest.php",
+            "tests/Feature/AppleNativeAuthTest.php",
+            "app/Http/Controllers/Api/V1/AuthController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/auth/components/Login.tsx",
+            "src/app/modules/auth/core/googleIdentity.ts",
+            "src/app/modules/auth/components/GoogleTermsModal.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "docs/GOOGLE_OAUTH_FLUTTER.md",
+            "tool/configure_google_sign_in_ios.sh",
+            "lib/features/auth/data/auth_http_service.dart",
+            "lib/features/auth/presentation/login_page.dart",
+            "lib/features/auth/data/google_auth_gateway.dart",
+            "test/features/auth/google_social_session_test.dart",
+            "lib/features/auth/data/google_native_auth_gateway.dart",
+            "lib/features/auth/presentation/password_recovery_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Fluxo Apple nativo no cliente e validação de provedor ainda não certificados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "IAM-003",
+      "title": "Primeiro veículo e convite",
+      "macro": "02",
+      "acceptance": "Pode pular cadastro de veículo; convite abre contexto autorizado; primeiro veículo e primeira despesa instrumentados; estados vazios orientam próxima ação.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Models/TenantInvitation.php",
+            "tests/Feature/TenantInvitationTest.php",
+            "tests/Feature/WorkspaceMembershipTest.php",
+            "app/Services/WorkspaceMembershipRegistry.php",
+            "app/Notifications/TenantInvitationNotification.php",
+            "app/Http/Requests/Api/V1/StoreTenantInvitationRequest.php",
+            "app/Http/Controllers/Api/V1/TenantInvitationController.php",
+            "app/Http/Requests/Api/V1/AcceptTenantInvitationRequest.php",
+            "app/Http/Controllers/Api/V1/PlatformActivationController.php",
+            "app/Http/Controllers/Api/V1/WorkspaceMembershipController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/registration_page.dart",
+            "lib/features/operations/presentation/vehicle_form_page.dart",
+            "lib/features/collaboration/presentation/invite_token_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "IAM-004",
+      "title": "Sessões e revogação",
+      "macro": "02",
+      "acceptance": "Refresh/revogação definidos e testados; logout limpa cache; recuperação e rate limiting; sessão revogada não consegue operação protegida.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/AccountPrivacy.php",
+            "tests/Feature/AuthLifecycleTest.php",
+            "tests/Feature/PrivacyProfileClosureTest.php",
+            "app/Http/Middleware/EnsureCurrentSession.php",
+            "app/Http/Controllers/Api/V1/AccountPrivacyController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/auth/core/Auth.tsx",
+            "src/app/modules/auth/core/AuthHelpers.ts"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "test/core/jwt_refresh_coordinator_test.dart",
+            "lib/core/network/jwt_refresh_coordinator.dart",
+            "test/features/auth/session_controller_test.dart",
+            "lib/features/auth/application/session_controller.dart",
+            "lib/features/auth/presentation/account_privacy_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/auth.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "TNT-001",
+      "title": "Carteira pessoal e empresas",
+      "macro": "02",
+      "acceptance": "Criar e participar de empresas; papéis e vínculos verificáveis; tentativa de cruzar tenant rejeitada; nenhum privilégio por mera conexão.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/WorkspacePilot.php",
+            "tests/Feature/WorkspacePilotTest.php",
+            "tests/Feature/WorkspaceMembershipTest.php",
+            "tests/Feature/WorkspaceIntegrationTest.php",
+            "app/Services/WorkspaceMembershipRegistry.php",
+            "tests/Feature/FinancialVehicleWorkspaceIntegrationTest.php",
+            "app/Http/Controllers/Api/V1/PlatformWorkspaceController.php",
+            "app/Http/Controllers/Api/V1/WorkspaceMembershipController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/WorkspacePage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/workspace_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/workspaces.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Workspace secundário restrito a local/testing; migração de identidade universal produtiva não autorizada.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "TNT-002",
+      "title": "Seletor de espaços",
+      "macro": "02",
+      "acceptance": "Dashboard, veículos, cotas e permissões atualizam; cancelar/ignorar resposta antiga; cache e rascunho segregados; teste de corrida entre tenants.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/WorkspacePilotTest.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/auth/core/AuthHelpers.ts",
+            "src/app/modules/repasse/WorkspacePage.tsx",
+            "src/app/modules/repasse/WorkspaceDashboardCard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/app/router.dart",
+            "test/features/auth/session_controller_test.dart",
+            "lib/features/auth/presentation/workspace_page.dart",
+            "lib/features/auth/application/session_controller.dart",
+            "lib/features/operations/presentation/workspace_dashboard_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Piloto restrito; paridade e corrida entre contextos precisam de execução.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "TNT-003",
+      "title": "Membros e permissões",
+      "macro": "02",
+      "acceptance": "Convites, gestão e revogação de membros; impedir escalada de privilégio; usuário externo recebe somente ACL específica.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/WorkspacePilot.php",
+            "app/Services/WorkspaceAssignees.php",
+            "tests/Feature/WorkspacePilotTest.php",
+            "tests/Feature/WorkspaceMembershipTest.php",
+            "app/Services/WorkspaceMembershipRegistry.php",
+            "app/Http/Controllers/Api/V1/WorkspaceMembershipController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/WorkspacePage.tsx",
+            "src/app/modules/repasse/AccessRolesPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/workspace_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/workspaces.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Papéis e revogação do piloto sem certificação de produção.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-001",
+      "title": "Cadastro por FIPE e guiado",
+      "macro": "02",
+      "acceptance": "Placa normalizada e obrigatória; unicidade de ativo por tenant em concorrência; FIPE ou manual; referência datada; alternativa manual sem fornecedor.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleLookupService.php",
+            "tests/Feature/VehicleAssistedRegistrationTest.php",
+            "app/Http/Controllers/Api/V1/RepasseCaseController.php",
+            "app/Http/Controllers/Api/V1/VehicleLookupController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/vehicleCatalogApi.ts",
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "test/core/brazilian_plate_test.dart",
+            "lib/core/format/brazilian_plate.dart",
+            "lib/features/operations/presentation/vehicle_form_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-002",
+      "title": "Carteira e Veículo 360",
+      "macro": "02",
+      "acceptance": "Lista/grade com filtros próprios/compartilhados/histórico; ficha central e ações contextuais; finalidade editável sem duplicar ficha.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/Vehicle360Test.php",
+            "tests/Feature/VehiclePortfolioTest.php",
+            "app/Http/Requests/VehiclePortfolioIndexRequest.php",
+            "app/Http/Controllers/Api/V1/VehiclePortfolioController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehiclesPage.tsx",
+            "src/app/modules/repasse/VehicleDetailPage.tsx",
+            "src/app/modules/repasse/SharedVehicle360Page.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/fleet_page.dart",
+            "lib/features/operations/presentation/vehicle_detail_page.dart",
+            "lib/features/collaboration/presentation/shared_vehicle_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-003",
+      "title": "Ciclo de vida e venda",
+      "macro": "03",
+      "acceptance": "Ativo/vendido/arquivo distintos; venda registra receita apenas uma vez; histórico preservado; encerrado deixa de consumir cota; reabertura autorizada e auditada.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/VehicleCloseoutReviewTest.php",
+            "tests/Feature/VehicleSaleCompletionTest.php",
+            "app/Http/Controllers/Api/V1/RepasseCaseController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleDetailPage.tsx",
+            "src/app/modules/repasse/VehicleCloseoutDialog.tsx",
+            "src/app/modules/repasse/WorkspaceVehicleLifecycle.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/vehicle_detail_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-004",
+      "title": "Fotos e documentos privados",
+      "macro": "02",
+      "acceptance": "Upload validado, miniatura, cota por categoria, URLs privadas; acesso negado a terceiro; documento não vira anúncio público por padrão.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/MediaStorage.php",
+            "tests/Feature/Vehicle360Test.php",
+            "tests/Feature/MediaStorageTest.php",
+            "app/Console/Commands/SyncMediaStorageCommand.php",
+            "app/Console/Commands/CheckMediaStorageCommand.php",
+            "app/Http/Controllers/Api/V1/CaseEvidenceController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehiclePhotoMini.tsx",
+            "src/app/modules/repasse/VehicleDetailPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/native_attachment.dart",
+            "lib/features/collaboration/presentation/private_file.dart",
+            "lib/features/collaboration/presentation/documents_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-005",
+      "title": "Abastecimento e consumo",
+      "macro": "03",
+      "acceptance": "Odômetro e abastecimentos validados; consumo só com dados suficientes; vínculo financeiro sem duplicidade; relatório por período.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleFuelTracking.php",
+            "tests/Feature/VehicleFuelTrackingTest.php",
+            "app/Http/Controllers/Api/V1/VehicleFuelController.php",
+            "database/migrations/2026_11_28_010000_add_vehicle_fuel_tracking.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleDetailPage.tsx",
+            "src/app/modules/repasse/VehicleFinance360Panel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/domain/fuel_models.dart",
+            "test/features/operations/fuel_tracking_test.dart",
+            "lib/features/operations/presentation/vehicle_fuel_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "VEH-006",
+      "title": "Agenda, manutenção e checklist",
+      "macro": "03",
+      "acceptance": "CRUD de tarefas e estados; lembrete autorizado; evento ligado a veículo; lançamento financeiro vinculado sem duplicar despesa.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/ChecklistAgendaWorkspaceTest.php",
+            "app/Http/Controllers/Api/V1/CaseWorkController.php",
+            "app/Http/Controllers/Api/V1/VehicleAgendaController.php",
+            "app/Http/Controllers/Api/V1/ChecklistWorkspaceController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/AgendaPage.tsx",
+            "src/app/modules/repasse/ChecklistPage.tsx",
+            "src/app/modules/repasse/NewAgendaPage.tsx",
+            "src/app/modules/repasse/NewChecklistPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/agenda_page.dart",
+            "lib/features/operations/presentation/checklist_page.dart",
+            "lib/features/operations/presentation/task_detail_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-001",
+      "title": "Despesas e receitas",
+      "macro": "03",
+      "acceptance": "Categoria, data, valor em centavos, autor e pagador; comprovante privado; validação e idempotência; refletir valores da API.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/FinanceCategoryCatalog.php",
+            "app/Services/VehicleFinanceWorkspace.php",
+            "database/seeders/FinanceCategoriesSeeder.php",
+            "tests/Feature/VehicleFinanceWorkspaceTest.php",
+            "app/Http/Requests/RealizeVehicleFinanceEntryRequest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceController.php",
+            "app/Http/Requests/AttachVehicleFinanceDocumentRequest.php",
+            "tests/Feature/FinancialVehicleWorkspaceIntegrationTest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceCategoryController.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceDocumentController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/financeApi.ts",
+            "src/app/modules/repasse/VehicleFinance360Panel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/data/operations_api.dart",
+            "test/features/operations/operations_api_test.dart",
+            "lib/features/operations/presentation/finance_entry_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-002",
+      "title": "Contas a pagar e receber",
+      "macro": "03",
+      "acceptance": "Previsto, baixa parcial e integral; saldo correto; sinal não duplica receita; caixa por data efetiva.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleCashLedger.php",
+            "app/Services/VehicleFinanceWorkspace.php",
+            "tests/Feature/VehicleFinanceWorkspaceTest.php",
+            "app/Http/Controllers/Api/V1/VehicleCashController.php",
+            "app/Http/Requests/RealizeVehicleFinanceEntryRequest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceController.php",
+            "app/Http/Requests/AttachVehicleFinanceDocumentRequest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceCategoryController.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceDocumentController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/cashApi.ts",
+            "src/app/modules/repasse/VehicleCashPanel.tsx",
+            "src/app/modules/repasse/VehicleFinance360Panel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/data/operations_api.dart",
+            "test/features/operations/operations_api_test.dart",
+            "lib/features/operations/presentation/vehicle_cash_pane.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-003",
+      "title": "Rentabilidade e capital",
+      "macro": "03",
+      "acceptance": "Custo, capital, lucro, ROI e margem calculados no backend; cenários numéricos da regra testados; FIPE/estimativa identificadas; dado ausente indisponível.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/VehiclePortfolioTest.php",
+            "tests/Feature/VehicleSaleCompletionTest.php",
+            "app/Http/Controllers/Api/V1/NativeBiController.php",
+            "app/Http/Requests/VehiclePortfolioIndexRequest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceController.php",
+            "app/Http/Controllers/Api/V1/VehiclePortfolioController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleCashPanel.tsx",
+            "src/app/modules/repasse/ManagementReportPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/reports_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-004",
+      "title": "Simulação comercial",
+      "macro": "03",
+      "acceptance": "Simular preço, custos e lucro sem criar receita; separar hipótese e realizado; denominador zero tratado.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Http/Controllers/Api/V1/VehicleCashController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/cashApi.ts",
+            "src/app/modules/repasse/VehicleCashPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/data/operations_api.dart",
+            "test/features/operations/operations_api_test.dart",
+            "lib/features/operations/presentation/vehicle_cash_pane.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-005",
+      "title": "Cancelamento e estorno",
+      "macro": "03",
+      "acceptance": "Justificativa e ator obrigatórios; registro original preservado; estorno idempotente; relatório e totais corrigidos.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/VehicleFinanceWorkspaceTest.php",
+            "app/Http/Controllers/Api/V1/VehicleCashController.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleCashPanel.tsx",
+            "src/app/modules/repasse/VehicleFinance360Panel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/vehicle_cash_pane.dart",
+            "lib/features/operations/presentation/finance_entry_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "FIN-006",
+      "title": "Dashboard financeiro e relatórios",
+      "macro": "03",
+      "acceptance": "Filtro período e espaço; deduplicar compartilhados; previsto/realizado/caixa separados; exportação autorizada, sem expor outro tenant.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/VehiclePortfolioTest.php",
+            "app/Http/Controllers/Api/V1/NativeBiController.php",
+            "app/Http/Requests/VehiclePortfolioIndexRequest.php",
+            "app/Http/Controllers/Api/V1/OperationsCenterController.php",
+            "app/Http/Controllers/Api/V1/VehiclePortfolioController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/ManagementReportPage.tsx",
+            "src/app/modules/repasse/WorkspaceDashboardCard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/reports_page.dart",
+            "lib/features/operations/presentation/workspace_dashboard_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Exportação agregada nova em PR #89/#82/#27; não integrada à baseline; compartilhamentos recebidos não somados automaticamente.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "COL-001",
+      "title": "Compartilhamento e convite externo",
+      "macro": "04",
+      "acceptance": "Convite com prazo, destinatário e escopo; aceita/rejeita; usuário novo pode criar conta e aceitar; acesso só à ficha autorizada.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/SharedVehicleController.php",
+            "app/Http/Controllers/Api/V1/VehicleCollaborationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/collaborationApi.ts",
+            "src/app/modules/repasse/SharedVehicle360Page.tsx",
+            "src/app/modules/repasse/SharedVehiclesIndexPage.tsx",
+            "src/app/modules/repasse/VehicleCollaborationPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/collaboration_api.dart",
+            "test/features/collaboration/collaboration_api_test.dart",
+            "lib/features/collaboration/presentation/vehicle_collaborators_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "COL-002",
+      "title": "Matriz de acesso por veículo",
+      "macro": "04",
+      "acceptance": "Permissões separadas para financeiro, lançamentos, documentos e histórico; negar por padrão; verificar API em todos os endpoints e anexos.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/CollaborationAccess.php",
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/SharedVehicleController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/collaborationApi.ts",
+            "src/app/modules/repasse/SharedVehicle360Page.tsx",
+            "src/app/modules/repasse/SharedVehiclesIndexPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/shared_vehicle_page.dart",
+            "lib/features/collaboration/presentation/shared_documents_gate.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "COL-003",
+      "title": "Revogação segura",
+      "macro": "04",
+      "acceptance": "Acesso e streams revogados; links privados limitados; registro anterior preservado; direitos financeiros não apagados; tentativa offline posterior rejeitada.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/CollaborationAccess.php",
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/ConversationsController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleCollaborationPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/chat_stream.dart",
+            "test/features/collaboration/chat_stream_test.dart",
+            "lib/features/collaboration/data/collaboration_api.dart",
+            "test/features/collaboration/collaboration_api_test.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "COL-004",
+      "title": "Transferência de ficha",
+      "macro": "04",
+      "acceptance": "Aceite explícito, autorização societária aplicável; ciclo origem arquivado, destino ativo sem somar histórico; idempotência e rejeição de conflito de placa.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/VehicleCollaborationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/TransferredHistoryPage.tsx",
+            "src/app/modules/repasse/VehicleCollaborationPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/transfer_history_page.dart",
+            "lib/features/collaboration/presentation/vehicle_collaborators_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SOC-001",
+      "title": "Ativar sociedade opcional",
+      "macro": "04",
+      "acceptance": "Separar ACL e direito econômico; acordo igual/proporcional/personalizado; total 100%; aceite dos envolvidos e condições de prejuízo.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleSociety.php",
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/VehicleSocietyController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/societyApi.ts",
+            "src/app/modules/repasse/VehicleSocietyPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/vehicle_society_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SOC-002",
+      "title": "Versionar acordos",
+      "macro": "04",
+      "acceptance": "Acordo vigente imutável; nova versão pendente até aceites; histórico e auditoria preservados; rejeitar percentuais inválidos.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleSociety.php",
+            "app/Http/Controllers/Api/V1/VehicleSocietyController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/societyApi.ts",
+            "src/app/modules/repasse/VehicleSocietyPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/vehicle_society_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SOC-003",
+      "title": "Aportes e reembolsos",
+      "macro": "04",
+      "acceptance": "Aporte não é receita; custo e reembolso não duplicam; autor/pagador distintos; saldo individual reconciliado.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleSociety.php",
+            "app/Http/Controllers/Api/V1/VehicleSocietyController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/societyApi.ts",
+            "src/app/modules/repasse/VehicleSocietyPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/vehicle_society_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SOC-004",
+      "title": "Distribuir resultado gerencial",
+      "macro": "04",
+      "acceptance": "Testar exemplo de 65 mil e aportes desiguais; arredondar sem resíduo perdido; separar caixa disponível de direito; tratar prejuízo conforme acordo.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleSociety.php",
+            "app/Services/SocietyCloseout.php",
+            "app/Http/Controllers/Api/V1/VehicleSocietyController.php",
+            "app/Http/Controllers/Api/V1/SocietyCloseoutController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/societyApi.ts",
+            "src/app/modules/repasse/VehicleSocietyPanel.tsx",
+            "src/app/modules/repasse/SocietyCloseoutPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/vehicle_society_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SOC-005",
+      "title": "Prestação de contas e acertos",
+      "macro": "04",
+      "acceptance": "Extrato por participante e saldo; acertos externos parciais/integral com comprovante; impedimento de encerramento indevido; nenhuma transferência bancária.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/SocietyCloseout.php",
+            "app/Http/Controllers/Api/V1/SocietyCloseoutController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/societyApi.ts",
+            "src/app/modules/repasse/SocietyCloseoutPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/vehicle_society_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "NET-001",
+      "title": "Conexões, busca e favoritos",
+      "macro": "04",
+      "acceptance": "Busca exata e anti-enumeração; convites aceitos/rejeitados; favoritos privados; não conceder ACL automaticamente.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/ConnectionsController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/ConnectionsPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/collaboration_api.dart",
+            "test/features/collaboration/collaboration_api_test.dart",
+            "lib/features/collaboration/presentation/connections_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "NET-002",
+      "title": "Chat individual e por veículo",
+      "macro": "04",
+      "acceptance": "Texto/anexo privado, não lidas, SSE ou transporte existente validado; novo membro sem histórico anterior automático; revogação encerra canal.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/NativePushDelivery.php",
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/ConversationsController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/collaborationApi.ts",
+            "src/app/modules/repasse/ConnectionsPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/chat_stream.dart",
+            "test/features/collaboration/chat_stream_test.dart",
+            "lib/features/collaboration/presentation/chat_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "NET-003",
+      "title": "Bloqueio e denúncia",
+      "macro": "04",
+      "acceptance": "Bloquear abordagens elegíveis e denunciar; moderação com acesso mínimo; não apagar obrigações financeiras; auditoria.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/CrossTenantCollaborationTest.php",
+            "app/Http/Controllers/Api/V1/ConnectionsController.php",
+            "app/Http/Controllers/Api/V1/PlatformModerationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/ConnectionsPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/presentation/connections_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "PLN-001",
+      "title": "Catálogo de planos e cotas",
+      "macro": "05",
+      "acceptance": "Free permanente e planos pagos; valores/cotas banco; null e zero distintos; atomicidade e testes de limite; direitos por espaço.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/CompanyPlan.php",
+            "tests/Feature/PlatformBillingTest.php",
+            "app/Http/Controllers/Api/V1/CompanyBillingController.php",
+            "app/Http/Controllers/Api/V1/PlatformBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/BillingPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/data/billing_api.dart",
+            "lib/features/auth/presentation/billing_rights_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/plans.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "PLN-002",
+      "title": "Upgrade, downgrade e cancelamento",
+      "macro": "05",
+      "acceptance": "Preservar históricos e vigência; impedir novas inclusões acima de cota; ação clara sem retenção obrigatória; cancelar no canal adequado.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/MercadoSubscriptions.php",
+            "tests/Feature/PlatformBillingTest.php",
+            "app/Http/Controllers/Api/V1/CompanyBillingController.php",
+            "app/Http/Controllers/Api/V1/PlatformBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/BillingPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/billing_rights_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "PLN-003",
+      "title": "Oferta contextual e comparação",
+      "macro": "05",
+      "acceptance": "Aviso no limite e comparação dinâmica; sem interromper operação essencial; preço e vigência antes de contratar.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/CompanyPlan.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/BillingPanel.tsx",
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/billing_rights_card.dart",
+            "lib/features/operations/presentation/vehicle_form_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "BIL-001",
+      "title": "Mercado Pago Web",
+      "macro": "05",
+      "acceptance": "Mensal/anual elegível; checkout, confirmação servidor, webhook autenticado, reconciliação, idempotência; ambiente e dados de teste isolados.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/MercadoSubscriptions.php",
+            "tests/Feature/PlatformBillingTest.php",
+            "app/Http/Controllers/Api/V1/CompanyBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/BillingPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/gateways.jsx",
+            "src/billingControl.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "BIL-002",
+      "title": "Compras e assinaturas nativas",
+      "macro": "05",
+      "acceptance": "Integração Play/Apple conforme estratégia e políticas verificadas; backend valida recibos/tokens; restauração de compras, renovação, estorno; não duplicar assinatura por dispositivo.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/MercadoSubscriptions.php",
+            "app/Http/Controllers/Api/V1/CompanyBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "pubspec.yaml",
+            "lib/features/auth/data/billing_api.dart",
+            "lib/features/auth/presentation/billing_rights_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        }
+      ],
+      "known_gap": "Compras/recibos/restore Play e Apple não implementados como fluxo certificado; contrato de canal e credenciais pendentes.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "BIL-003",
+      "title": "Reconciliação e histórico comercial",
+      "macro": "05",
+      "acceptance": "Pedidos, estados, taxas e restituição separados; simular evento fora de ordem e duplicado; conciliar falha sem perder direito vigente.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/BillingAudit.php",
+            "app/Services/MercadoSubscriptions.php",
+            "tests/Feature/PlatformBillingTest.php",
+            "app/Http/Controllers/Api/V1/PlatformBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/BillingPanel.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/billing_rights_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/billingControl.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "ADM-001",
+      "title": "RBAC e MFA administrativo",
+      "macro": "05",
+      "acceptance": "Papéis e permissões granulares, MFA obrigatório, negação de escalada e acesso privado; auditoria de ações críticas.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/PlatformMfa.php",
+            "app/Services/PlatformScopes.php",
+            "tests/Feature/PlatformMfaTest.php",
+            "tests/Feature/PlatformScopesTest.php",
+            "tests/Feature/AccessManagementTest.php",
+            "app/Http/Controllers/Api/V1/PlatformMfaController.php",
+            "app/Http/Controllers/Api/V1/AccessManagementController.php",
+            "app/Http/Controllers/Api/V1/PlatformCapabilitiesController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/mfa.jsx",
+            "src/auth.jsx",
+            "src/main.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "MFA global exige rollout aprovado; configuração de produção não alterada.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "ADM-002",
+      "title": "Usuário 360 e Empresa 360",
+      "macro": "05",
+      "acceptance": "Usuários, vínculos, status, consumo, assinatura e eventos autorizados; não expor documentos, chats ou finanças privadas; filtros e paginação.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/AdminUserAuditTest.php",
+            "app/Http/Controllers/Api/V1/AdminUserController.php",
+            "app/Http/Controllers/Api/V1/AdminUserAuditController.php",
+            "app/Http/Controllers/Api/V1/PlatformWorkspaceController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/companies.jsx",
+            "src/company360.jsx",
+            "src/workspaces.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "ADM-003",
+      "title": "Configuração comercial e gateways",
+      "macro": "05",
+      "acceptance": "CRUD validado; snapshot de contrato preservado; credencial mascarada; sandbox separado; histórico antes/depois sem segredo.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/BillingAudit.php",
+            "app/Services/MercadoSubscriptions.php",
+            "tests/Feature/PlatformBillingTest.php",
+            "app/Http/Controllers/Api/V1/PlatformBillingController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/plans.jsx",
+            "src/gateways.jsx",
+            "src/billingControl.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "ADM-004",
+      "title": "Feature flags e saúde básica",
+      "macro": "05",
+      "acceptance": "Flags por escopo, sem alterar ACL; health checks, filas, webhooks e alertas básicos; preservar pedidos pagos; sem comandos arbitrários.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/PlatformObservabilityTest.php",
+            "app/Http/Controllers/Api/V1/ReadinessController.php",
+            "app/Http/Controllers/Api/V1/PlatformHealthController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/health.jsx",
+            "src/healthMetrics.js",
+            "test/healthMetrics.test.js"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Flags efetivas e diagnóstico existem; escopo/worker e operação real não certificados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "BI-001",
+      "title": "Dashboard SaaS e métricas básicas",
+      "macro": "05",
+      "acceptance": "MRR normalizado, receita recebida, estornos, planos, utilização e contagem de ativos com definição; métricas sem eventos suficientes marcadas indisponíveis.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/PlatformAnalyticsTest.php",
+            "tests/Feature/PlatformObservabilityTest.php",
+            "app/Http/Controllers/Api/V1/PlatformAnalyticsController.php",
+            "app/Http/Controllers/Api/V1/PlatformActivationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/biMetrics.js",
+            "src/dashboard.jsx",
+            "src/activation.jsx",
+            "test/biMetrics.test.js"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "BI-002",
+      "title": "Dashboard adaptativo do cliente",
+      "macro": "03",
+      "acceptance": "Três perfis com prioridade visual distinta; mesmos dados autorizados; custo, consumo ou resultado conforme dados; sem cálculo divergente no cliente.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Http/Controllers/Api/V1/NativeBiController.php",
+            "app/Http/Controllers/Api/V1/OperationsCenterController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/pages/dashboard/DashboardWrapper.tsx",
+            "src/app/modules/repasse/ManagementReportPage.tsx",
+            "src/app/modules/repasse/WorkspaceDashboardCard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/home/presentation/home_page.dart",
+            "lib/features/operations/presentation/reports_page.dart",
+            "lib/features/operations/presentation/workspace_dashboard_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Adaptação integral dos três perfis não certificada.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "INT-001",
+      "title": "FIPE resiliente",
+      "macro": "02",
+      "acceptance": "Identificar fonte real; cache com competência e data; contingência manual; timeout/retry conforme risco; sem alegar API oficial sem comprovação.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/VehicleCatalogStore.php",
+            "app/Services/VehicleLookupService.php",
+            "app/Services/VehicleCatalogSyncService.php",
+            "tests/Feature/VehicleAssistedRegistrationTest.php",
+            "app/Http/Controllers/Api/V1/VehicleLookupController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/vehicleCatalogApi.ts",
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/operations/presentation/vehicle_form_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "INT-002",
+      "title": "Notificação interna e push",
+      "macro": "04",
+      "acceptance": "Persistir interna; FCM sem autenticar; preferências e ACL na entrega; deep link protegido; revogar token/sessão; fallback sem FCM.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/NativePushDelivery.php",
+            "app/Http/Requests/NativeDeviceRequest.php",
+            "app/Notifications/VerifyRegistrationEmail.php",
+            "app/Notifications/ResetPasswordNotification.php",
+            "app/Notifications/TenantInvitationNotification.php",
+            "app/Notifications/WorkspaceInvitationNotification.php",
+            "app/Http/Controllers/Api/V1/NativeDeviceController.php",
+            "app/Http/Controllers/Api/V1/ConversationsController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/accounts/components/settings/cards/Notifications.tsx",
+            "src/_metronic/partials/layout/header-menus/HeaderNotificationsMenu.tsx",
+            "src/_metronic/layout/components/mobile/AgendaForegroundNotifications.tsx",
+            "src/_metronic/layout/components/mobile/CollaborationNotificationWatcher.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/mobile/data/fcm_gateway.dart",
+            "lib/features/mobile/data/mobile_push_api.dart",
+            "test/features/mobile/mobile_push_api_test.dart",
+            "lib/features/mobile/data/mobile_push_store.dart",
+            "test/features/mobile/mobile_push_controller_test.dart",
+            "lib/features/mobile/application/mobile_push_controller.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Push de dispositivo e entrega ACL/stream não certificados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "INT-003",
+      "title": "E-mail transacional",
+      "macro": "04",
+      "acceptance": "Envio em fila, template pt-BR, link temporário, sem duplicidade; falha observável e reprocessamento controlado.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "config/mail.php",
+            "app/Models/TenantInvitation.php",
+            "tests/Feature/TenantInvitationTest.php",
+            "tests/Feature/WorkspaceMembershipTest.php",
+            "app/Services/PublicRegistrationService.php",
+            "app/Services/WorkspaceMembershipRegistry.php",
+            "app/Notifications/VerifyRegistrationEmail.php",
+            "app/Notifications/TenantInvitationNotification.php",
+            "app/Http/Requests/Api/V1/StoreTenantInvitationRequest.php",
+            "app/Http/Controllers/Api/V1/TenantInvitationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Entrega SMTP, filas e reprocessamento não certificados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "INT-004",
+      "title": "Storage privado",
+      "macro": "02",
+      "acceptance": "Laravel storage abstraído; arquivos privados por padrão; autorização e links curtos; validar tipo/tamanho e acesso cruzado.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/MediaStorage.php",
+            "tests/Feature/MediaStorageTest.php",
+            "app/Services/CollaborationAccess.php",
+            "app/Console/Commands/SyncMediaStorageCommand.php",
+            "app/Console/Commands/CheckMediaStorageCommand.php",
+            "app/Http/Controllers/Api/V1/CaseEvidenceController.php",
+            "app/Http/Requests/AttachVehicleFinanceDocumentRequest.php",
+            "app/Http/Controllers/Api/V1/VehicleFinanceDocumentController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehiclePhotoMini.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/collaboration/data/native_attachment.dart",
+            "lib/features/collaboration/presentation/private_file.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SEC-001",
+      "title": "Privacidade e direitos",
+      "macro": "06",
+      "acceptance": "Inventário, política, termos versionados, preferências, canal de direitos, exportação e exclusão com retenção fundamentada; sem apagar direitos de terceiros.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/AccountPrivacy.php",
+            "app/Services/PrivacyProfileClosure.php",
+            "tests/Feature/PrivacyProfileClosureTest.php",
+            "app/Http/Requests/Api/V1/AccountDeletionRequest.php",
+            "app/Http/Controllers/Api/V1/AccountPrivacyController.php",
+            "app/Http/Controllers/Api/V1/AccountDeletionController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/accounts/components/settings/cards/DeactivateAccount.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/features/auth/presentation/account_privacy_card.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/privacy.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Exportação limitada ao perfil; retenção fundamentada e cobertura integral de dados dependem de política.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SEC-002",
+      "title": "Auditoria de segurança transversal",
+      "macro": "06",
+      "acceptance": "Testar IDOR/BOLA, mass assignment, cache, ACL, jobs, streams, arquivos e sessões; corrigir falhas impeditivas; evidência por requisito.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "tests/Feature/WorkspacePilotTest.php",
+            "tests/Feature/ApiSecurityHeadersTest.php",
+            "tests/Feature/SaasTenantIsolationTest.php",
+            "app/Http/Middleware/ApiSecurityHeaders.php",
+            "tests/Feature/PrivacyProfileClosureTest.php",
+            "tests/Feature/CrossTenantCollaborationTest.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/auth/core/AuthHelpers.ts"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "test/features/auth/session_controller_test.dart",
+            "lib/features/auth/application/session_controller.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "test/client.test.js"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "SEC-003",
+      "title": "Resiliência e incidentes",
+      "macro": "06",
+      "acceptance": "Documentar backup e restore, runbook, classificação, responsáveis e alertas; testes locais de recuperação; restauração real é gate de homologação.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "scripts/qa-preflight.sh",
+            "docs/MACRO_06_READINESS_QA.md",
+            "tests/Feature/ReadinessTest.php",
+            "docs/product/MACRO-09-OPERACAO.md",
+            "app/Http/Controllers/Api/V1/ReadinessController.php",
+            "app/Http/Controllers/Api/V1/PlatformHealthController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/health.jsx",
+            "src/healthMetrics.js",
+            "test/healthMetrics.test.js"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Runbook existente; restauração e exercícios não executados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "UX-001",
+      "title": "Design System e navegação",
+      "macro": "06",
+      "acceptance": "Auditar Stitch e layouts reais; tokens e componentes reutilizados, temas, mobile duas colunas quando viável, desktop adaptado; sem redesign arbitrário.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx",
+            "src/app/modules/repasse/MobileVehicleSectionPicker.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/core/theme/cockpit_surface.dart",
+            "test/core/cockpit_surface_test.dart",
+            "test/features/operations/stitch_parity_test.dart",
+            "lib/features/operations/presentation/vehicle_detail_viewport.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/main.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "UX-002",
+      "title": "Estados de interface e rascunhos",
+      "macro": "06",
+      "acceptance": "Loading, vazio, erro, sucesso, cota, permissão; preservar rascunho seguro quando viável, sem contabilizar antes da confirmação; limpar ao trocar contexto.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "scripts/qa-ux-onboarding.test.mjs",
+            "src/app/modules/repasse/WorkspacePage.tsx",
+            "src/app/modules/repasse/VehicleCreateWizard.css",
+            "src/app/modules/repasse/VehicleCreateWizard.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/core/widgets/async_state.dart",
+            "test/features/auth/session_controller_test.dart",
+            "lib/features/auth/application/session_controller.dart",
+            "lib/features/operations/presentation/vehicle_form_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "UX-003",
+      "title": "Acessibilidade, localização e desempenho",
+      "macro": "06",
+      "acceptance": "pt-BR UTF-8, rótulos, contraste AA aplicável, teclado web, zoom/fonte, sem overflow; metas medidas em perfil definido, resultados documentados.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "AGENTS.md",
+            "scripts/qa-mobile-layout.test.mjs"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "AGENTS.md",
+            "test/features/operations/stitch_parity_test.dart",
+            "test/features/operations/vehicle_detail_layout_test.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "AGENTS.md",
+            "src/ui.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Medições de acessibilidade, performance e layout não executadas.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "UX-004",
+      "title": "Paridade funcional por canal",
+      "macro": "06",
+      "acceptance": "Matriz por requisito e canal; contratos compatíveis e cenários iguais; diferenças nativas documentadas; nenhum mock essencial em produção.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "docs/product/AUDIT-MATRIX.json"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "src/app/routing/PrivateRoutes.tsx",
+            "src/app/modules/repasse/ManagementReportPage.tsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "lib/app/router.dart",
+            "test/features/operations/operations_models_test.dart",
+            "lib/features/operations/presentation/reports_page.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/main.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Paridade integral ainda não certificada; secundário restrito.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "GRW-001",
+      "title": "Instrumentar ativação e cobrança",
+      "macro": "05",
+      "acceptance": "Eventos idempotentes backend, onboarding, primeiro veículo/despesa, upgrade, assinatura; definição de coorte e origem; sem conteúdo privado.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "app/Services/AuthEventRecorder.php",
+            "app/Services/PublicRegistrationService.php",
+            "tests/Feature/ProgressiveRegistrationTest.php",
+            "app/Http/Controllers/Api/V1/PlatformActivationController.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "src/activation.jsx"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Aceite completo pendente de leitura funcional e execução dos cenários aplicáveis.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "MKT-001",
+      "title": "Presença pública e ASO inicial",
+      "macro": "06",
+      "acceptance": "Página pública, perfis, planos e cadastro; SEO técnico indexável, OG/JSON-LD, privacidade; ASO usa recursos reais e capturas; sem anunciar módulos futuros como disponíveis.",
+      "baseline_status": "Divergente",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "README.md",
+            "index.html",
+            "docs/product/README.md",
+            "src/_metronic/assets/sass/components/_landing.scss"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "README.md",
+            "docs/product/README.md",
+            "lib/features/auth/presentation/account_privacy_card.dart",
+            "ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "SEO, ASO e capturas reais ainda precisam de revisão por canal.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "QA-001",
+      "title": "Testes automatizados e contratos",
+      "macro": "06",
+      "acceptance": "Testes unitários, feature, contrato e UI das jornadas críticas; build afetado; matriz evidência por SHA; falhas impeditivas resolvidas.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "scripts/qa-preflight.sh",
+            "tests/Feature/WorkspacePilotTest.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "scripts/qa-integrated.mjs",
+            "scripts/qa-integrated.test.mjs",
+            "scripts/qa-mvp-integrity.test.mjs"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "test/features/auth/session_controller_test.dart",
+            "test/features/operations/operations_models_test.dart"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "test/client.test.js",
+            "test/biMetrics.test.js"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Testes existentes não executados nesta sessão.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "QA-002",
+      "title": "Seeders de demonstração",
+      "macro": "06",
+      "acceptance": "Criar perfis, tenants, veículos, finanças, sócios, convites, planos e histórico BI; cenários cross-tenant; não usar dados reais ou produção.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "database/seeders/DatabaseSeeder.php",
+            "database/seeders/SaasDemoSeeder.php",
+            "tests/Feature/DatabaseSeederTest.php",
+            "tests/Feature/TenantSeedCommandTest.php",
+            "database/seeders/FinanceCategoriesSeeder.php"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [],
+          "level": "sem candidato neste inventário dirigido"
+        }
+      ],
+      "known_gap": "Seeders existentes; dados e cenários completos não executados.",
+      "certified": false,
+      "criteria_met": null
+    },
+    {
+      "id": "QA-003",
+      "title": "Fechamento do código",
+      "macro": "06",
+      "acceptance": "Swagger, instalação, env exemplo sem segredos, release notes e backlog atualizados; PRs não draft; código integrado contabilizado separadamente; evidências e próximos passos.",
+      "baseline_status": "Parcial",
+      "channels": [
+        {
+          "repository": "fluxo-repasse-api",
+          "sha": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            ".env.example",
+            "qa/README.md",
+            "ops/README.md",
+            "docs/openapi.yaml",
+            "docs/product/README.md",
+            "scripts/qa-preflight.sh"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "sha": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            ".env.example",
+            "package.json",
+            "docs/product/README.md",
+            "scripts/qa-integrated.mjs",
+            "scripts/qa-integrated.test.mjs"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "sha": "30318ea5093049aa01505c11b3c19510bed50cf5",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "pubspec.yaml",
+            "docs/product/README.md",
+            "ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "sha": "802013c362326d037ab5a6b24e0eddb1740ad0b8",
+          "candidate_paths": [
+            "AGENTS.md",
+            "README.md",
+            "package.json",
+            "docs/product/README.md"
+          ],
+          "level": "inventário de paths confirmado no SHA; conteúdo/aceite não certificado"
+        }
+      ],
+      "known_gap": "Não há aceite integral nem execução dos builds.",
+      "certified": false,
+      "criteria_met": null
+    }
+  ],
+  "pending_prs": [
+    {
+      "repository": "fluxo-repasse-api",
+      "number": 89
+    },
+    {
+      "repository": "fluxo-repasse-app",
+      "number": 82
+    },
+    {
+      "repository": "fluxo-repasse-flutter",
+      "number": 27
+    }
+  ]
+}

@@ -5566,5 +5566,24 @@
       "limitations": "Testes escritos, não executados; migrations/builds pendentes. Compras nativas e recibos, RBAC granular, saída parcial de sócio, sinal pré-venda e caixa histórico por estorno, cutover de produção multiworkspace ainda não implementados/certificados. MFA exigível por flag, não habilitado globalmente. Sem percentual integral certificado.",
       "certified_percentage": null
     }
-  ]
+  ],
+  "current_inventory": {
+    "path": "MVP-INVENTORY-2026-12-02.json",
+    "snapshots": {
+      "api": "6187e34a6a649c80dca43624308c68a0fe79ed3e",
+      "app": "b28ecef1f5744d9b04b3c65cf598e947e13e1247",
+      "flutter": "30318ea5093049aa01505c11b3c19510bed50cf5",
+      "admin": "802013c362326d037ab5a6b24e0eddb1740ad0b8"
+    },
+    "stats": {
+      "requirements": 61,
+      "requirements_with_candidate": 61,
+      "channel_cells": 189,
+      "channel_cells_with_candidate": 181,
+      "certified": 0,
+      "homologation_excluded": true
+    },
+    "scope": "Main após macro 12; cobertura estrutural, não certificação. As entradas históricas continuam ligadas aos SHAs originais.",
+    "certified_percentage": null
+  }
 }
