@@ -1240,7 +1240,7 @@ paths:
         '404': { description: Piloto indisponível }
     post:
       tags: [Autenticação]
-      summary: Solicitar convite interno por e-mail (piloto; apenas identidade existente)
+      summary: Solicitar convite por e-mail para identidade existente ou futura (piloto)
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -1252,7 +1252,7 @@ paths:
               properties:
                 email: { type: string, format: email, maxLength: 254 }
       responses:
-        '202': { description: Resposta genérica sem revelar cadastro }
+        '202': { description: Solicitação recebida sem revelar cadastro ou confirmar entrega de e-mail }
         '403': { description: Sem autoridade para convidar }
         '404': { description: Piloto indisponível }
   /auth/workspaces/invitations/{invitation}/accept:

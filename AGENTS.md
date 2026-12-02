@@ -305,3 +305,6 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 
 ## Macro 02 — integração do piloto aos clientes
 - Contexto secundário explicitado em auth/me (workspace_mode e workspace_switching_enabled), gestão de membros autorizada pelo servidor. Lista fechada expandida para carteira, lançamentos e evidências, leitura de plano. Não liberar checkout, colaboração legada, administração local ou rotas não auditadas por wildcard. Não habilitar em produção. Admin usa /platform/workspaces para métricas de registros, não confundir vínculo ativo registrado com sessão autorizada. PRs coordenados sem merge automático.
+
+## Macro 02 — convites a identidades futuras
+- Convite por e-mail não cria usuário, não altera empresa primária e não concede acesso sem aceite autenticado de identidade com e-mail verificado e correspondente. Endereço externo armazenado apenas por hash no convite; e-mail não inclui token ou credenciais, direciona ao login/cadastro normal. Prazo de 7 dias; retries pendentes não renovam automaticamente. Aceite revalida autoridade do emissor e papel tenant_user. Piloto continua local/testing; migration aditiva e regressão obrigatórias antes de merge.

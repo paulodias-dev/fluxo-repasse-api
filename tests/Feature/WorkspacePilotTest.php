@@ -132,6 +132,43 @@ final class WorkspacePilotTest extends TestCase
         $this->assertSame(1, User::query()->where('email', $recipient->email)->count());
     }
 
+    public function test_invite_before_registration_requires_verified_matching_identity_and_explicit_acceptance(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        [$home, $owner] = $this->actor('pilot-external-owner');
+        [$otherHome, $other] = $this->actor('pilot-external-other');
+        $token = $this->login($owner);
+        $company = $this->workspace($token, 'company', 'Empresa de convites');
+        $token = $this->switchTo($token, $company);
+        $email = 'novo-membro@example.test';
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $email])->assertAccepted();
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $email])->assertAccepted();
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+        $invite = DB::table('workspace_member_invitations')->where('tenant_id', $company)->whereNull('recipient_id')->first();
+        $this->assertNotNull($invite);
+        $this->assertSame(1, DB::table('workspace_member_invitations')->where('tenant_id', $company)->count());
+        \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\WorkspaceInvitationNotification::class, 1);
+        $otherToken = $this->login($other);
+        $this->withToken($otherToken)->getJson('/api/v1/auth/workspaces/invitations')->assertOk()->assertJsonCount(0, 'data');
+        $this->withToken($otherToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite->id.'/accept')->assertNotFound();
+        [$newHome, $new] = $this->actor('pilot-external-new');
+        $new->update(['email' => $email, 'email_verified_at' => null]);
+        $this->assertDatabaseMissing('workspace_memberships', ['tenant_id' => $company, 'user_id' => $new->id]);
+        // Even a valid JWT may not accept a workspace invitation before email verification.
+        $unverifiedToken = auth('api')->login($new->fresh());
+        $this->withToken($unverifiedToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite->id.'/accept')->assertForbidden();
+        $new->update(['email_verified_at' => now()]);
+        $newToken = $this->login($new);
+        $this->withToken($newToken)->getJson('/api/v1/auth/workspaces/invitations')->assertOk()->assertJsonPath('data.0.id', $invite->id);
+        $this->withToken($newToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite->id.'/accept')->assertOk();
+        $this->assertDatabaseHas('workspace_member_invitations', ['id' => $invite->id, 'state' => 'accepted', 'resolved_by_id' => $new->id]);
+        $this->assertDatabaseHas('workspace_memberships', ['tenant_id' => $company, 'user_id' => $new->id, 'state' => 'active']);
+        $this->withToken($newToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite->id.'/accept')->assertNotFound();
+        $secondary = $this->switchTo($newToken, $company);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.roles.0', 'tenant_user');
+        $this->assertSame($newHome->id, $new->fresh()->tenant_id);
+    }
+
     public function test_default_disabled_and_production_environment_do_not_enable_pilot(): void
     {
         [$tenant, $user] = $this->actor('pilot-disabled');
