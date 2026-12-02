@@ -44,6 +44,9 @@ final class WorkspacePilot
             'api.v1.cases.tasks',
             'api.v1.cases.checklist',
             'api.v1.cases.notes',
+            'api.v1.cases.tasks.store', 'api.v1.cases.tasks.update',
+            'api.v1.cases.checklist.store', 'api.v1.cases.checklist.update',
+            'api.v1.cases.notes.store',
             'api.v1.cases.finance.entries.documents.attach',
             'api.v1.cases.finance.entries.documents.detach',
             'api.v1.cases.finance.entries.documents.download',
@@ -205,6 +208,16 @@ final class WorkspacePilot
         $version = DB::table('workspace_memberships')->where('user_id', $userId)
             ->where('tenant_id', $tenant)->where('state', 'active')->whereNull('revoked_at')->value('context_version');
         return $version !== null && self::allowsSession($user, $tenant, (int) $version);
+    }
+
+    /** Check an active identity and its effective role in the verified workspace. */
+    public static function memberHasPermission(int $tenant, int $userId, string $permission): bool
+    {
+        if ($tenant !== TenantContext::requireId() || ! self::activeMember($tenant, $userId)) {
+            return false;
+        }
+        $user = User::withoutGlobalScope('tenant')->find($userId);
+        return $user !== null && $user->hasPermission($permission);
     }
 
     public function contexts(User $user): array

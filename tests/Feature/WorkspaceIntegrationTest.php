@@ -44,6 +44,16 @@ final class WorkspaceIntegrationTest extends TestCase
         ])->assertCreated()->json('data.id');
         $this->assertDatabaseHas('repasse_case_financial_entries', ['id' => $entry, 'tenant_id' => $target, 'paid_by_user_id' => $user->id]);
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$new.'/evidence')->assertOk();
+        $task = $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$new.'/tasks', [
+            'title' => 'Revisão QA', 'assigned_to' => $user->id,
+        ])->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('repasse_case_tasks', ['id' => $task, 'tenant_id' => $target, 'assigned_to' => $user->id]);
+        $this->withToken($secondary)->patchJson('/api/v1/repasse-cases/'.$new.'/tasks/'.$task, ['status' => 'done'])->assertOk();
+        $item = $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$new.'/checklist', ['label' => 'Conferir documentação'])->assertCreated()->json('data.id');
+        $this->withToken($secondary)->patchJson('/api/v1/repasse-cases/'.$new.'/checklist/'.$item, ['checked' => true])->assertOk();
+        $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$new.'/notes', ['body' => 'Nota privada QA'])->assertCreated();
+        $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$old.'/notes', ['body' => 'Sem acesso'])->assertNotFound();
+        $this->withToken($secondary)->patchJson('/api/v1/repasse-cases/'.$old.'/tasks/'.$task, ['status' => 'done'])->assertNotFound();
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$new.'/partnerships')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name', 'Gratuito');
         $this->withToken($secondary)->postJson('/api/v1/billing/checkout', ['plan_id' => 1])->assertForbidden();

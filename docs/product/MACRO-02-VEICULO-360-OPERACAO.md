@@ -1,0 +1,3 @@
+# Macro 02 — operação do Veículo 360 em workspace secundário
+
+VEH-002 / VEH-006 (parcial). Libera somente rotas nomeadas de escrita de tarefas, checklist e notas no piloto local/testing; preserva cases.manage e os locks do veículo. Responsável exige vínculo ativo e permissão no contexto verificado; validação repetida dentro da transação. Não muda esquema ou contrato dos endpoints. Testes de integração ampliados, não executados neste ambiente. A exibição de nomes de autores secundários ainda depende da revisão dos joins legados; concorrência entre revogação de membro e gravação exige revisão adicional. Não habilitar produção, não declarar macro completa. Rollback: reverter o commit.

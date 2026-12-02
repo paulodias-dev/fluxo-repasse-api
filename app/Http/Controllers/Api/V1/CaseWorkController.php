@@ -48,6 +48,7 @@ final class CaseWorkController extends Controller
         if (mb_strlen($title) < 2) throw ValidationException::withMessages(['title' => 'Título inválido.']);
         $id = DB::transaction(function () use ($request, $case, $data, $title): int {
             $this->operations->editable($case);
+            $this->validateAssignment($data['assigned_to'] ?? null);
             $id = TenantDB::table('repasse_case_tasks')->insertGetId([
                 'repasse_case_id' => $case, 'title' => $title,
                 'details' => $data['details'] ?? null, 'status' => 'pending',
@@ -80,6 +81,7 @@ final class CaseWorkController extends Controller
         if (array_key_exists('assigned_to', $data)) $this->validateAssignment($data['assigned_to']);
         $changed = DB::transaction(function () use ($request, $case, $task, $data): bool {
             $this->operations->editable($case);
+            if (array_key_exists('assigned_to', $data)) $this->validateAssignment($data['assigned_to']);
             $existing = TenantDB::table('repasse_case_tasks')
                 ->where('repasse_case_id', $case)->where('id', $task)->lockForUpdate()->firstOrFail();
 
@@ -214,7 +216,10 @@ final class CaseWorkController extends Controller
     {
         if ($id === null) return;
         $user = User::query()->find($id);
-        if (! $user || ! $user->is_active || ! $user->hasPermission('cases.manage')) {
+        $allowed = \App\Services\WorkspacePilot::enabled()
+            ? \App\Services\WorkspacePilot::memberHasPermission(\App\Support\TenantContext::requireId(), $id, 'cases.manage')
+            : ($user && $user->is_active && $user->privacy_closed_at === null && $user->hasPermission('cases.manage'));
+        if (! $allowed) {
             throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso ao módulo.']);
         }
     }
