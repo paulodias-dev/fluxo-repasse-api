@@ -46,6 +46,19 @@ final class MercadoSubscriptions
         $manifest='id:'.strtolower($id).';request-id:'.$rid.';ts:'.$ts.';';
         abort_unless(hash_equals(hash_hmac('sha256',$manifest,Crypt::decryptString($secret)), $parts['v1'] ?? ''),403);
         $type=$request->input('type');
+        $kind = in_array($type, ['subscription_preapproval', 'subscription_authorized_payment', 'payment'], true) ? $type : 'other';
+        // Count authenticated deliveries only. Retries are deliveries, not unique charges.
+        try {
+            self::processNotification($env, $id, $kind);
+        } catch (\Throwable $exception) {
+            WebhookDeliveryMetrics::record($env, $kind, 'failed');
+            throw $exception;
+        }
+        WebhookDeliveryMetrics::record($env, $kind, $kind === 'other' ? 'ignored' : 'handled');
+    }
+
+    private static function processNotification(string $env, string $id, string $type): void
+    {
         if ($type === 'subscription_preapproval') {
             $remote=self::call($env,'get','/preapproval/'.$id);
             abort_unless(in_array($remote['status']??null,['pending','authorized','paused','cancelled'],true),422);

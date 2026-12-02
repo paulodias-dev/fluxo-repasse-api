@@ -34,5 +34,7 @@ final class PlatformScopesTest extends TestCase
         $this->postJson('/api/v1/platform/moderation/reports/1/resolve', ['resolution' => 'reviewed'])->assertForbidden();
         $this->getJson('/api/v1/platform/plans')->assertForbidden();
         $this->getJson('/api/v1/platform/gateways')->assertForbidden();
+        $this->getJson('/api/v1/platform/health')->assertForbidden();
+        $this->getJson('/api/v1/platform/analytics/activation')->assertForbidden();
     }
 }

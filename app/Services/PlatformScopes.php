@@ -11,11 +11,13 @@ final class PlatformScopes
     public const KEYS = [
         'analytics.read', 'companies.read', 'companies.write', 'identities.read',
         'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write',
-        'settings.read', 'settings.write', 'moderation.read', 'moderation.write',
+        'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read',
     ];
 
     private const ROUTES = [
         'GET analytics/overview' => 'analytics.read',
+        'GET analytics/activation' => 'analytics.read',
+        'GET health' => 'health.read',
         'GET companies/{company}/360' => 'companies.read',
         'GET companies' => 'companies.read',
         'GET companies/{company}/billing' => 'companies.read',

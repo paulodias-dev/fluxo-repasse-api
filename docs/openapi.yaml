@@ -34,6 +34,23 @@ tags:
   - name: Repasses externos informados
   - name: Pacotes documentais
 paths:
+  /platform/health:
+    get:
+      summary: Observabilidade administrativa agregada sem conteúdo privado
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Diagnóstico de banco, fila observada, webhooks, flags e alertas; não certifica worker}
+        '403': {description: Escopo health.read ou MFA ausente}
+  /platform/analytics/activation:
+    get:
+      summary: Coorte de autocadastro e marcos persistidos do espaço de origem
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: days, schema: {type: integer, enum: [7, 30, 90]}}
+      responses:
+        '200': {description: Contagens distintas por espaço e origem email/social, sem IDs pessoais}
+        '403': {description: Escopo analytics.read ou MFA ausente}
+        '422': {description: Período inválido}
   /platform/capabilities:
     get:
       summary: Permissões específicas do operador global autenticado após MFA quando exigido
