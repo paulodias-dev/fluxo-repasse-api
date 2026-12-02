@@ -112,6 +112,9 @@ final class WorkspacePilotTest extends TestCase
             ->assertJsonPath('data.period_entries.expense_realized_cents', 1234)
             ->assertJsonPath('data.sold_count', 0)->assertJsonPath('data.roi_bps', null)
             ->assertJsonPath('data.settlements', null);
+        $exportUrl = str_replace('native-bi?', 'native-bi/export?', $reportUrl);
+        $csv = $this->withToken($secondary)->get($exportUrl)->assertOk()->getContent();
+        $this->assertStringContainsString('lancamentos;expense_realized_cents;1234;centavos', $csv);
         $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
@@ -121,6 +124,7 @@ final class WorkspacePilotTest extends TestCase
         $this->withToken($primary)->getJson('/api/v1/operations/calendar/'.$task)->assertNotFound();
         $this->getJson('/api/v1/operations/tasks/'.$task)->assertNotFound();
         $this->withToken($primary)->getJson($reportUrl)->assertOk()->assertJsonPath('data.period_entries.expense_realized_cents', 0);
+        $this->assertStringContainsString('lancamentos;expense_realized_cents;0;centavos', $this->get($exportUrl)->assertOk()->getContent());
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle)->assertNotFound();
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$originalVehicle)->assertOk();
     }

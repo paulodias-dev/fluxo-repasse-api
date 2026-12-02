@@ -546,6 +546,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attachments'])->name('api.v1.operations.calendar.attachments');
         Route::post('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attach'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.calendar.attach');
         Route::get('/native-bi', [\App\Http\Controllers\Api\V1\NativeBiController::class, 'show'])->middleware('throttle:repasse-admin-read')->name('api.v1.operations.native_bi');
+        Route::get('/native-bi/export', [\App\Http\Controllers\Api\V1\NativeBiController::class, 'export'])->middleware('throttle:repasse-admin-read')->name('api.v1.operations.native_bi.export');
         Route::get('/expense-categories', [OperationsCenterController::class, 'expenseCategories'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.operations.expense_categories');
         Route::get('/dashboard', [OperationsCenterController::class, 'dashboard'])
