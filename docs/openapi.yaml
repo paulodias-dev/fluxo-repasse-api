@@ -34,6 +34,24 @@ tags:
   - name: Repasses externos informados
   - name: Pacotes documentais
 paths:
+  /platform/capabilities:
+    get:
+      summary: Permissões específicas do operador global autenticado após MFA quando exigido
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Política efetiva de acesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      scopes: {type: array, items: {type: string}}
+                      restricted: {type: boolean}
+        '403': {description: Operador ou segundo fator não autorizado}
   /connections/{connection}/report:
     post:
       summary: Denunciar conexão existente (sem compartilhar conteúdo privado)

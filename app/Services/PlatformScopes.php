@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Explicit grants for platform routes. Legacy operators retain their access until restricted by the console. */
+final class PlatformScopes
+{
+    public const KEYS = [
+        'analytics.read', 'companies.read', 'companies.write', 'identities.read',
+        'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write',
+        'settings.read', 'settings.write', 'moderation.read', 'moderation.write',
+    ];
+
+    private const ROUTES = [
+        'GET analytics/overview' => 'analytics.read',
+        'GET companies/{company}/360' => 'companies.read',
+        'GET companies' => 'companies.read',
+        'GET companies/{company}/billing' => 'companies.read',
+        'PUT companies/{company}/plan' => 'companies.write',
+        'POST companies/{company}/billing/{subscription}/reconcile' => 'commercial.write',
+        'GET users' => 'identities.read',
+        'GET users/{user}/activity' => 'identities.read',
+        'GET workspaces' => 'identities.read',
+        'GET plans' => 'commercial.read',
+        'GET plans/{plan}/impact' => 'commercial.read',
+        'POST plans' => 'commercial.write',
+        'PUT plans/{plan}' => 'commercial.write',
+        'GET billing/audit' => 'commercial.read',
+        'GET billing/settings' => 'settings.read',
+        'PUT billing/settings' => 'settings.write',
+        'GET gateways' => 'settings.read',
+        'PUT gateways/{environment}' => 'settings.write',
+        'POST gateways/{environment}/test' => 'settings.write',
+        'GET vehicles' => 'vehicles.read',
+        'GET vehicles/{vehicle}/image' => 'vehicles.read',
+        'GET vehicles/{vehicle}/history' => 'vehicles.read',
+        'DELETE vehicles/{vehicle}' => 'vehicles.write',
+        'GET moderation/reports' => 'moderation.read',
+        'POST moderation/reports/{report}/resolve' => 'moderation.write',
+    ];
+
+    public static function restricted(int $user): bool
+    {
+        return DB::table('platform_operator_scopes')->where('user_id', $user)->exists();
+    }
+
+    public static function keys(int $user): array
+    {
+        $row = DB::table('platform_operator_scopes')->where('user_id', $user)->first();
+        if (! $row) {
+            return self::KEYS;
+        }
+        $keys = json_decode($row->scopes, true);
+
+        return is_array($keys) ? array_values(array_intersect(self::KEYS, $keys)) : [];
+    }
+
+    public static function routeScope(Request $request): ?string
+    {
+        $uri = $request->route()?->uri() ?? '';
+        $prefix = 'api/v1/platform/';
+        if (! str_starts_with($uri, $prefix)) {
+            return null;
+        }
+        $method = $request->isMethod('HEAD') ? 'GET' : $request->method();
+
+        return self::ROUTES[$method.' '.substr($uri, strlen($prefix))] ?? null;
+    }
+
+    public static function allows(Request $request): bool
+    {
+        $required = self::routeScope($request);
+        return $required !== null && in_array($required, self::keys((int) $request->user('api')->id), true);
+    }
+}
