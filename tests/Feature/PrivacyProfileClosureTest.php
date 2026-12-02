@@ -36,6 +36,19 @@ final class PrivacyProfileClosureTest extends TestCase
         $this->postJson('/api/v1/auth/refresh')->assertUnauthorized();
     }
 
+    public function test_pending_deletion_can_be_cancelled_but_processing_cannot(): void
+    {
+        $user = User::factory()->create();
+        $id = $this->requestFor($user);
+        $token = auth('api')->login($user);
+        $this->withToken($token)->getJson('/api/v1/auth/privacy/deletion')->assertOk()->assertJsonPath('data.id', $id);
+        $this->deleteJson('/api/v1/auth/privacy/deletion')->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->deleteJson('/api/v1/auth/privacy/deletion')->assertOk()->assertJsonPath('data.status', 'cancelled');
+        DB::table('account_deletion_requests')->where('id', $id)->update(['status' => 'processing']);
+        $this->deleteJson('/api/v1/auth/privacy/deletion')->assertConflict();
+        $this->assertTrue($user->fresh()->is_active);
+    }
+
     public function test_admin_preview_does_not_close_profile(): void
     {
         config()->set('auth.platform_mfa_required', false);

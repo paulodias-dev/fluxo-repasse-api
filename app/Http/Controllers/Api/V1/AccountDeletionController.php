@@ -35,10 +35,13 @@ final class AccountDeletionController extends Controller
     }
     public function cancel(Request $request, AuthEventRecorder $events): JsonResponse
     {
+        $request->validate(['user_id' => 'prohibited', 'tenant_id' => 'prohibited']);
         $user = Auth::guard('api')->user();
         $tenant = TenantContext::requireId();
         DB::transaction(function () use ($user, $tenant, $request, $events): void {
             \App\Services\AccountPrivacy::lockCurrentIdentity($request);
+            $row = DB::table('account_deletion_requests')->where('tenant_id', $tenant)->where('user_id', $user->id)->firstOrFail();
+            abort_unless(in_array($row->status, ['pending', 'cancelled'], true), 409, 'Solicitação já em tratamento.');
             $changed = DB::table('account_deletion_requests')->where('tenant_id', $tenant)->where('user_id', $user->id)
                 ->where('status', 'pending')->update(['status' => 'cancelled', 'cancelled_at' => now(), 'updated_at' => now()]);
             if ($changed) { $events->record('account_deletion_cancelled', $request, $user); }

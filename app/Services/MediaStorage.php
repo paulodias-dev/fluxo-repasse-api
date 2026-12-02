@@ -245,6 +245,8 @@ final class MediaStorage
             fpassthru($stream);
             fclose($stream);
         }, $name, array_merge([
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
             'Content-Length' => (string) $size,
             'Content-Type' => $mime,
         ], $headers));
