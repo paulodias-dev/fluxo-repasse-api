@@ -10,7 +10,8 @@ return new class extends Migration {
             $t->id();
             $t->uuid('device_id')->unique();
             $t->string('token_hash',64)->unique();
-            $t->text('token_ciphertext');
+            $t->text('token_ciphertext')->nullable();
+            $t->timestamp('revoked_at')->nullable()->index();
             $t->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $t->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
             $t->unsignedBigInteger('auth_version');

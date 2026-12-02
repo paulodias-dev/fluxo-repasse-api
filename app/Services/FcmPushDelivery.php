@@ -46,12 +46,12 @@ final class FcmPushDelivery
     {
         $result=['attempted'=>0,'accepted'=>0,'failed'=>0];
         if (!self::configured()) return $result;
-        DB::table('fcm_devices')->where('expires_at','<=',now())->delete();
+        DB::table('fcm_devices')->whereNull('revoked_at')->where('expires_at','<=',now())->update(['revoked_at'=>now(),'token_ciphertext'=>null,'updated_at'=>now()]);
         try { $access=$this->accessToken(); } catch (\Throwable) { $result['failed']=1; return $result; }
-        DB::table('fcm_devices')->select('id')->chunkById(100,function($devices) use(&$result,$access): void {
+        DB::table('fcm_devices')->whereNull('revoked_at')->select('id')->chunkById(100,function($devices) use(&$result,$access): void {
             foreach($devices as $device) {
                 $claim=DB::transaction(function() use($device): ?object {
-                    $row=DB::table('fcm_devices')->where('id',$device->id)->where('expires_at','>',now())->lockForUpdate()->first();
+                    $row=DB::table('fcm_devices')->where('id',$device->id)->whereNull('revoked_at')->where('expires_at','>',now())->lockForUpdate()->first();
                     if (!$row || !$this->eligible($row)) return null;
                     $latest=(int)DB::table('collab_notifications')->where('recipient_id',$row->user_id)
                         ->where('id','>',$row->notification_cursor)->whereNull('read_at')->max('id');
@@ -61,7 +61,7 @@ final class FcmPushDelivery
                 },3);
                 if (!$claim) continue;
                 // Revalidate immediately before I/O. Delivery already in flight cannot be recalled.
-                $current=DB::table('fcm_devices')->where('id',$claim->id)->where('token_hash',$claim->token_hash)->where('user_id',$claim->user_id)->where('auth_version',$claim->auth_version)->where('expires_at','>',now())->first();
+                $current=DB::table('fcm_devices')->where('id',$claim->id)->where('token_hash',$claim->token_hash)->where('user_id',$claim->user_id)->where('auth_version',$claim->auth_version)->whereNull('revoked_at')->where('expires_at','>',now())->first();
                 if (!$current || !$this->eligible($current)) continue;
                 $result['attempted']++;
                 try {
@@ -76,7 +76,7 @@ final class FcmPushDelivery
                     else {
                         $result['failed']++;
                         foreach ((array)$response->json('error.details') as $detail) {
-                            if (($detail['errorCode']??null)==='UNREGISTERED') DB::table('fcm_devices')->where('id',$current->id)->where('token_ciphertext',$current->token_ciphertext)->delete();
+                            if (($detail['errorCode']??null)==='UNREGISTERED') DB::table('fcm_devices')->where('id',$current->id)->where('token_ciphertext',$current->token_ciphertext)->update(['revoked_at'=>now(),'token_ciphertext'=>null,'updated_at'=>now()]);
                         }
                     }
                 } catch (\Throwable) { $result['failed']++; }

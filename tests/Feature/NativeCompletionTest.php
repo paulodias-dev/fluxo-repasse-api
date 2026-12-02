@@ -62,7 +62,7 @@ final class NativeCompletionTest extends TestCase
         $url = '/api/v1/mobile/devices';
         $device = (string) \Illuminate\Support\Str::uuid();
         $token = str_repeat('qa-fixture-fcm-token-', 5);
-        $data = ['device_id'=>$device, 'platform'=>'ios', 'push_token'=>$token, 'consent'=>true];
+        $data = ['device_id'=>$device, 'platform'=>'ios', 'push_token'=>$token, 'consent'=>true, 'renew_consent'=>true];
         $this->withToken($jwtA)->postJson($url, array_replace($data,['consent'=>false]))->assertUnprocessable();
         $this->postJson($url, $data)->assertOk()->assertJsonPath('data.enabled',true)->assertJsonPath('data.delivery_enabled',false);
         $this->assertNotSame($token, DB::table('fcm_devices')->where('device_id',$device)->value('token_ciphertext'));
@@ -70,7 +70,10 @@ final class NativeCompletionTest extends TestCase
         $this->withToken($jwtB)->deleteJson($url.'/'.$device)->assertOk();
         $this->assertDatabaseHas('fcm_devices',['device_id'=>$device,'user_id'=>$a->id]);
         $this->withToken($jwtA)->deleteJson($url.'/all')->assertOk();
-        $this->assertDatabaseMissing('fcm_devices',['device_id'=>$device]);
+        $this->assertNotNull(DB::table('fcm_devices')->where('device_id',$device)->value('revoked_at'));
+        $this->assertNull(DB::table('fcm_devices')->where('device_id',$device)->value('token_ciphertext'));
+        $this->postJson($url,array_replace($data,['renew_consent'=>false]))->assertConflict();
+        $this->postJson($url,$data)->assertOk();
     }
 
     public function test_push_is_opt_in_private_and_revocable_by_owner_only(): void

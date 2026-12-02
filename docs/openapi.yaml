@@ -267,6 +267,7 @@ paths:
                 platform: {type: string, enum: [android, ios]}
                 push_token: {type: string, maxLength: 4096}
                 consent: {type: boolean, enum: [true]}
+                renew_consent: {type: boolean, description: Exige ação explícita do usuário para nova instalação ou vínculo revogado}
       responses:
         '200': {description: Registro confirmado, data.enabled e data.delivery_enabled}
         '401': {description: Sessão inválida}
