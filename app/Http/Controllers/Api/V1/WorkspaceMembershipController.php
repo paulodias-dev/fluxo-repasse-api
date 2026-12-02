@@ -24,6 +24,7 @@ final class WorkspaceMembershipController extends Controller
             return $this->reply(['data' => $this->pilot->contexts($user), 'current_workspace_id' => $current,
                 'switching_enabled' => true, 'pilot_only' => true, 'external_invitations_enabled' => true,
                 'primary_workspace_available' => WorkspacePilot::allowsSession($user, (int) $user->tenant_id, null),
+                'custom_workspace_roles_enabled' => true,
                 'can_manage_members' => $this->pilot->canManage($user, $current),
                 'can_manage_roles' => $this->pilot->canManage($user, $current) && $user->hasPermission('roles.manage')]);
         }
@@ -101,9 +102,22 @@ final class WorkspaceMembershipController extends Controller
 
     public function role(Request $request, int $member): JsonResponse
     {
-        $data = $request->validate(['role' => ['required', Rule::in(['tenant_admin', 'tenant_user'])]]);
+        $data = $request->validate(['role' => ['required', 'string', 'regex:/^(tenant_admin|tenant_user|workspace_custom_[a-f0-9]{32})$/']]);
         $this->pilot->changeRole($request->user('api'), $member, $data['role']);
         return $this->reply(['message' => 'Papel atualizado.']);
+    }
+
+    public function roles(Request $request): JsonResponse
+    {
+        return $this->reply($this->pilot->roleCatalog($request->user('api')));
+    }
+
+    public function createRole(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:100'],
+            'permissions' => ['present', 'array', 'max:7'],
+            'permissions.*' => ['required', 'string', 'distinct', Rule::in(WorkspacePilot::CUSTOM_PERMISSION_KEYS)]]);
+        return $this->reply(['data' => $this->pilot->createCustomRole($request->user('api'), $data['name'], $data['permissions'])], 201);
     }
 
     public function members(Request $request): JsonResponse

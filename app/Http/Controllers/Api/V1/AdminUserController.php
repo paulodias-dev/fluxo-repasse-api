@@ -69,6 +69,7 @@ final class AdminUserController extends Controller
 
                 if ($roles->count() !== count($roleIds) ||
                     $roles->contains(fn (Role $role) => $role->slug === 'platform_admin' ||
+                        str_starts_with($role->slug, \App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX) ||
                         $role->permissions->pluck('key')->diff($allowed)->isNotEmpty())) {
                     throw ValidationException::withMessages([
                         'role_ids' => ['Não é permitido atribuir um ou mais dos papéis selecionados.'],
@@ -132,6 +133,7 @@ final class AdminUserController extends Controller
                     ->whereIn('id', $roleIds)->with('permissions')->get();
                 if ($roles->count() !== count($roleIds) ||
                     $roles->contains(fn (Role $role) => $role->slug === 'platform_admin' ||
+                        str_starts_with($role->slug, \App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX) ||
                         $role->permissions->pluck('key')->diff($allowed)->isNotEmpty())) {
                     throw ValidationException::withMessages([
                         'role_ids' => ['Não é permitido atribuir um ou mais dos papéis selecionados.'],

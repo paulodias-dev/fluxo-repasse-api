@@ -17,6 +17,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class WorkspacePilot
 {
+    public const CUSTOM_ROLE_PREFIX = 'workspace_custom_';
+
+    // Keep administrative delegation outside the custom-role pilot.
+    public const CUSTOM_PERMISSION_KEYS = ['cases.manage', 'parties.manage', 'scenarios.manage', 'scenario_reviews.manage', 'packages.manage', 'repasse.manage', 'repasse.approve'];
     public static function enabled(): bool
     {
         return app()->environment(['local', 'testing']) && (bool) config('auth.workspace_pilot_enabled')
@@ -30,7 +34,7 @@ final class WorkspacePilot
             'api.v1.auth.workspaces.index', 'api.v1.auth.workspaces.store', 'api.v1.auth.workspaces.switch',
             'api.v1.auth.workspaces.invitations', 'api.v1.auth.workspaces.invite', 'api.v1.auth.workspaces.accept',
             'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke', 'api.v1.auth.workspaces.decline',
-            'api.v1.auth.workspaces.role',
+            'api.v1.auth.workspaces.role', 'api.v1.auth.workspaces.roles.index', 'api.v1.auth.workspaces.roles.store',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
             'api.v1.cases.finance.summary', 'api.v1.cases.finance.entries', 'api.v1.cases.finance.entries.show',
@@ -96,7 +100,10 @@ final class WorkspacePilot
                 $q->selectRaw('1')->from('workspace_membership_roles as wr')
                     ->join('roles as r', 'r.id', '=', 'wr.role_id')
                     ->whereColumn('wr.user_id', 'm.user_id')->whereColumn('wr.tenant_id', 'm.tenant_id')
-                    ->whereColumn('r.tenant_id', 'm.tenant_id')->whereIn('r.slug', ['tenant_admin', 'tenant_user']);
+                    ->whereColumn('r.tenant_id', 'm.tenant_id')->where(function ($roles): void {
+                        $roles->whereIn('r.slug', ['tenant_admin', 'tenant_user'])
+                            ->orWhereRaw('SUBSTR(r.slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX]);
+                    });
             })->exists();
     }
 
@@ -473,7 +480,52 @@ final class WorkspacePilot
         }, 3);
     }
 
-    /** Fixed role changes for invited members, never for the owner or primary roles. */
+    /** Immutable role definitions: changes require a new role and explicit reassignment. */
+    public function roleCatalog(User $actor): array
+    {
+        $tenant = TenantContext::requireId();
+        $this->assertManager($actor, $tenant);
+        abort_unless($actor->hasPermission('roles.manage'), 403);
+        $allowed = $actor->grantedPermissions();
+        $roles = \App\Models\Role::query()->where('tenant_id', $tenant)
+            ->where(function ($q): void {
+                $q->whereIn('slug', ['tenant_admin', 'tenant_user'])
+                    ->orWhereRaw('SUBSTR(slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX]);
+            })->with('permissions:id,key')->orderBy('name')->get()
+            ->filter(fn ($role) => $role->permissions->pluck('key')->diff($allowed)->isEmpty())
+            ->map(fn ($role) => ['slug' => $role->slug, 'name' => $role->name,
+                'permissions' => $role->permissions->pluck('key')->values()->all()])->values()->all();
+        $permissions = \App\Models\Permission::query()
+            ->whereIn('key', array_values(array_intersect($allowed, self::CUSTOM_PERMISSION_KEYS)))
+            ->orderBy('key')->get(['key', 'description'])->all();
+        return ['data' => $roles, 'permissions' => $permissions];
+    }
+
+    public function createCustomRole(User $actor, string $name, array $permissions): array
+    {
+        $tenant = TenantContext::requireId();
+        return DB::transaction(function () use ($actor, $tenant, $name, $permissions): array {
+            $user = $this->lockedIdentity($actor);
+            $this->assertManager($user, $tenant);
+            abort_unless($user->hasPermission('roles.manage'), 403);
+            $keys = array_values(array_unique($permissions));
+            if (mb_strlen(trim($name)) < 2 || array_diff($keys, self::CUSTOM_PERMISSION_KEYS) ||
+                array_diff($keys, $user->grantedPermissions())) {
+                throw ValidationException::withMessages(['permissions' => 'Nome ou permissões não autorizados.']);
+            }
+            $ids = \App\Models\Permission::query()->whereIn('key', $keys)->pluck('id')->all();
+            abort_unless(count($ids) === count($keys), 422);
+            // Only server-generated slugs; no user-controlled global or built-in role.
+            $role = \App\Models\Role::query()->create(['tenant_id' => $tenant,
+                'slug' => self::CUSTOM_ROLE_PREFIX.str_replace('-', '', (string) Str::uuid()),
+                'name' => trim($name)]);
+            $role->permissions()->sync($ids);
+            $this->audit($tenant, (int) $user->id, (int) $user->id, 'workspace_pilot_custom_role_created');
+            return ['slug' => $role->slug, 'name' => $role->name, 'permissions' => $keys];
+        }, 3);
+    }
+
+    /** Role changes for invited members, never for the owner or primary roles. */
     public function changeRole(User $actor, int $membershipId, string $slug): void
     {
         $tenant = TenantContext::requireId();
@@ -485,9 +537,18 @@ final class WorkspacePilot
                 ->where('state', 'active')->whereNull('revoked_at')->lockForUpdate()->firstOrFail();
             abort_unless($m->origin === 'pilot_invitation' && (int) $m->user_id !== (int) $user->id, 403);
             $role = \App\Models\Role::query()->where('tenant_id', $tenant)->where('slug', $slug)
-                ->whereIn('slug', ['tenant_admin', 'tenant_user'])->lockForUpdate()->firstOrFail();
+                ->where(function ($q): void {
+                    $q->whereIn('slug', ['tenant_admin', 'tenant_user'])
+                        ->orWhereRaw('SUBSTR(slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX]);
+                })->lockForUpdate()->firstOrFail();
             abort_unless($role->permissions()->pluck('key')->diff($user->grantedPermissions())->isEmpty(), 403);
+            if (str_starts_with($role->slug, self::CUSTOM_ROLE_PREFIX)) {
+                abort_unless($role->permissions()->pluck('key')->diff(self::CUSTOM_PERMISSION_KEYS)->isEmpty(), 403);
+            }
             $links = DB::table('workspace_membership_roles')->where('tenant_id', $tenant)->where('user_id', $m->user_id);
+            $currentRoleIds = (clone $links)->pluck('role_id');
+            abort_if(DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')
+                ->whereIn('pr.role_id', $currentRoleIds)->whereNotIn('p.key', $user->grantedPermissions())->exists(), 403);
             if ((clone $links)->pluck('role_id')->map(fn ($id) => (int) $id)->all() === [(int) $role->id]) return;
             $links->delete();
             DB::table('workspace_membership_roles')->insert(['tenant_id' => $tenant, 'user_id' => $m->user_id, 'role_id' => $role->id]);

@@ -1192,6 +1192,7 @@ paths:
                   can_manage_roles: { type: boolean }
                   external_invitations_enabled: { type: boolean, description: Indica suporte a convites anteriores ao cadastro }
                   primary_workspace_available: { type: boolean, description: Informa se o espaço original permite acesso neste momento }
+                  custom_workspace_roles_enabled: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: Vínculo atual não disponível }
     post:
@@ -1278,6 +1279,36 @@ paths:
       responses:
         '200': { description: Convite recusado }
         '404': { description: Convite indisponível }
+  /auth/workspaces/roles:
+    get:
+      tags: [Autenticação]
+      summary: Listar papéis atribuíveis e permissões delegáveis do espaço atual
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: data com slug name permissions e catálogo permissions com key description }
+        '403': { description: Sem autoridade de gestão }
+    post:
+      tags: [Autenticação]
+      summary: Criar definição imutável de papel personalizado no espaço atual
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permissions]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                permissions:
+                  type: array
+                  maxItems: 7
+                  uniqueItems: true
+                  items: { type: string, enum: [cases.manage, parties.manage, scenarios.manage, scenario_reviews.manage, packages.manage, repasse.manage, repasse.approve] }
+      responses:
+        '201': { description: Papel criado com slug gerado pelo servidor }
+        '403': { description: Sem autoridade de gestão }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /auth/workspaces/members/{member}/role:
     patch:
       tags: [Autenticação]
@@ -1293,7 +1324,7 @@ paths:
               type: object
               required: [role]
               properties:
-                role: { type: string, enum: [tenant_admin, tenant_user] }
+                role: { type: string, pattern: '^(tenant_admin|tenant_user|workspace_custom_[a-f0-9]{32})$' }
       responses:
         '200': { description: Papel alterado e versão de contexto renovada }
         '403': { description: Sem autorização para atribuição }

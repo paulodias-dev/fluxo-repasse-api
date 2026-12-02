@@ -5374,6 +5374,32 @@
       "scope": "Login por senha/Google/Apple seleciona vínculo autorizado, independência de origem para sessões secundárias, revalidação da emissão, refresh e troca de contexto, informação ao cliente.",
       "limitations": "Não contabilizado em main. Testes/builds não executados; origem histórica e ACL legada preservadas. Sem cutover de produção; permissões customizadas, concorrência e regressão integral pendentes.",
       "certified_percentage": null
+    },
+    {
+      "macro": "02",
+      "date": "2026-12-02",
+      "status": "Em PR — RBAC personalizado por vínculo no piloto; aceite integral pendente",
+      "requirement_ids": [
+        "TNT-003",
+        "IAM-004"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 77
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 71
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 16
+        }
+      ],
+      "scope": "Catálogo, criação de papéis operacionais imutáveis, atribuição por vínculo, limites de concessão e invalidação de versão do contexto, integração React/Flutter.",
+      "limitations": "Sem testes ou builds executados; não integrado em main. Prefixo reservado exige auditoria de colisões legadas. Gestão de papéis por proprietário, sem delegação administrativa, sem edição/exclusão de definição, sem cutover produtivo.",
+      "certified_percentage": null
     }
   ]
 }
