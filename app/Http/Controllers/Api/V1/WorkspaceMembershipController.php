@@ -25,6 +25,7 @@ final class WorkspaceMembershipController extends Controller
                 'switching_enabled' => true, 'pilot_only' => true, 'external_invitations_enabled' => true,
                 'primary_workspace_available' => WorkspacePilot::allowsSession($user, (int) $user->tenant_id, null),
                 'custom_workspace_roles_enabled' => true,
+                'cancel_workspace_invitations_enabled' => true,
                 'can_manage_members' => $this->pilot->canManage($user, $current),
                 'can_manage_roles' => $this->pilot->canManage($user, $current) && $user->hasPermission('roles.manage')]);
         }
@@ -86,6 +87,14 @@ final class WorkspaceMembershipController extends Controller
         $data = $request->validate(['email' => ['required', 'email', 'max:254']]);
         $this->pilot->invite($request->user('api'), $data['email']);
         return $this->reply(['message' => 'Solicitação recebida.'], 202);
+    }
+
+    public function cancelInvitation(Request $request): JsonResponse
+    {
+        $this->pilot->assertEnabled($request->user('api'));
+        $data = $request->validate(['email' => ['required', 'email', 'max:254']]);
+        $this->pilot->cancelInvitation($request->user('api'), $data['email']);
+        return $this->reply(['message' => 'Solicitação de cancelamento registrada.'], 202);
     }
 
     public function accept(Request $request, int $invitation): JsonResponse

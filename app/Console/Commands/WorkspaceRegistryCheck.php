@@ -28,7 +28,8 @@ final class WorkspaceRegistryCheck extends Command
             $this->line(json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         } else {
             $this->info($result['primary_registry_ready'] ? 'Registro primário consistente.' : 'Registro primário requer revisão.');
-            $this->line('Troca de espaço: indisponível nesta entrega.');
+            $this->line('Consistência incluindo vínculos secundários: '.(($result['registry_consistent_with_secondary'] ?? false) ? 'sim' : 'não'));
+            $this->line('Troca de espaço em produção: não certificada.');
             foreach ($result['issues'] ?? [] as $key => $count) {
                 $this->line($key.': '.$count);
             }

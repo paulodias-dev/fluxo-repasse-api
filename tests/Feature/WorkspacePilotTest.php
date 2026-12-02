@@ -163,6 +163,33 @@ final class WorkspacePilotTest extends TestCase
         $this->assertSame(1, User::query()->where('email', $recipient->email)->count());
     }
 
+    public function test_manager_cancels_pending_invitation_without_disclosing_account_or_granting_access(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        [$home, $owner] = $this->actor('pilot-cancel-owner');
+        [$otherHome, $recipient] = $this->actor('pilot-cancel-recipient');
+        $token = $this->login($owner);
+        $company = $this->workspace($token, 'company', 'Empresa de cancelamento');
+        $token = $this->switchTo($token, $company);
+        $path = '/api/v1/auth/workspaces/invitations';
+        $this->withToken($token)->postJson($path, ['email' => $recipient->email])->assertAccepted();
+        $recipientToken = $this->login($recipient);
+        $invite = $this->withToken($recipientToken)->getJson($path)->assertOk()->json('data.0.id');
+        $this->withToken($token)->postJson($path.'/cancel', ['email' => $recipient->email])->assertAccepted();
+        $this->withToken($token)->postJson($path.'/cancel', ['email' => 'missing@example.test'])->assertAccepted();
+        $this->assertDatabaseHas('workspace_member_invitations', ['id' => $invite, 'state' => 'cancelled']);
+        $this->withToken($recipientToken)->getJson($path)->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson($path.'/'.$invite.'/accept')->assertNotFound();
+        $this->assertDatabaseMissing('workspace_memberships', ['tenant_id' => $company, 'user_id' => $recipient->id]);
+        $this->withToken($token)->postJson($path, ['email' => $recipient->email])->assertAccepted();
+        $this->withToken($recipientToken)->getJson($path)->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson($path.'/'.$invite.'/accept')->assertOk();
+        $result = app(\App\Services\WorkspaceMembershipRegistry::class)->inspect();
+        $this->assertTrue($result['registry_consistent_with_secondary']);
+        $this->assertFalse($result['production_switching_ready']);
+        $this->assertFalse($result['primary_registry_ready']);
+    }
+
     public function test_invite_before_registration_requires_verified_matching_identity_and_explicit_acceptance(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
