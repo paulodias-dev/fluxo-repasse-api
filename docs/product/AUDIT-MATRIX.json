@@ -5492,6 +5492,44 @@
       "scope": "Acordos versionados e consentimento, rateio determinístico de lucro/perda, aportes, restituições, reembolsos, estorno bilateral, diretório e prestação individual após revogação, reforço de autorização dos convites e chat.",
       "limitations": "Código em PR; migration, testes e builds não executados. Acordo vigente impede transferência e remoção de sócio sem acerto definitivo. Distribuição efetiva do lucro e liquidação de saída ainda pendentes; não inferir caixa distribuível. Colaboração secundária e produção não ampliadas. Sem percentual certificado.",
       "certified_percentage": null
+    },
+    {
+      "macro": "05",
+      "date": "2026-12-02",
+      "status": "Em PR — ciclo comercial Web, consulta Flutter e Admin",
+      "requirement_ids": [
+        "PLN-001",
+        "PLN-002",
+        "PLN-003",
+        "BIL-001",
+        "BIL-003",
+        "ADM-001",
+        "ADM-002",
+        "ADM-003",
+        "ADM-004",
+        "BI-001"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 81
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 75
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 20
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "number": 4
+        }
+      ],
+      "scope": "Snapshots de assinatura, vigência/cancelamento e contratação subsequente, comparação e histórico, idempotência e preço esperado, cotas transversais, segregação de ambientes, auditoria/reautenticação, reconciliação por cobrança e flag de checkout.",
+      "limitations": "Testes escritos, não executados; migration/builds pendentes. Sem compra nativa/recibos, MFA ou RBAC granular completo; sem troca imediata proporcional ou agendamento automático de nova contratação. Backfill não reconstrói contrato original. Sem ativação produtiva ou percentual certificado.",
+      "certified_percentage": null
     }
   ]
 }

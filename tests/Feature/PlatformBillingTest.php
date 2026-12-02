@@ -42,6 +42,52 @@ final class PlatformBillingTest extends TestCase
         $this->getJson('/api/v1/platform/users')->assertForbidden();
     }
 
+    public function test_snapshot_cancel_and_checkout_overlap_preserve_paid_rights(): void
+    {
+        $tenant=$this->company();
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Plano original','monthly_cents'=>2990,'vehicle_limit'=>5,'photo_limit'=>10]);
+        $id=(string)Str::uuid();$until=now()->addDays(15)->toDateTimeString();
+        DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant->id,'plan_id'=>$plan,'environment'=>'production','provider_id'=>'agreement-original','status'=>'authorized','monthly_cents'=>2990,'paid_until'=>$until,'plan_name_snapshot'=>'Plano original','vehicle_limit_snapshot'=>5,'photo_limit_snapshot'=>10,'snapshot_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('saas_plans')->where('id',$plan)->update(['name'=>'Novo catálogo','vehicle_limit'=>1,'photo_limit'=>0,'monthly_cents'=>4990]);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name','Plano original')->assertJsonPath('plan.vehicle_limit',5)->assertJsonPath('plan.monthly_cents',2990);
+        DB::table('saas_gateways')->where('environment','production')->update(['token'=>Crypt::encryptString('fake')]);
+        Http::fake(['*/preapproval/agreement-original'=>Http::response(['status'=>'cancelled'])]);
+        $this->postJson('/api/v1/billing/subscriptions/'.$id.'/cancel',['fallback_free'=>true])->assertNoContent();
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription.status','cancelled')->assertJsonPath('plan.photo_limit',10);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan,'request_key'=>(string)Str::uuid(),'expected_monthly_cents'=>4990])->assertConflict();
+        $this->getJson('/api/v1/billing/history')->assertOk()->assertJsonPath('data.0.id',$id);
+        DB::table('saas_subscriptions')->where('id',$id)->update(['paid_until'=>now()->subDay()]);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name','Gratuito')->assertJsonPath('paid_subscription',null);
+    }
+
+    public function test_checkout_pause_and_price_confirmation_do_not_create_subscription(): void
+    {
+        $this->company();$plan=DB::table('saas_plans')->insertGetId(['name'=>'Pago','monthly_cents'=>1990]);
+        DB::table('saas_commercial_settings')->where('id',1)->update(['checkout_enabled'=>false]);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertStatus(503);
+        DB::table('saas_commercial_settings')->where('id',1)->update(['checkout_enabled'=>true]);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan,'expected_monthly_cents'=>999])->assertConflict();
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan,'resume'=>true])->assertConflict();
+        $this->assertDatabaseCount('saas_subscriptions',0);
+    }
+
+    public function test_commercial_settings_require_global_operator_and_password(): void
+    {
+        $this->company();
+        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'Senha&Aleatoria12345','reason'=>'Manutenção preventiva'])->assertForbidden();
+        request()->attributes->remove('verified_tenant_id');
+        $tenant=Tenant::create(['name'=>'Central comercial','slug'=>'central-commercial-test','is_active'=>true]);
+        $admin=User::factory()->create(['tenant_id'=>$tenant->id,'password'=>'Senha&Aleatoria12345']);
+        $role=\App\Models\Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
+        $admin->roles()->attach($role->id);
+        $this->withToken(auth('api')->login($admin));
+        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false])->assertUnprocessable();
+        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'wrong','reason'=>'Manutenção preventiva'])->assertForbidden();
+        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'Senha&Aleatoria12345','reason'=>'Manutenção preventiva'])->assertOk()->assertJsonPath('checkout_enabled',false);
+        $this->getJson('/api/v1/platform/billing/audit')->assertOk()->assertJsonPath('data.0.event','checkout_availability_changed');
+        $this->assertDatabaseHas('saas_billing_audits',['actor_id'=>$admin->id,'event'=>'checkout_availability_changed']);
+    }
+
     public function test_only_verified_charge_unlocks_plan_and_replay_does_not_extend_it(): void
     {
         $tenant=$this->company();

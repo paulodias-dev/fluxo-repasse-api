@@ -65,26 +65,40 @@ final class PlatformBillingController
         return DB::table('saas_plans')->orderBy('id')->get();
     }
 
+    private function confirm(Request $request):string
+    {
+        $data=$request->validate(['password'=>'required|string|max:1024','reason'=>'required|string|min:5|max:500']);
+        abort_unless(\Illuminate\Support\Facades\Hash::check($data['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        abort_if(mb_strlen(trim($data['reason']))<5,422,'Justifique a alteração.');
+        return trim($data['reason']);
+    }
     public function save(Request $request, ?int $plan = null)
     {
+        $reason=$this->confirm($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
             'available'=>'required|boolean']);
+        return DB::transaction(function()use($request,$v,$plan,$reason){
+        $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
         else {
-            $row = DB::table('saas_plans')->find($plan);
+            $row = DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->first();
+            $before=(array)$row;
             abort_unless($row,404);
             abort_if($row->default_free && ($v['monthly_cents'] || ! $v['available']),422,'O plano inicial deve ser gratuito e disponível.');
             DB::table('saas_plans')->where('id',$plan)->update($v);
         }
-        return response()->json(DB::table('saas_plans')->find($plan));
+        $after=DB::table('saas_plans')->find($plan);
+        \App\Services\BillingAudit::record($request,'plan_saved','plan',(string)$plan,$before,(array)$after,$reason);
+        return response()->json($after);
+        });
     }
 
     public function impact(Request $request, int $plan)
     {
         $p = DB::table('saas_plans')->find($plan);
         abort_unless($p,404);
-        $limits = $request->validate(['vehicle_limit'=>'sometimes|integer|min:0','photo_limit'=>'sometimes|integer|min:0']);
+        $limits = $request->validate(['vehicle_limit'=>'sometimes|nullable|integer|min:0|max:1000000','photo_limit'=>'sometimes|nullable|integer|min:0|max:1000000']);
         $vehicles = DB::table('repasse_cases')->selectRaw('tenant_id, count(*) as used')->whereNull('admin_deleted_at')->whereNull('sold_on')->where('status','draft')->groupBy('tenant_id');
         $photos = DB::table('repasse_case_evidence as photo')->join('repasse_cases as vehicle', function ($join): void {
                 $join->on('vehicle.id', '=', 'photo.repasse_case_id')->on('vehicle.tenant_id', '=', 'photo.tenant_id');
@@ -95,9 +109,10 @@ final class PlatformBillingController
         $q = DB::table('tenants')->leftJoinSub($vehicles,'v','v.tenant_id','=','tenants.id')
             ->leftJoinSub($max,'p','p.tenant_id','=','tenants.id')
             ->selectRaw('tenants.id, tenants.name, coalesce(v.used,0) as vehicles, coalesce(p.used,0) as max_photos')
-            ->whereRaw('coalesce((select plan_id from saas_subscriptions where tenant_id = tenants.id and (environment = ? or environment in (select environment from saas_gateways where active = 1)) and paid_until > ? order by created_at desc limit 1), tenants.saas_plan_id, case when tenants.saas_managed = 1 then (select id from saas_plans where default_free = 1) end) = ?', ['production',now(),$plan]);
-        $vl=$limits['vehicle_limit'] ?? $p->vehicle_limit;
-        $pl=$limits['photo_limit'] ?? $p->photo_limit;
+            ->whereRaw('coalesce(tenants.saas_plan_id, case when tenants.saas_managed = 1 then (select id from saas_plans where default_free = 1) end) = ?',[$plan])
+            ->whereNotExists(function($q){$q->selectRaw('1')->from('saas_subscriptions as paid')->whereColumn('paid.tenant_id','tenants.id')->where('paid.environment','production')->where('paid.paid_until','>',now());});
+        $vl=array_key_exists('vehicle_limit',$limits)?$limits['vehicle_limit']:$p->vehicle_limit;
+        $pl=array_key_exists('photo_limit',$limits)?$limits['photo_limit']:$p->photo_limit;
         return $q->where(function ($q) use ($vl,$pl) {
             $q->whereRaw('1=0');
             if ($vl !== null) $q->orWhere('v.used','>',$vl);
@@ -118,10 +133,16 @@ final class PlatformBillingController
 
     public function migrateCompany(Request $request, int $company)
     {
+        $reason=$this->confirm($request);
         $v=$request->validate(['plan_id'=>'required|integer|exists:saas_plans,id']);
         abort_unless(DB::table('saas_plans')->where('id',$v['plan_id'])->where('monthly_cents',0)->where('available',true)->exists(),422);
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        DB::table('tenants')->where('id',$company)->update(['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']]);
+        DB::transaction(function()use($request,$company,$v,$reason){
+            $before=DB::table('tenants')->where('id',$company)->lockForUpdate()->first(['saas_managed','saas_plan_id']);
+            abort_unless($before,404);
+            DB::table('tenants')->where('id',$company)->update(['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']]);
+            \App\Services\BillingAudit::record($request,'company_plan_changed','tenant',(string)$company,(array)$before,['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']],$reason);
+        });
         return response()->noContent();
     }
 
@@ -132,9 +153,10 @@ final class PlatformBillingController
 
     public function configure(Request $request, string $environment)
     {
+        $reason=$this->confirm($request);
         $v=$request->validate(['token'=>'sometimes|required|string|max:1024','secret'=>'sometimes|required|string|max:1024',
             'return_url'=>'sometimes|required|url:https|max:255','active'=>'sometimes|boolean']);
-        DB::transaction(function () use ($v,$environment) {
+        DB::transaction(function () use ($v,$environment,$request,$reason) {
             $rows=DB::table('saas_gateways')->orderBy('environment')->lockForUpdate()->get();
             $row=$rows->firstWhere('environment',$environment);
             abort_unless($row,404);
@@ -144,6 +166,7 @@ final class PlatformBillingController
                 DB::table('saas_gateways')->where('environment','!=',$environment)->update(['active'=>false]);
             }
             if ($v) DB::table('saas_gateways')->where('environment',$environment)->update($v);
+            \App\Services\BillingAudit::record($request,'gateway_configured','gateway',$environment,['active'=>(bool)$row->active],['active'=>(bool)($v['active']??$row->active),'token_changed'=>isset($v['token']),'secret_changed'=>isset($v['secret']),'return_url_changed'=>isset($v['return_url'])],$reason);
         });
         return response()->noContent();
     }
@@ -154,10 +177,41 @@ final class PlatformBillingController
         return ['connected'=>true];
     }
 
+    public function commercialSettings()
+    {
+        return response()->json(['checkout_enabled'=>(bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled')])->header('Cache-Control','no-store, private');
+    }
+    public function updateCommercialSettings(Request $request)
+    {
+        $reason=$this->confirm($request);$v=$request->validate(['checkout_enabled'=>'required|boolean']);
+        DB::transaction(function()use($v,$reason,$request){$before=DB::table('saas_commercial_settings')->where('id',1)->lockForUpdate()->firstOrFail();DB::table('saas_commercial_settings')->where('id',1)->update(['checkout_enabled'=>$v['checkout_enabled'],'updated_at'=>now()]);\App\Services\BillingAudit::record($request,'checkout_availability_changed','settings','1',['checkout_enabled'=>(bool)$before->checkout_enabled],['checkout_enabled'=>(bool)$v['checkout_enabled']],$reason);});
+        return $this->commercialSettings();
+    }
+    public function audit(Request $request)
+    {
+        $v=$request->validate(['event'=>'sometimes|string|max:80','page'=>'sometimes|integer|min:1']);
+        $q=DB::table('saas_billing_audits')->select('id','actor_id','event','resource','resource_id','before_json','after_json','reason','created_at');
+        if(isset($v['event']))$q->where('event',$v['event']);
+        return response()->json($q->orderByDesc('id')->paginate(50))->header('Cache-Control','no-store, private');
+    }
+    public function reconcile(Request $request,int $company,string $subscription)
+    {
+        $reason=$this->confirm($request);$v=$request->validate(['invoice_id'=>'required|string|max:128']);
+        $sub=DB::table('saas_subscriptions')->where('tenant_id',$company)->where('id',$subscription)->firstOrFail();
+        $after=DB::transaction(function()use($request,$sub,$v,$subscription,$reason){
+            $before=DB::table('saas_subscriptions')->where('id',$subscription)->lockForUpdate()->first(['status','paid_until']);
+            MercadoSubscriptions::reconcileInvoice($sub->environment,$v['invoice_id'],$subscription);
+            $after=DB::table('saas_subscriptions')->where('id',$subscription)->first(['status','paid_until']);
+            \App\Services\BillingAudit::record($request,'invoice_reconciled','subscription',$subscription,(array)$before,(array)$after,$reason);
+            return $after;
+        });
+        return response()->json(['data'=>$after])->header('Cache-Control','no-store, private');
+    }
+
     public function ledger(int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','monthly_cents','environment','status','paid_until')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
-            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->latest('id')->paginate(30,['*'],'charges_page')];
+        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }

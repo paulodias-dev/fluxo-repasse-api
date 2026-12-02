@@ -105,7 +105,7 @@ final class PlatformAnalyticsController
         $charges = DB::table('saas_charges')
             ->where('environment', $period['environment'])->where('status', 'approved')
             ->whereBetween('created_at', [$period['from'], $period['to']])
-            ->selectRaw('DATE(created_at) as metric_date, SUM(amount_cents) as aggregate')
+            ->selectRaw('DATE(created_at) as metric_date, SUM(amount_cents - refunded_cents) as aggregate')
             ->groupByRaw('DATE(created_at)')->get();
         foreach ($charges as $row) {
             $key = substr((string) $row->metric_date, 0, $monthly ? 7 : 10);
@@ -184,9 +184,10 @@ final class PlatformAnalyticsController
                 ->whereBetween('sold_on', [$p['from']->toDateString(), $p['to']->toDateString()])->count(),
             'subscriptions_recurring' => (clone $recurring)->count(),
             'mrr_cents' => (int) (clone $recurring)->sum('s.monthly_cents'),
-            'revenue_cents' => (int) $charges($current)->sum('amount_cents'),
-            'revenue_previous_cents' => (int) $charges($previous)->sum('amount_cents'),
+            'revenue_cents' => (int) $charges($current)->sum(DB::raw('amount_cents - refunded_cents')),
+            'revenue_previous_cents' => (int) $charges($previous)->sum(DB::raw('amount_cents - refunded_cents')),
             'charges_approved' => $charges($current)->count(),
+            'refunds_recorded_cents' => (int)DB::table('saas_charges')->where('environment',$environment)->whereBetween('created_at',$current)->sum('refunded_cents'),
             'charges_pending' => DB::table('saas_charges')->where('environment', $environment)
                 ->whereIn('status', ['pending', 'in_process'])
                 ->whereBetween('created_at', $current)->count(),
@@ -248,11 +249,7 @@ final class PlatformAnalyticsController
         $paid = $this->recurringQuery('production')->where('s.tenant_id', $company)->first([
             's.id', 's.plan_id', 's.monthly_cents', 's.paid_until',
         ]);
-        $planId = $paid?->plan_id ?? $tenant->saas_plan_id;
-        $plan = $planId ? DB::table('saas_plans')->where('id', $planId)
-            ->first(['id', 'name', 'monthly_cents', 'vehicle_limit', 'photo_limit'])
-            : ($tenant->saas_managed ? DB::table('saas_plans')->where('default_free', true)
-                ->first(['id', 'name', 'monthly_cents', 'vehicle_limit', 'photo_limit']) : null);
+        $plan = \App\Services\CompanyPlan::forTenant($company,true);
         $maxPhotos = (int) DB::table('repasse_case_evidence')->where('tenant_id', $company)
             ->where('document_type', 'foto_veiculo')->where('mime', 'like', 'image/%')
             ->whereNull('archived_at')->selectRaw('repasse_case_id, COUNT(*) as total')
@@ -282,7 +279,7 @@ final class PlatformAnalyticsController
                 'plan' => $plan, 'legacy' => ! (bool) $tenant->saas_managed,
                 'latest_subscription' => $subscription,
                 'recurring_cents' => $paid ? (int) $paid->monthly_cents : 0,
-                'received_cents' => (int) (clone $charges)->sum('amount_cents'),
+                'received_cents' => (int) (clone $charges)->sum(DB::raw('amount_cents - refunded_cents')),
                 'charges_approved' => (clone $charges)->count(),
                 'environment' => 'production',
             ],

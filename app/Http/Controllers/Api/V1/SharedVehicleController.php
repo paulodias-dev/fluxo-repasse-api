@@ -242,6 +242,7 @@ final class SharedVehicleController extends Controller
                 $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                     ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
                 abort_unless($case->status === 'draft', 422);
+                if($data['document_type']==='foto_veiculo' && str_starts_with($file->getMimeType(),'image/')) \App\Services\CompanyPlan::checkTenant((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
                 $id = DB::table('repasse_case_evidence')->insertGetId([
                     'tenant_id' => $grant->owner_tenant_id, 'repasse_case_id' => $grant->vehicle_id,
                     'original_name' => mb_substr(basename(str_replace('\\', '/', $file->getClientOriginalName())), 0, 180),

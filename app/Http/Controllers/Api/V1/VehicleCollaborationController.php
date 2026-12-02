@@ -334,6 +334,7 @@ final class VehicleCollaborationController extends Controller
             'vehicle_version' => $vehicle->vehicle_version,
             'created_at' => now(), 'updated_at' => now(),
         ];
+        \App\Services\CompanyPlan::checkTenant((int)$actor->tenant_id);
         $target = DB::table('repasse_cases')->insertGetId($profile);
         DB::table('vehicle_ownership_transfers')->insert([
             'request_id' => $invite->id, 'source_tenant_id' => $invite->owner_tenant_id,
