@@ -1,0 +1,3 @@
+# Macro 02 — ciclo operacional do veículo no piloto
+
+VEH-001/002/003/004 (parcial). Amplia allowlist somente para conferência, conclusão sem venda, conclusão com venda e correção de leitura de abastecimento. Mantém hash de conferência e ciência de pendências, não cria pagamentos ou obrigações. Guarda de sessão central em CaseOperations::editable (tarefas, checklist, notas, financeiro, anexos, combustível) e no início de transações de ficha e encerramento. Corrige alteração isolada de estado operacional em ficha arquivada. Teste de ciclo escrito, não executado. Sem migrations, sem habilitação de produção. Revisar lock ordering, consultas históricas e regras de parceiros antes de cutover. Não certifica conclusão integral da Macro 02.

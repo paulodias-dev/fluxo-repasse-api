@@ -80,4 +80,34 @@ final class WorkspaceIntegrationTest extends TestCase
         }
         $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$new.'/notes', ['body' => 'Sessão obsoleta'])->assertUnauthorized();
     }
+    public function test_secondary_vehicle_lifecycle_preserves_review_and_isolation(): void
+    {
+        config()->set('jwt.secret', str_repeat('workspace-cycle-qa-', 4));
+        config()->set('jwt.blacklist_enabled', true);
+        config()->set('auth.require_workspace_membership', true);
+        config()->set('auth.workspace_pilot_enabled', true);
+        $origin = Tenant::query()->create(['name' => 'Ciclo origem', 'slug' => 'cycle-origin', 'is_active' => true]);
+        $user = User::factory()->create(['tenant_id' => $origin->id, 'email_verified_at' => now()]);
+        $roles = TenantRoles::provision((int) $origin->id);
+        $user->roles()->sync([$roles['tenant_admin']->id]);
+        $token = auth('api')->login($user);
+        $old = $this->withToken($token)->postJson('/api/v1/repasse-cases', ['title' => 'Origem', 'plate' => 'AAA1234'])->assertCreated()->json('data.id');
+        $target = $this->withToken($token)->postJson('/api/v1/auth/workspaces', ['kind' => 'company', 'name' => 'Ciclo destino', 'request_key' => (string) Str::uuid()])->assertOk()->json('data.id');
+        $token = $this->withToken($token)->postJson('/api/v1/auth/workspaces/switch', ['workspace_id' => $target])->assertOk()->json('access_token');
+        $vehicle = $this->withToken($token)->postJson('/api/v1/repasse-cases', ['title' => 'Destino', 'plate' => 'AAA1234', 'purchase_amount_cents' => 1000000])->assertCreated()->json('data.id');
+        $base = '/api/v1/repasse-cases/'.$vehicle;
+        $this->withToken($token)->getJson('/api/v1/repasse-cases/'.$old.'/closeout-review')->assertNotFound();
+        $hash = $this->withToken($token)->getJson($base.'/closeout-review')->assertOk()->json('data.review_sha256');
+        $this->withToken($token)->postJson($base.'/tasks', ['title' => 'Pendência'])->assertCreated();
+        $this->withToken($token)->postJson($base.'/complete', ['expected_closeout_sha256' => $hash, 'acknowledge_pending' => true])->assertConflict();
+        $hash = $this->withToken($token)->getJson($base.'/closeout-review')->assertOk()->json('data.review_sha256');
+        $this->withToken($token)->postJson($base.'/complete', ['expected_closeout_sha256' => $hash, 'acknowledge_pending' => false])->assertUnprocessable();
+        $this->withToken($token)->postJson($base.'/sale/complete', ['expected_closeout_sha256' => $hash, 'acknowledge_pending' => true, 'sale_amount_cents' => 1200000, 'sold_on' => now()->toDateString()])->assertOk()->assertJsonPath('data.status', 'archived')->assertJsonPath('payment_executed', false)->assertJsonPath('obligation_created', false);
+        $this->withToken($token)->postJson($base.'/notes', ['body' => 'Bloqueado'])->assertUnprocessable();
+        $this->withToken($token)->patchJson($base, ['operational_status' => 'awaiting_paint'])->assertUnprocessable();
+        $this->withToken($token)->patchJson($base, ['status' => 'draft', 'operational_status' => 'ready_for_sale'])->assertOk()->assertJsonPath('data.status', 'draft');
+        $this->assertDatabaseHas('repasse_cases', ['id' => $old, 'tenant_id' => $origin->id, 'status' => 'draft']);
+        $this->assertDatabaseMissing('repasse_settlements', ['repasse_case_id' => $vehicle]);
+    }
+
 }

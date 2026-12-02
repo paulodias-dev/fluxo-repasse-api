@@ -164,6 +164,7 @@ final class VehicleFinanceController extends Controller
         $data = $this->normalizePayer($request, $validated);
 
         $result = DB::transaction(function () use ($request, $case, $data, $fuel, $requestKey): array {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             // Tenant lock serializes UUID replays even when misaddressed to another vehicle.
             if ($fuel !== null) {
                 DB::table('tenants')->where('id', TenantContext::requireId())

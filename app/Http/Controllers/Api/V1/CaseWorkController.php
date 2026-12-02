@@ -47,7 +47,6 @@ final class CaseWorkController extends Controller
         $title = trim($data['title']);
         if (mb_strlen($title) < 2) throw ValidationException::withMessages(['title' => 'Título inválido.']);
         $id = DB::transaction(function () use ($request, $case, $data, $title): int {
-            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $this->operations->editable($case);
             $this->validateAssignment($data['assigned_to'] ?? null);
             $id = TenantDB::table('repasse_case_tasks')->insertGetId([
@@ -81,7 +80,6 @@ final class CaseWorkController extends Controller
         if ($data === []) throw ValidationException::withMessages(['title' => 'Informe uma alteração.']);
         if (array_key_exists('assigned_to', $data)) $this->validateAssignment($data['assigned_to']);
         $changed = DB::transaction(function () use ($request, $case, $task, $data): bool {
-            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $this->operations->editable($case);
             if (array_key_exists('assigned_to', $data)) $this->validateAssignment($data['assigned_to']);
             $existing = TenantDB::table('repasse_case_tasks')
@@ -127,7 +125,6 @@ final class CaseWorkController extends Controller
         $label = trim($data['label']);
         if (mb_strlen($label) < 2) throw ValidationException::withMessages(['label' => 'Descrição inválida.']);
         $id = DB::transaction(function () use ($request, $case, $label): int {
-            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $this->operations->editable($case);
             $id = TenantDB::table('repasse_case_checklist')->insertGetId([
                 'repasse_case_id' => $case, 'label' => $label,
@@ -150,7 +147,6 @@ final class CaseWorkController extends Controller
         ]);
         if ($data === []) throw ValidationException::withMessages(['label' => 'Informe uma alteração.']);
         DB::transaction(function () use ($request, $case, $item, $data): void {
-            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $this->operations->editable($case);
             $existing = TenantDB::table('repasse_case_checklist')->where('repasse_case_id', $case)
                 ->where('id', $item)->lockForUpdate()->firstOrFail();
@@ -193,7 +189,6 @@ final class CaseWorkController extends Controller
         $body = trim($data['body']);
         if (mb_strlen($body) < 2) throw ValidationException::withMessages(['body' => 'Nota inválida.']);
         $id = DB::transaction(function () use ($request, $case, $body): int {
-            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $this->operations->editable($case);
             $id = TenantDB::table('repasse_case_notes')->insertGetId([
                 'repasse_case_id' => $case, 'body' => $body,
