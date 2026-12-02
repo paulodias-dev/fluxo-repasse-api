@@ -31,8 +31,8 @@ final class VehicleAgendaController extends Controller
             throw ValidationException::withMessages(['to' => 'Escolha um intervalo de até 92 dias.']);
         }
         $query = TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->whereBetween('t.due_on', [$filters['from'], $filters['to']])
             ->select('t.id', 't.repasse_case_id', 'c.title as case_title',
                 'c.status as case_status', 't.title', 't.details', 't.kind', 't.status',
@@ -60,8 +60,7 @@ final class VehicleAgendaController extends Controller
             'due_on' => [$required, 'date_format:Y-m-d'],
             'start_time' => ['sometimes', 'nullable', 'date_format:H:i'],
             'end_time' => ['sometimes', 'nullable', 'date_format:H:i'],
-            'assigned_to' => ['sometimes', 'nullable', 'integer',
-                Rule::exists('users', 'id')->where('tenant_id', TenantContext::requireId())],
+            'assigned_to' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'priority' => ['sometimes', Rule::in(['low', 'normal', 'high'])],
             'remind_minutes' => ['sometimes', 'nullable', Rule::in([0, 5, 15, 30, 60, 1440])],
             'status' => ['sometimes', Rule::in(['pending', 'doing', 'done', 'cancelled'])],
@@ -79,13 +78,7 @@ final class VehicleAgendaController extends Controller
         if (! $partial && ($data['kind'] ?? '') === 'appointment' && empty($data['start_time'])) {
             throw ValidationException::withMessages(['start_time' => 'Informe o horário do agendamento.']);
         }
-        if (isset($data['assigned_to'])) {
-            $user = User::query()->where('tenant_id', TenantContext::requireId())
-                ->where('is_active', true)->find($data['assigned_to']);
-            if (! $user || ! $user->hasPermission('cases.manage')) {
-                throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso à operação.']);
-            }
-        }
+        \App\Services\WorkspaceAssignees::validate($data['assigned_to'] ?? null);
 
         return $data;
     }
@@ -96,6 +89,7 @@ final class VehicleAgendaController extends Controller
         $case = (int) $data['repasse_case_id'];
         $id = DB::transaction(function () use ($case, $request, $data): int {
             $this->operations->editable($case);
+            \App\Services\WorkspaceAssignees::validate($data['assigned_to'] ?? null);
             $id = TenantDB::table('repasse_case_tasks')->insertGetId([
                 'repasse_case_id' => $case, 'title' => $data['title'],
                 'details' => $data['details'] ?? null,
@@ -134,10 +128,11 @@ final class VehicleAgendaController extends Controller
         }
         DB::transaction(function () use ($request, $task, $data, $existing): void {
             $this->operations->editable((int) $existing->repasse_case_id);
+            \App\Services\WorkspaceAssignees::validate($data['assigned_to'] ?? null);
             $current = TenantDB::table('repasse_case_tasks')->where('id', $task)
                 ->where('repasse_case_id', $existing->repasse_case_id)->lockForUpdate()->firstOrFail();
-            $start = $data['start_time'] ?? $current->start_time;
-            $end = $data['end_time'] ?? $current->end_time;
+            $start = array_key_exists('start_time', $data) ? $data['start_time'] : $current->start_time;
+            $end = array_key_exists('end_time', $data) ? $data['end_time'] : $current->end_time;
             if ($start && $end && $end <= $start) {
                 throw ValidationException::withMessages(['end_time' => 'O término deve ser posterior ao início.']);
             }
@@ -196,8 +191,8 @@ final class VehicleAgendaController extends Controller
     private function one(int $task): object
     {
         return TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->where('t.id', $task)
             ->select('t.id', 't.repasse_case_id', 'c.title as case_title',
                 'c.status as case_status', 't.title', 't.details', 't.kind', 't.status',

@@ -23,7 +23,7 @@ final class CaseWorkController extends Controller
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
 
         return response()->json(TenantDB::table('repasse_case_tasks as t')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->where('t.repasse_case_id', $case)
             ->select('t.id', 't.repasse_case_id', 't.title', 't.details',
                 't.status', 't.priority', 't.due_on', 't.assigned_to',
@@ -205,7 +205,7 @@ final class CaseWorkController extends Controller
     private function task(int $case, int $id): object
     {
         return TenantDB::table('repasse_case_tasks as t')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->where('t.repasse_case_id', $case)->where('t.id', $id)
             ->select('t.id', 't.repasse_case_id', 't.title', 't.details', 't.status',
                 't.priority', 't.due_on', 't.assigned_to', 'u.name as assignee_name',
@@ -214,13 +214,6 @@ final class CaseWorkController extends Controller
 
     private function validateAssignment(?int $id): void
     {
-        if ($id === null) return;
-        $user = User::query()->find($id);
-        $allowed = \App\Services\WorkspacePilot::enabled()
-            ? \App\Services\WorkspacePilot::memberHasPermission(\App\Support\TenantContext::requireId(), $id, 'cases.manage')
-            : ($user && $user->is_active && $user->privacy_closed_at === null && $user->hasPermission('cases.manage'));
-        if (! $allowed) {
-            throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso ao módulo.']);
-        }
+        \App\Services\WorkspaceAssignees::validate($id);
     }
 }

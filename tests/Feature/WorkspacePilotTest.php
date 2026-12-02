@@ -90,12 +90,31 @@ final class WorkspacePilotTest extends TestCase
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/evidence')->assertNotFound();
         $this->withToken($secondary)->getJson('/api/v1/operations/dashboard')->assertOk()
             ->assertJsonPath('stats.cases_total', 1)->assertJsonPath('recent_cases.0.id', $secondaryVehicle);
+        $date = now()->toDateString();
+        $calendar = '/api/v1/operations/calendar';
+        $this->withToken($secondary)->getJson('/api/v1/operations/assignees')->assertOk()->assertJsonFragment(['id' => $owner->id, 'name' => $owner->name])->assertDontSee($stranger->name);
+        $payload = ['repasse_case_id' => $secondaryVehicle, 'title' => 'Manutenção QA', 'kind' => 'appointment', 'due_on' => $date, 'start_time' => '10:00', 'assigned_to' => $owner->id];
+        $this->postJson($calendar, array_replace($payload, ['assigned_to' => $stranger->id]))->assertUnprocessable();
+        $this->postJson($calendar, array_replace($payload, ['repasse_case_id' => $originalVehicle]))->assertNotFound();
+        $task = $this->postJson($calendar, $payload)->assertCreated()->assertJsonPath('data.assignee_name', $owner->name)->json('data.id');
+        $this->getJson($calendar.'?from='.$date.'&to='.$date)->assertOk()->assertJsonPath('data.0.id', $task);
+        $this->patchJson($calendar.'/'.$task, ['start_time' => null])->assertUnprocessable();
+        $this->patchJson($calendar.'/'.$task, ['status' => 'done'])->assertOk()->assertJsonPath('data.status', 'done');
+        $sets = '/api/v1/repasse-cases/'.$secondaryVehicle.'/checklists';
+        $draft = ['title' => 'Preparação', 'status' => 'draft', 'items' => [['label' => 'Revisar veículo', 'group_name' => 'Preparação', 'assigned_to' => $owner->id]]];
+        $set = $this->postJson($sets, $draft)->assertCreated()->json('data.id');
+        $item = $this->getJson($sets.'/'.$set)->assertOk()->assertJsonPath('data.items.0.assignee_name', $owner->name)->json('data.items.0.id');
+        $this->patchJson($sets.'/'.$set.'/items/'.$item, ['checked' => true])->assertOk();
+        $this->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/checklists')->assertNotFound();
+        $this->getJson('/api/v1/operations/tasks/'.$task)->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
         $refresh = $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertOk()->json('access_token');
         $this->withToken($refresh)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.tenant_id', $company);
         $primary = $this->switchTo($refresh, (int) $a->id);
+        $this->withToken($primary)->getJson('/api/v1/operations/calendar/'.$task)->assertNotFound();
+        $this->getJson('/api/v1/operations/tasks/'.$task)->assertNotFound();
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle)->assertNotFound();
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$originalVehicle)->assertOk();
     }

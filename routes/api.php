@@ -400,12 +400,12 @@ Route::prefix('v1')->group(function (): void {
         Route::patch('/{case}/tasks/{task}', [CaseWorkController::class, 'updateTask'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.tasks.update');
         // Checklists guiados e agrupados (mantém /checklist legado).
-        Route::get('/{case}/checklists', [ChecklistWorkspaceController::class, 'index']);
-        Route::post('/{case}/checklists', [ChecklistWorkspaceController::class, 'store'])->middleware('throttle:repasse-admin-write');
-        Route::get('/{case}/checklists/{set}', [ChecklistWorkspaceController::class, 'show']);
-        Route::put('/{case}/checklists/{set}', [ChecklistWorkspaceController::class, 'update'])->middleware('throttle:repasse-admin-write');
+        Route::get('/{case}/checklists', [ChecklistWorkspaceController::class, 'index'])->name('api.v1.cases.checklists.index');
+        Route::post('/{case}/checklists', [ChecklistWorkspaceController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.checklists.store');
+        Route::get('/{case}/checklists/{set}', [ChecklistWorkspaceController::class, 'show'])->name('api.v1.cases.checklists.show');
+        Route::put('/{case}/checklists/{set}', [ChecklistWorkspaceController::class, 'update'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.checklists.update');
         Route::patch('/{case}/checklists/{set}/items/{item}', [ChecklistWorkspaceController::class, 'updateItem'])
-            ->middleware('throttle:repasse-admin-write');
+            ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.checklists.items.update');
         Route::get('/{case}/checklist', [CaseWorkController::class, 'checklist'])->name('api.v1.cases.checklist');
         Route::post('/{case}/checklist', [CaseWorkController::class, 'addChecklist'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.checklist.store');
@@ -539,12 +539,12 @@ Route::prefix('v1')->group(function (): void {
         'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
     ])->group(function (): void {
         // Agenda integrada a tarefas existentes, sempre dentro do tenant validado.
-        Route::get('/calendar', [VehicleAgendaController::class, 'index']);
-        Route::post('/calendar', [VehicleAgendaController::class, 'store'])->middleware('throttle:repasse-admin-write');
-        Route::get('/calendar/{task}', [VehicleAgendaController::class, 'show']);
-        Route::patch('/calendar/{task}', [VehicleAgendaController::class, 'update'])->middleware('throttle:repasse-admin-write');
-        Route::get('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attachments']);
-        Route::post('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attach'])->middleware('throttle:repasse-admin-write');
+        Route::get('/calendar', [VehicleAgendaController::class, 'index'])->name('api.v1.operations.calendar.index');
+        Route::post('/calendar', [VehicleAgendaController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.calendar.store');
+        Route::get('/calendar/{task}', [VehicleAgendaController::class, 'show'])->name('api.v1.operations.calendar.show');
+        Route::patch('/calendar/{task}', [VehicleAgendaController::class, 'update'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.calendar.update');
+        Route::get('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attachments'])->name('api.v1.operations.calendar.attachments');
+        Route::post('/calendar/{task}/attachments', [VehicleAgendaController::class, 'attach'])->middleware('throttle:repasse-admin-write')->name('api.v1.operations.calendar.attach');
         Route::get('/native-bi', [\App\Http\Controllers\Api\V1\NativeBiController::class, 'show'])->middleware('throttle:repasse-admin-read');
         Route::get('/expense-categories', [OperationsCenterController::class, 'expenseCategories'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.operations.expense_categories');

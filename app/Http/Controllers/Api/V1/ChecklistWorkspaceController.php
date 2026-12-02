@@ -50,7 +50,7 @@ final class ChecklistWorkspaceController extends Controller
             : (array) TenantDB::table('repasse_case_checklist_sets')
                 ->where('repasse_case_id', $case)->where('id', $set)->firstOrFail();
         $items = TenantDB::table('repasse_case_checklist as i')
-            ->leftJoin('users as u', 'u.id', '=', 'i.assigned_to')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 'i.assigned_to')
             ->where('i.repasse_case_id', $case)
             ->where('i.checklist_set_id', $set === 0 ? null : $set)
             ->select('i.id', 'i.label', 'i.group_name', 'i.due_on', 'i.assigned_to',
@@ -70,22 +70,16 @@ final class ChecklistWorkspaceController extends Controller
             'items.*.label' => ['required', 'string', 'min:2', 'max:200'],
             'items.*.group_name' => ['required', Rule::in(self::GROUPS)],
             'items.*.due_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'items.*.assigned_to' => ['sometimes', 'nullable', 'integer',
-                Rule::exists('users', 'id')->where('tenant_id', TenantContext::requireId())],
+            'items.*.assigned_to' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ]);
         $data['title'] = trim($data['title']);
+        if (mb_strlen($data['title']) < 2) throw ValidationException::withMessages(['title' => 'Título inválido.']);
         foreach ($data['items'] as &$item) {
             $item['label'] = trim($item['label']);
             if (mb_strlen($item['label']) < 2) {
                 throw ValidationException::withMessages(['items' => 'Informe uma descrição válida para cada item.']);
             }
-            if (isset($item['assigned_to'])) {
-                $user = \App\Models\User::query()->where('tenant_id', TenantContext::requireId())
-                    ->where('is_active', true)->find($item['assigned_to']);
-                if (! $user || ! $user->hasPermission('cases.manage')) {
-                    throw ValidationException::withMessages(['items' => 'Responsável sem acesso à operação.']);
-                }
-            }
+            \App\Services\WorkspaceAssignees::validate($item['assigned_to'] ?? null);
         }
         unset($item);
 
@@ -95,6 +89,7 @@ final class ChecklistWorkspaceController extends Controller
     private function insertItems(int $case, int $set, array $items, Request $request): void
     {
         foreach ($items as $item) {
+            \App\Services\WorkspaceAssignees::validate($item['assigned_to'] ?? null);
             TenantDB::table('repasse_case_checklist')->insert([
                 'repasse_case_id' => $case, 'checklist_set_id' => $set,
                 'label' => $item['label'], 'group_name' => $item['group_name'],
@@ -156,8 +151,7 @@ final class ChecklistWorkspaceController extends Controller
             'label' => ['sometimes', 'string', 'min:2', 'max:200'],
             'due_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'group_name' => ['sometimes', Rule::in(self::GROUPS)],
-            'assigned_to' => ['sometimes', 'nullable', 'integer',
-                Rule::exists('users', 'id')->where('tenant_id', TenantContext::requireId())],
+            'assigned_to' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ]);
         if ($data === []) throw ValidationException::withMessages(['item' => 'Informe uma alteração.']);
         DB::transaction(function () use ($request, $case, $set, $item, $data): void {
@@ -166,13 +160,7 @@ final class ChecklistWorkspaceController extends Controller
             $row = TenantDB::table('repasse_case_checklist')->where('repasse_case_id', $case)
                 ->where('checklist_set_id', $set === 0 ? null : $set)
                 ->where('id', $item)->lockForUpdate()->firstOrFail();
-            if (isset($data['assigned_to'])) {
-                $user = \App\Models\User::query()->where('tenant_id', TenantContext::requireId())
-                    ->where('is_active', true)->find($data['assigned_to']);
-                if (! $user || ! $user->hasPermission('cases.manage')) {
-                    throw ValidationException::withMessages(['assigned_to' => 'Responsável sem acesso.']);
-                }
-            }
+            \App\Services\WorkspaceAssignees::validate($data['assigned_to'] ?? null);
             $changes = [];
             foreach (['label', 'due_on', 'assigned_to', 'group_name'] as $field) {
                 if (array_key_exists($field, $data)) $changes[$field] = $data[$field];
