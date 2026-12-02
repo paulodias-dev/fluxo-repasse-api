@@ -3,6 +3,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ExpenseCategoriesRequest;
 use App\Support\TenantDB;
+use App\Support\TenantContext;
+use App\Services\VehicleCashLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -17,11 +19,11 @@ final class NativeBiController extends Controller
         $sold = TenantDB::table('repasse_cases as c')->whereNull('c.admin_deleted_at')->whereBetween('c.sold_on', [$p['from'], $p['to']])
             ->leftJoinSub($money,'m',fn ($join) => $join->on('m.repasse_case_id','=','c.id'))
             ->select('c.id','c.vehicle_type','c.purchased_on','c.sold_on','c.purchase_amount_cents','c.sale_amount_cents','m.expenses','m.income');
-        $types = []; $count = 0; $known = 0; $profit = 0; $cost = 0; $days = 0; $dated = 0; $profitable = 0; $loss = 0; $even = 0;
-        $sold->chunkById(500, function ($rows) use (&$types,&$count,&$known,&$profit,&$cost,&$days,&$dated,&$profitable,&$loss,&$even): void {
+        $types = []; $count = 0; $known = 0; $profit = 0; $cost = 0; $saleRevenue = 0; $days = 0; $dated = 0; $profitable = 0; $loss = 0; $even = 0;
+        $sold->chunkById(500, function ($rows) use (&$types,&$count,&$known,&$profit,&$cost,&$saleRevenue,&$days,&$dated,&$profitable,&$loss,&$even): void {
             foreach ($rows as $v) {
                 $count++; $type = in_array($v->vehicle_type,['cars','motorcycles','trucks'],true) ? $v->vehicle_type : 'other';
-                $types[$type] ??= ['type'=>$type,'sold_count'=>0,'known_count'=>0,'result_cents'=>0,'cost_cents'=>0];
+                $types[$type] ??= ['type'=>$type,'sold_count'=>0,'known_count'=>0,'result_cents'=>0,'cost_cents'=>0,'sale_revenue_cents'=>0];
                 $types[$type]['sold_count']++;
                 if ($v->purchased_on && $v->purchased_on <= $v->sold_on) {
                     $days += (int) CarbonImmutable::parse($v->purchased_on)->diffInDays(CarbonImmutable::parse($v->sold_on)); $dated++;
@@ -29,13 +31,15 @@ final class NativeBiController extends Controller
                 if ($v->purchase_amount_cents === null || $v->sale_amount_cents === null) { continue; }
                 $c = (int) $v->purchase_amount_cents + (int) $v->expenses;
                 $result = (int) $v->sale_amount_cents + (int) $v->income - $c;
-                $known++; $profit += $result; $cost += $c;
+                $known++; $profit += $result; $cost += $c; $saleRevenue += (int) $v->sale_amount_cents;
                 if ($result > 0) { $profitable++; } elseif ($result < 0) { $loss++; } else { $even++; }
-                $types[$type]['known_count']++; $types[$type]['result_cents'] += $result; $types[$type]['cost_cents'] += $c;
+                $types[$type]['known_count']++; $types[$type]['result_cents'] += $result; $types[$type]['cost_cents'] += $c; $types[$type]['sale_revenue_cents'] += (int) $v->sale_amount_cents;
             }
         }, 'c.id', 'id');
         $settlements = null;
-        if (Auth::guard('api')->user()->hasPermission('repasse.manage')) {
+        // Legacy settlement detail is not part of the secondary pilot allowlist.
+        $actor = Auth::guard('api')->user();
+        if ((int) $actor->tenant_id === TenantContext::requireId() && $actor->hasPermission('repasse.manage')) {
             $payments = TenantDB::table('repasse_settlement_payments')->whereNull('voided_at')
                 ->select('line_id')->selectRaw('SUM(amount_cents) AS paid_cents')->groupBy('line_id');
             $rows = TenantDB::table('repasse_settlement_lines as l')
@@ -47,11 +51,42 @@ final class NativeBiController extends Controller
                 ->groupBy('l.beneficiary_party_id','l.beneficiary_name')->orderBy('l.beneficiary_party_id')->get();
             $settlements = $rows->map(fn($v)=>['party_id'=>(int)$v->beneficiary_party_id,'name'=>$v->beneficiary_name,'approved_cents'=>(int)$v->approved_cents,'paid_cents'=>(int)$v->paid_cents,'remaining_cents'=>(int)$v->approved_cents-(int)$v->paid_cents])->values();
         }
+        foreach ($types as &$segment) {
+            $segment['roi_bps'] = self::ratio($segment['result_cents'], $segment['cost_cents']);
+            $segment['sale_margin_bps'] = self::ratio($segment['result_cents'], $segment['sale_revenue_cents']);
+        }
+        unset($segment);
+
+        // A different measurement: operational entries by effective date, not sale cohort.
+        // Exclude logically removed vehicles; no shared/granted rows or society contributions.
+        $entries = TenantDB::table('repasse_case_financial_entries as e')
+            ->join('repasse_cases as c', 'c.id', '=', 'e.repasse_case_id')
+            ->whereNull('c.admin_deleted_at')->whereNull('e.voided_at')
+            ->whereBetween('e.effective_on', [$p['from'], $p['to']]);
+        $totals = ['expense_realized_cents'=>0, 'expense_planned_cents'=>0, 'income_realized_cents'=>0, 'income_planned_cents'=>0];
+        foreach ((clone $entries)->select('e.kind','e.status')->selectRaw('SUM(e.amount_cents) AS total')->groupBy('e.kind','e.status')->get() as $row) {
+            $key = $row->kind.'_'.$row->status.'_cents';
+            if (array_key_exists($key, $totals)) $totals[$key] = (int) $row->total;
+        }
+        $categories = (clone $entries)->where('e.kind','expense')->where('e.status','realized')
+            ->select('e.category')->selectRaw('SUM(e.amount_cents) AS total_cents')
+            ->groupBy('e.category')->orderByDesc('total_cents')->orderBy('e.category')->limit(20)->get()
+            ->map(fn ($row) => ['category'=>(string) $row->category, 'total_cents'=>(int) $row->total_cents])->values();
+        $categoryRemainder = $totals['expense_realized_cents'] - $categories->sum('total_cents');
         return response()->json(['data'=>[
             'from'=>$p['from'],'to'=>$p['to'],'sold_count'=>$count,'known_count'=>$known,'dated_count'=>$dated,
-            'result_cents'=>$profit,'cost_cents'=>$cost,'profitable_count'=>$profitable,'loss_count'=>$loss,'break_even_count'=>$even,
+            'result_cents'=>$profit,'cost_cents'=>$cost,'sale_revenue_cents'=>$saleRevenue,
+            'roi_bps'=>self::ratio($profit,$cost),'sale_margin_bps'=>self::ratio($profit,$saleRevenue),
+            'unknown_count'=>$count-$known,'profitable_count'=>$profitable,'loss_count'=>$loss,'break_even_count'=>$even,
             'average_result_cents'=>$known ? (int) round($profit/$known) : null,'average_stock_days'=>$dated ? round($days/$dated,1) : null,
             'segments'=>array_values($types),'settlements'=>$settlements,
+            'period_entries'=>$totals,'expense_categories'=>$categories,'other_expense_categories_cents'=>$categoryRemainder,
+            'period_cash'=>app(VehicleCashLedger::class)->overview(null,$p['from'],$p['to']),
+            'scope'=>['sale_cohort'=>'dated_sales_lifetime_realized_costs','entries'=>'effective_on_excludes_purchase_sale_profile','cash'=>'declared_effective_date','shared_incoming_included'=>false,'payment_executed'=>false],
         ]])->header('Cache-Control','no-store, private');
+    }
+    private static function ratio(int $result, int $base): ?int
+    {
+        return $base > 0 ? (int) round($result / $base * 10000) : null;
     }
 }

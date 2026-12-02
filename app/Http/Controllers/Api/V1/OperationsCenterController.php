@@ -17,11 +17,12 @@ final class OperationsCenterController extends Controller
     public function expenseCategories(\App\Http\Requests\ExpenseCategoriesRequest $request): JsonResponse
     {
         $period = $request->validated();
-        $rows = TenantDB::table('repasse_case_financial_entries')
-            ->where('kind', 'expense')->where('status', 'realized')
-            ->whereNull('voided_at')->whereBetween('effective_on', [$period['from'], $period['to']])
-            ->selectRaw('category, SUM(amount_cents) AS total_cents')
-            ->groupBy('category')->orderByDesc('total_cents')->orderBy('category')->get()
+        $rows = TenantDB::table('repasse_case_financial_entries as e')
+            ->join('repasse_cases as c', 'c.id', '=', 'e.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->where('e.kind', 'expense')->where('e.status', 'realized')
+            ->whereNull('e.voided_at')->whereBetween('e.effective_on', [$period['from'], $period['to']])
+            ->selectRaw('e.category, SUM(e.amount_cents) AS total_cents')
+            ->groupBy('e.category')->orderByDesc('total_cents')->orderBy('e.category')->get()
             ->map(fn ($row): array => [
                 'category' => (string) $row->category,
                 'total_cents' => (int) $row->total_cents,

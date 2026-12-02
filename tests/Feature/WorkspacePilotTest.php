@@ -107,6 +107,11 @@ final class WorkspacePilotTest extends TestCase
         $this->patchJson($sets.'/'.$set.'/items/'.$item, ['checked' => true])->assertOk();
         $this->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/checklists')->assertNotFound();
         $this->getJson('/api/v1/operations/tasks/'.$task)->assertOk();
+        $reportUrl = '/api/v1/operations/native-bi?from='.now()->toDateString().'&to='.now()->toDateString();
+        $this->withToken($secondary)->getJson($reportUrl)->assertOk()
+            ->assertJsonPath('data.period_entries.expense_realized_cents', 1234)
+            ->assertJsonPath('data.sold_count', 0)->assertJsonPath('data.roi_bps', null)
+            ->assertJsonPath('data.settlements', null);
         $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/users')->assertForbidden();
@@ -115,6 +120,7 @@ final class WorkspacePilotTest extends TestCase
         $primary = $this->switchTo($refresh, (int) $a->id);
         $this->withToken($primary)->getJson('/api/v1/operations/calendar/'.$task)->assertNotFound();
         $this->getJson('/api/v1/operations/tasks/'.$task)->assertNotFound();
+        $this->withToken($primary)->getJson($reportUrl)->assertOk()->assertJsonPath('data.period_entries.expense_realized_cents', 0);
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle)->assertNotFound();
         $this->withToken($primary)->getJson('/api/v1/repasse-cases/'.$originalVehicle)->assertOk();
     }

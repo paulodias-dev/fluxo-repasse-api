@@ -81,6 +81,9 @@ final class VehicleSaleCompletionTest extends TestCase
 
         $review = $this->review($token, $id);
         $this->assertSame(64, strlen($review['review_sha256']));
+        $this->assertSame(3000000, $review['purchase_remaining_cents']);
+        $this->assertSame(0, $review['purchase_paid_cents']);
+        $this->assertNull($review['sale_remaining_cents']);
         $this->assertSame(1, $review['open_tasks_count']);
         $this->assertSame(1, $review['expense_planned_count']);
         $payload = [
@@ -114,6 +117,14 @@ final class VehicleSaleCompletionTest extends TestCase
             ->assertJsonPath('data.sale_result_cents', 1350000)
             ->assertJsonPath('data.income_realized_cents', 50000)
             ->assertJsonPath('data.expense_realized_cents', 200000);
+        $this->withToken($token)->getJson('/api/v1/operations/native-bi?from=2026-11-01&to=2026-11-30')
+            ->assertOk()->assertJsonPath('data.sold_count', 1)->assertJsonPath('data.known_count', 1)
+            ->assertJsonPath('data.cost_cents', 3200000)->assertJsonPath('data.result_cents', 1350000)
+            ->assertJsonPath('data.roi_bps', 4219)->assertJsonPath('data.sale_margin_bps', 3000)
+            ->assertJsonPath('data.period_entries.expense_planned_cents', 30000)
+            ->assertJsonPath('data.period_entries.expense_realized_cents', 200000)
+            ->assertJsonPath('data.period_cash.sale_received_cents', 0)
+            ->assertJsonPath('data.period_cash.net_cents', -150000);
         $this->assertDatabaseCount('repasse_case_financial_entries', 3);
         $this->assertDatabaseHas('repasse_case_events', [
             'repasse_case_id' => $id, 'event_type' => 'case_sale_completed',
@@ -127,6 +138,29 @@ final class VehicleSaleCompletionTest extends TestCase
         $this->assertSame(1, DB::table('repasse_case_events')
             ->where('repasse_case_id', $id)
             ->where('event_type', 'case_sale_completed')->count());
+    }
+
+    public function test_closeout_snapshot_distinguishes_purchase_and_sale_cash_and_invalidates_after_payment(): void
+    {
+        $token = $this->token();
+        $id = $this->vehicle($token);
+        $base = "/api/v1/repasse-cases/{$id}";
+        $before = $this->review($token, $id);
+        $this->withToken($token)->postJson($base.'/finance/cash', [
+            'source' => 'purchase', 'amount_cents' => 1000000, 'effective_on' => '2026-11-16',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertCreated();
+        $this->postJson($base.'/complete', ['expected_closeout_sha256' => $before['review_sha256'], 'acknowledge_pending' => true])->assertConflict();
+        $after = $this->review($token, $id);
+        $this->assertSame(1000000, $after['purchase_paid_cents']);
+        $this->assertSame(2000000, $after['purchase_remaining_cents']);
+        $this->postJson($base.'/sale/complete', [
+            'sale_amount_cents' => 4500000, 'sold_on' => '2026-11-17',
+            'expected_closeout_sha256' => $after['review_sha256'], 'acknowledge_pending' => true,
+        ])->assertOk()->assertJsonPath('data.operational_status', 'sold');
+        $closed = $this->review($token, $id);
+        $this->assertSame(4500000, $closed['sale_remaining_cents']);
+        $this->assertSame(0, $closed['sale_received_cents']);
     }
 
     public function test_stale_review_conflict_and_invalid_date_never_record_partial_sale(): void

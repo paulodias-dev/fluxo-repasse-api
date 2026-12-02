@@ -214,6 +214,7 @@ paths:
   /operations/native-bi:
     get:
       summary: Indicadores de vendas datadas, giro, resultado por tipo e repasses aprovados
+      description: Coorte por venda datada, ROI e margem em bps somente com denominador positivo, contagens conhecidas/desconhecidas, lançamentos por data efetiva, categorias realizadas (20 maiores + restante) e caixa declarado por período. Sem entradas compartilhadas recebidas; acertos legados omitidos no piloto secundário.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
@@ -2107,6 +2108,8 @@ paths:
         anexos não arquivados, gastos e receitas previstos.
         A margem de venda datada usa apenas valores realizados e ignora
         lançamentos estornados. Compra NULL não vira zero fictício.
+        Saldos de compra/venda sem baixa registrada fazem parte do digest.
+        Não impedem a conclusão e não representam quitação bancária.
         É um auxílio de decisão, NÃO uma obrigação de vender, não confirma
         recebimento, pagamento, quitação, lucro contábil ou transferência.
         A ficha Metronic usa POST de conclusão com review_sha256 e
@@ -6395,6 +6398,10 @@ components:
         sold_on: { type: string, format: date, nullable: true }
         current_cost_cents: { type: integer, format: int64, nullable: true }
         sale_result_cents: { type: integer, format: int64, nullable: true, description: 'Margem gerencial da venda datada, pode ser negativa; não comprova quitação' }
+        purchase_paid_cents: { type: integer, format: int64, minimum: 0 }
+        purchase_remaining_cents: { type: integer, format: int64, nullable: true, minimum: 0 }
+        sale_received_cents: { type: integer, format: int64, minimum: 0 }
+        sale_remaining_cents: { type: integer, format: int64, nullable: true, minimum: 0 }
         expense_realized_cents: { type: integer, format: int64, minimum: 0 }
         income_realized_cents: { type: integer, format: int64, minimum: 0 }
         expense_planned_cents: { type: integer, format: int64, minimum: 0 }
