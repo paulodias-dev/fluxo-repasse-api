@@ -20,6 +20,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::post('mfa/confirm',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'confirm'])->name('platform.mfa.confirm');
         Route::post('mfa/unlock',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'unlock'])->name('platform.mfa.unlock');
         Route::post('mfa/lock',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'lock'])->name('platform.mfa.lock');
+        Route::get('moderation/reports', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'index']);
+        Route::post('moderation/reports/{report}/resolve', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'resolve']);
         Route::get('analytics/overview', [Analytics::class, 'overview']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
         Route::get('users',[Platform::class,'users']);

@@ -50,6 +50,33 @@ final class CrossTenantCollaborationTest extends TestCase
         return [$u, $jwt];
     }
 
+    public function test_connection_reporting_is_private_idempotent_and_does_not_revoke_vehicle_rights(): void
+    {
+        [$owner, $jwt] = $this->account();
+        [$partner, $other] = $this->account();
+        [$outsider, $outside] = $this->account();
+        $this->withToken($jwt)->postJson('/api/v1/connections', ['email' => $partner->email])->assertCreated();
+        $connection = DB::table('user_connections')->where('requested_by', $owner->id)->value('id');
+        $this->withToken($other)->postJson("/api/v1/connections/$connection/respond", ['accept' => true])->assertOk();
+        $chat = DB::table('collab_conversations')->where('connection_id', $connection)->value('id');
+        $case = $this->vehicle($jwt);
+        $invite = $this->invite($jwt, $case, $partner->email, true, true);
+        $grant = $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond", ['accept' => true])->assertOk()->json('data.grant_id');
+        $path = "/api/v1/connections/$connection/report";
+        $this->withToken($outside)->postJson($path, ['category' => 'spam'])->assertNotFound();
+        $this->withToken($jwt)->postJson($path, ['category' => 'invalid'])->assertUnprocessable();
+        $report = $this->withToken($jwt)->postJson($path, ['category' => 'spam'])->assertCreated()->json('data.id');
+        $this->withToken($jwt)->postJson($path, ['category' => 'spam'])->assertOk()->assertJsonPath('data.id', $report);
+        $this->withToken($jwt)->postJson($path, ['category' => 'fraud'])->assertConflict();
+        $this->withToken($jwt)->getJson('/api/v1/platform/moderation/reports')->assertForbidden();
+        $this->withToken($jwt)->deleteJson("/api/v1/connections/$connection")->assertOk();
+        $this->withToken($other)->getJson('/api/v1/connections/search?email='.urlencode($owner->email))->assertOk()->assertJsonPath('data', null);
+        $this->withToken($other)->postJson('/api/v1/connections', ['email' => $owner->email])->assertNotFound();
+        $this->withToken($other)->getJson("/api/v1/connections/chats/$chat/messages")->assertNotFound();
+        $this->withToken($other)->getJson("/api/v1/shared-vehicles/$grant")->assertOk();
+        $this->assertDatabaseCount('connection_reports', 1);
+    }
+
     private function vehicle(string $jwt): int
     {
         return $this->withToken($jwt)->postJson('/api/v1/repasse-cases', [

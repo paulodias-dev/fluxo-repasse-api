@@ -34,6 +34,57 @@ tags:
   - name: Repasses externos informados
   - name: Pacotes documentais
 paths:
+  /connections/{connection}/report:
+    post:
+      summary: Denunciar conexão existente (sem compartilhar conteúdo privado)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: connection, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category]
+              properties:
+                category: {type: string, enum: [spam, harassment, fraud, other]}
+      responses:
+        '201': {description: Denúncia registrada}
+        '200': {description: Repetição idempotente}
+        '404': {description: Conexão indisponível}
+        '409': {description: Denúncia anterior com categoria diferente}
+        '422': {description: Categoria inválida}
+  /platform/moderation/reports:
+    get:
+      summary: Listar denúncias sem mensagens ou dados pessoais (operador global)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: status, schema: {type: string, enum: [pending, resolved]}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Página de denúncias}
+        '403': {description: Acesso administrativo negado}
+  /platform/moderation/reports/{report}/resolve:
+    post:
+      summary: Registrar revisão administrativa sem alterar direitos ou contas
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: report, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution: {type: string, enum: [reviewed, dismissed]}
+      responses:
+        '200': {description: Revisão registrada}
+        '403': {description: Acesso administrativo negado}
+        '404': {description: Denúncia inexistente}
+        '409': {description: Revisão anterior divergente}
   /auth/register:
     post:
       tags: [Autenticação]

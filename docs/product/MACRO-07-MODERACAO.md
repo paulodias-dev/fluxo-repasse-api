@@ -1,0 +1,3 @@
+# Macro 07 — Proteção e moderação de conexões (NET-003)
+
+Denúncia categorizada por vínculo, uma por autor/vínculo, idempotência por categoria. Revisão administrativa com estado, ator, data e resolução; sem conteúdo de chat, arquivos, dados financeiros ou sanção automática. Bloqueio existente encerra o chat direto e impede busca/novos pedidos, sem revogar ACL veicular ou direitos econômicos. Não altera grupos veiculares. Reversão de bloqueios legados não foi autorizada. Aplicar migration aditiva antes dos clientes; não reverter a migration se houver denúncias reais. Testes PHPUnit escritos, ainda não executados. Não certifica NET-003 integralmente nem o MVP.

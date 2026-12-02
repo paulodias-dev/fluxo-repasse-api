@@ -124,6 +124,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/', [ConnectionsController::class, 'requestConnection'])->middleware('throttle:repasse-admin-write');
             Route::post('/{connection}/respond', [ConnectionsController::class, 'respond'])->middleware('throttle:repasse-admin-write');
             Route::patch('/{connection}/favorite', [ConnectionsController::class, 'favorite'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{connection}/report', [ConnectionsController::class, 'report'])->middleware('throttle:repasse-admin-write');
             Route::delete('/{connection}', [ConnectionsController::class, 'remove'])->middleware('throttle:repasse-admin-write');
             Route::get('/notifications', [ConnectionsController::class, 'notifications']);
             Route::patch('/notifications/{notification}/read', [ConnectionsController::class, 'readNotification'])
