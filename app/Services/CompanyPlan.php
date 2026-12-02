@@ -14,18 +14,18 @@ final class CompanyPlan
         return self::forTenant(TenantContext::requireId());
     }
 
-    public static function paid(int $tenant)
+    public static function paid(int $tenant,bool $productionOnly=false)
     {
         return DB::table('saas_subscriptions')->where('tenant_id',$tenant)
-            ->where(function($q) {
+            ->where(function($q) use($productionOnly) {
                 $q->where('environment','production');
-                if(app()->environment(['local','testing'])) $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
+                if(!$productionOnly && app()->environment(['local','testing'])) $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
             })->where('paid_until','>',now())->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    public static function forTenant(int $tenant): ?object
+    public static function forTenant(int $tenant,bool $productionOnly=false): ?object
     {
-        $paid=self::paid($tenant)->first();
+        $paid=self::paid($tenant,$productionOnly)->first();
         if($paid){
             $plan=DB::table('saas_plans')->find($paid->plan_id);
             if($paid->snapshot_at!==null){

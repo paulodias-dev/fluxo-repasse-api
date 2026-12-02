@@ -28,6 +28,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::put('companies/{company}/plan',[Platform::class,'migrateCompany']);
         Route::get('companies/{company}/billing',[Platform::class,'ledger']);
         Route::get('billing/audit',[Platform::class,'audit']);
+        Route::get('billing/settings',[Platform::class,'commercialSettings']);
+        Route::put('billing/settings',[Platform::class,'updateCommercialSettings']);
         Route::post('companies/{company}/billing/{subscription}/reconcile',[Platform::class,'reconcile']);
         Route::get('gateways',[Platform::class,'gateways']);
         Route::get('vehicles',[Vehicles::class,'index']);

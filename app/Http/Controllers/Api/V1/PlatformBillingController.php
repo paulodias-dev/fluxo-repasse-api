@@ -65,12 +65,20 @@ final class PlatformBillingController
         return DB::table('saas_plans')->orderBy('id')->get();
     }
 
+    private function confirm(Request $request):string
+    {
+        $data=$request->validate(['password'=>'required|string|max:1024','reason'=>'required|string|min:5|max:500']);
+        abort_unless(\Illuminate\Support\Facades\Hash::check($data['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        abort_if(mb_strlen(trim($data['reason']))<5,422,'Justifique a alteração.');
+        return trim($data['reason']);
+    }
     public function save(Request $request, ?int $plan = null)
     {
+        $reason=$this->confirm($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
             'available'=>'required|boolean']);
-        return DB::transaction(function()use($request,$v,$plan){
+        return DB::transaction(function()use($request,$v,$plan,$reason){
         $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
         else {
@@ -81,7 +89,7 @@ final class PlatformBillingController
             DB::table('saas_plans')->where('id',$plan)->update($v);
         }
         $after=DB::table('saas_plans')->find($plan);
-        \App\Services\BillingAudit::record($request,'plan_saved','plan',(string)$plan,$before,(array)$after,'Alteração de catálogo');
+        \App\Services\BillingAudit::record($request,'plan_saved','plan',(string)$plan,$before,(array)$after,$reason);
         return response()->json($after);
         });
     }
@@ -124,14 +132,15 @@ final class PlatformBillingController
 
     public function migrateCompany(Request $request, int $company)
     {
+        $reason=$this->confirm($request);
         $v=$request->validate(['plan_id'=>'required|integer|exists:saas_plans,id']);
         abort_unless(DB::table('saas_plans')->where('id',$v['plan_id'])->where('monthly_cents',0)->where('available',true)->exists(),422);
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        DB::transaction(function()use($request,$company,$v){
+        DB::transaction(function()use($request,$company,$v,$reason){
             $before=DB::table('tenants')->where('id',$company)->lockForUpdate()->first(['saas_managed','saas_plan_id']);
             abort_unless($before,404);
             DB::table('tenants')->where('id',$company)->update(['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']]);
-            \App\Services\BillingAudit::record($request,'company_plan_changed','tenant',(string)$company,(array)$before,['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']],'Alteração de plano base');
+            \App\Services\BillingAudit::record($request,'company_plan_changed','tenant',(string)$company,(array)$before,['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']],$reason);
         });
         return response()->noContent();
     }
@@ -143,9 +152,10 @@ final class PlatformBillingController
 
     public function configure(Request $request, string $environment)
     {
+        $reason=$this->confirm($request);
         $v=$request->validate(['token'=>'sometimes|required|string|max:1024','secret'=>'sometimes|required|string|max:1024',
             'return_url'=>'sometimes|required|url:https|max:255','active'=>'sometimes|boolean']);
-        DB::transaction(function () use ($v,$environment,$request) {
+        DB::transaction(function () use ($v,$environment,$request,$reason) {
             $rows=DB::table('saas_gateways')->orderBy('environment')->lockForUpdate()->get();
             $row=$rows->firstWhere('environment',$environment);
             abort_unless($row,404);
@@ -155,7 +165,7 @@ final class PlatformBillingController
                 DB::table('saas_gateways')->where('environment','!=',$environment)->update(['active'=>false]);
             }
             if ($v) DB::table('saas_gateways')->where('environment',$environment)->update($v);
-            \App\Services\BillingAudit::record($request,'gateway_configured','gateway',$environment,['active'=>(bool)$row->active],['active'=>(bool)($v['active']??$row->active),'token_changed'=>isset($v['token']),'secret_changed'=>isset($v['secret']),'return_url_changed'=>isset($v['return_url'])],'Configuração de gateway');
+            \App\Services\BillingAudit::record($request,'gateway_configured','gateway',$environment,['active'=>(bool)$row->active],['active'=>(bool)($v['active']??$row->active),'token_changed'=>isset($v['token']),'secret_changed'=>isset($v['secret']),'return_url_changed'=>isset($v['return_url'])],$reason);
         });
         return response()->noContent();
     }
@@ -166,6 +176,16 @@ final class PlatformBillingController
         return ['connected'=>true];
     }
 
+    public function commercialSettings()
+    {
+        return response()->json(['checkout_enabled'=>(bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled')])->header('Cache-Control','no-store, private');
+    }
+    public function updateCommercialSettings(Request $request)
+    {
+        $reason=$this->confirm($request);$v=$request->validate(['checkout_enabled'=>'required|boolean']);
+        DB::transaction(function()use($v,$reason,$request){$before=DB::table('saas_commercial_settings')->where('id',1)->lockForUpdate()->firstOrFail();DB::table('saas_commercial_settings')->where('id',1)->update(['checkout_enabled'=>$v['checkout_enabled'],'updated_at'=>now()]);\App\Services\BillingAudit::record($request,'checkout_availability_changed','settings','1',['checkout_enabled'=>(bool)$before->checkout_enabled],['checkout_enabled'=>(bool)$v['checkout_enabled']],$reason);});
+        return $this->commercialSettings();
+    }
     public function audit(Request $request)
     {
         $v=$request->validate(['event'=>'sometimes|string|max:80','page'=>'sometimes|integer|min:1']);
@@ -187,7 +207,7 @@ final class PlatformBillingController
     public function ledger(int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','monthly_cents','environment','status','paid_until')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
-            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->latest('id')->paginate(30,['*'],'charges_page')];
+        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }

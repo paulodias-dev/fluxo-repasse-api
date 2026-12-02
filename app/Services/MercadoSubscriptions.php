@@ -51,7 +51,7 @@ final class MercadoSubscriptions
             abort_unless(in_array($remote['status']??null,['pending','authorized','paused','cancelled'],true),422);
             $q=DB::table('saas_subscriptions')->where('environment',$env)->where('provider_id',$id)->where('id',$remote['external_reference']??'');
             if($remote['status']!=='cancelled')$q->whereNotIn('status',['cancelled','expired']);
-            $q->update(['status'=>$remote['status'],'updated_at'=>now()]);
+            $q->update(['status'=>$remote['status'],'updated_at'=>now(),...($remote['status']==='cancelled'?['cancelled_at'=>DB::raw('COALESCE(cancelled_at, CURRENT_TIMESTAMP)')]:[])]);
             return;
         }
         if ($type !== 'subscription_authorized_payment' && $type !== 'payment') return;

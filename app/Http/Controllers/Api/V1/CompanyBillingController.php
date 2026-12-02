@@ -28,30 +28,37 @@ final class CompanyBillingController
             'vehicle_photos'=>$case ? CompanyPlan::photos($case) : null,
             'offers'=>DB::table('saas_plans')->where('available',true)->orderBy('monthly_cents')->get(),
             'subscription'=>$open??$paid??$latest,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
-            'checkout_available'=>DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->exists(),
+            'checkout_available'=>(bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->exists(),
             'native_purchase_available'=>false])->header('Cache-Control','no-store, private');
     }
 
     public function checkout(Request $request)
     {
-        $v=$request->validate(['plan_id'=>'required|integer']);
+        $v=$request->validate(['plan_id'=>'required|integer','request_key'=>'sometimes|uuid','expected_monthly_cents'=>'sometimes|integer|min:1|max:99999999']);
         $user=$request->user('api');
         abort_unless($user->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
         $sub=DB::transaction(function () use ($v) {
             $tenant=TenantContext::requireId();
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
+            if(isset($v['request_key'])){
+                $prior=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('checkout_request_key',$v['request_key'])->first();
+                if($prior){abort_unless((int)$prior->plan_id===(int)$v['plan_id']&&(!isset($v['expected_monthly_cents'])||(int)$prior->monthly_cents===(int)$v['expected_monthly_cents']),409,'Intenção de contratação já utilizada.');return $prior;}
+            }
             $open=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->whereNotIn('status',['cancelled','expired'])->first();
             if ($open) {
                 abort_if((int)$open->plan_id !== (int)$v['plan_id'],409,'Já existe uma assinatura em andamento.');
+                abort_if(isset($v['expected_monthly_cents'])&&(int)$open->monthly_cents!==(int)$v['expected_monthly_cents'],409,'Existe uma contratação em andamento com outro valor. Cancele-a para iniciar nova intenção.');
                 return $open;
             }
+            abort_unless(DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'),503,'Novas contratações temporariamente suspensas.');
             abort_if(CompanyPlan::paid($tenant)->exists(),409,'O período pago ainda está vigente. Aguarde o término antes de contratar outro plano.');
             $p=DB::table('saas_plans')->where('id',$v['plan_id'])->where('available',true)->where('monthly_cents','>',0)->firstOrFail();
+            abort_if(isset($v['expected_monthly_cents'])&&(int)$p->monthly_cents!==(int)$v['expected_monthly_cents'],409,'Preço alterado. Atualize o catálogo antes de contratar.');
             $g=DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->first();
             abort_unless($g,503,'Mercado Pago não configurado.');
             $id=(string)Str::uuid();
             DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'monthly_cents'=>$p->monthly_cents,
-                'environment'=>$g->environment,'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+                'environment'=>$g->environment,'checkout_request_key'=>$v['request_key']??null,'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
             return DB::table('saas_subscriptions')->find($id);
         });
         return DB::transaction(function () use ($sub,$user) {
@@ -85,7 +92,8 @@ final class CompanyBillingController
     {
         abort_unless($request->user('api')->roles()->where('roles.tenant_id',TenantContext::requireId())
             ->where('slug','tenant_admin')->exists(),403);
-        return DB::transaction(function () use ($subscription,$request) {
+        $v=$request->validate(['fallback_free'=>'sometimes|boolean']);
+        return DB::transaction(function () use ($subscription,$request,$v) {
             DB::table('tenants')->where('id',TenantContext::requireId())->lockForUpdate()->firstOrFail();
             $sub=DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())
                 ->where('id',$subscription)->lockForUpdate()->firstOrFail();
@@ -101,7 +109,8 @@ final class CompanyBillingController
                 abort_unless(($remote['status'] ?? null) === 'cancelled',502);
             }
             DB::table('saas_subscriptions')->where('id',$sub->id)->update(['status'=>'cancelled','cancelled_at'=>now(),'updated_at'=>now()]);
-            \App\Services\BillingAudit::record($request,'subscription_cancelled','subscription',$sub->id,['status'=>$sub->status],['status'=>'cancelled','paid_until'=>$sub->paid_until],'Cancelamento solicitado pelo administrador do espaço');
+            if($v['fallback_free']??false){$free=DB::table('saas_plans')->where('default_free',true)->where('available',true)->where('monthly_cents',0)->firstOrFail();DB::table('tenants')->where('id',TenantContext::requireId())->update(['saas_managed'=>true,'saas_plan_id'=>$free->id]);}
+            \App\Services\BillingAudit::record($request,'subscription_cancelled','subscription',$sub->id,['status'=>$sub->status],['status'=>'cancelled','paid_until'=>$sub->paid_until,'fallback_free'=>(bool)($v['fallback_free']??false)],'Cancelamento solicitado pelo administrador do espaço');
             return response()->noContent();
         });
     }
