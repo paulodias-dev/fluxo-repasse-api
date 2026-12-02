@@ -21,7 +21,7 @@ final class VehicleCashController extends Controller
 
     private function period(Request $request): array
     {
-        $data=$request->validate(['from'=>['sometimes','date_format:Y-m-d'],'to'=>['sometimes','date_format:Y-m-d'],'page'=>['sometimes','integer','min:1']]);
+        $data=$request->validate(['from'=>['sometimes','date_format:Y-m-d'],'to'=>['sometimes','date_format:Y-m-d'],'page'=>['sometimes','integer','min:1'],'entry_page'=>['sometimes','integer','min:1']]);
         $this->finance->rejectInvalidDateRange($data);
         return $data;
     }
@@ -69,6 +69,8 @@ final class VehicleCashController extends Controller
                 $record=TenantDB::table('repasse_case_financial_entries')->where('repasse_case_id',$case)->where('id',$entry)->lockForUpdate()->firstOrFail();
                 abort_unless($record->voided_at===null && $record->status==='planned',422,'Somente compromisso previsto ativo aceita baixa.');
                 $limit=(int)$record->amount_cents; $kind=$record->kind; $due=$record->effective_on;
+                // Fuel records already represent full declared expenses; never duplicate them.
+                abort_if(TenantDB::table('repasse_case_fuel_records')->where('financial_entry_id',$entry)->exists(),422);
             }else{
                 $limit=$source==='sale'?($vehicle->sold_on===null?null:$vehicle->sale_amount_cents):$vehicle->purchase_amount_cents;
                 abort_if($limit===null,422,'Registre o valor de compra ou a venda realizada antes da baixa.');

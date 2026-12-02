@@ -64,6 +64,38 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         )->assertCreated()->json('data.id');
     }
 
+    public function test_partial_cash_sale_receipts_reversal_and_idempotency(): void
+    {
+        $token=$this->token();
+        $case=$this->vehicle($token);
+        $base="/api/v1/repasse-cases/$case";
+        $key=(string) \Illuminate\Support\Str::uuid();
+        $input=$this->entryInput(['status'=>'planned','amount_cents'=>10000,'request_key'=>$key]);
+        $entry=$this->withToken($token)->postJson("$base/finance/entries",$input)->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson("$base/finance/entries",$input)->assertOk()->assertJsonPath('data.id',$entry);
+        $this->withToken($token)->postJson("$base/finance/entries",array_replace($input,['amount_cents'=>20000]))->assertConflict();
+        $payment=['source'=>'entry','entry_id'=>$entry,'amount_cents'=>4000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()];
+        $first=$this->withToken($token)->postJson("$base/finance/cash",$payment)->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson("$base/finance/cash",$payment)->assertOk()->assertJsonPath('data.id',$first);
+        $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.entries.data.0.paid_cents',4000)->assertJsonPath('data.summary.expense_cents',4000);
+        $this->withToken($token)->postJson("$base/finance/entries/$entry/realize",['effective_on'=>'2026-11-16'])->assertUnprocessable();
+        $this->withToken($token)->postJson("$base/finance/cash",array_replace($payment,['amount_cents'=>7000,'request_key'=>(string) \Illuminate\Support\Str::uuid()]))->assertUnprocessable();
+        $this->withToken($token)->postJson("$base/finance/cash",array_replace($payment,['amount_cents'=>6000,'request_key'=>(string) \Illuminate\Support\Str::uuid()]))->assertCreated();
+        $this->withToken($token)->getJson("$base/finance/summary")->assertOk()->assertJsonPath('data.expense_realized_cents',10000);
+        $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.summary.expense_cents',10000);
+        $this->withToken($token)->postJson("$base/finance/entries/$entry/void",['reason'=>'Correção de registro'])->assertUnprocessable();
+        $this->withToken($token)->postJson("$base/finance/cash/$first/reverse",['reason'=>'Correção de baixa'])->assertOk();
+        $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.summary.expense_cents',6000)->assertJsonPath('data.entries.data.0.paid_cents',6000);
+        $this->withToken($token)->getJson("$base/finance/summary")->assertOk()->assertJsonPath('data.expense_planned_cents',10000);
+        $this->withToken($token)->postJson("$base/finance/cash",['source'=>'sale','amount_cents'=>1000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()])->assertUnprocessable();
+        $this->withToken($token)->patchJson($base,['sold_on'=>'2026-11-16','sale_amount_cents'=>7000000])->assertOk();
+        $this->withToken($token)->postJson("$base/finance/cash",['source'=>'sale','amount_cents'=>1000000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()])->assertCreated();
+        $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.sale_remaining_cents',6000000);
+        $this->withToken($token)->patchJson($base,['sale_amount_cents'=>8000000])->assertUnprocessable();
+        $this->withToken($token)->getJson('/api/v1/operations/cash')->assertOk()->assertJsonPath('data.sale_received_cents',1000000);
+        $this->withToken($this->token())->getJson("$base/finance/cash")->assertNotFound();
+    }
+
     public function test_session_and_case_permissions_protect_all_new_routes(): void
     {
         $paths = [

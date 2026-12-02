@@ -1887,6 +1887,72 @@ paths:
         '404': { description: Veículo inexistente }
         '409': { description: Revisão obsoleta, reconsultar antes de confirmar }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /operations/cash:
+    get:
+      tags: [Financeiro]
+      summary: Consolidar caixa declarado no espaço atual
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Entradas e saídas declaradas por fonte e saldo do período; sem execução bancária }
+  /repasse-cases/{case}/finance/cash:
+    parameters:
+      - { name: case, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Financeiro]
+      summary: Caixa, compromissos e saldo de compra/venda
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: entry_page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Resumo de caixa, saldos de compra/venda, compromissos previstos e baixas paginadas }
+    post:
+      tags: [Financeiro]
+      summary: Declarar baixa parcial ou integral de compromisso, compra ou venda
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, amount_cents, effective_on, request_key]
+              properties:
+                source: { type: string, enum: [entry, purchase, sale] }
+                entry_id: { type: integer, description: Obrigatório somente para entry }
+                amount_cents: { type: integer, minimum: 1, maximum: 999999999999 }
+                effective_on: { type: string, format: date }
+                request_key: { type: string, format: uuid }
+      responses:
+        '201': { description: Baixa registrada; nenhuma transferência bancária }
+        '200': { description: Repetição idempotente }
+        '409': { description: Chave conflitante }
+        '422': { description: Valor, data ou saldo inválido }
+  /repasse-cases/{case}/finance/cash/{movement}/reverse:
+    post:
+      tags: [Financeiro]
+      summary: Estornar declaração de baixa com justificativa
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer } }
+        - { name: movement, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '200': { description: Estorno declarado, histórico preservado }
+        '409': { description: Estorno anterior com justificativa diferente }
   /repasse-cases/{case}/finance/summary:
     get:
       tags: [Financeiro 360 do veículo]
