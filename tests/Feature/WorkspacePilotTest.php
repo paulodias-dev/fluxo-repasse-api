@@ -174,6 +174,51 @@ final class WorkspacePilotTest extends TestCase
         $this->assertSame($newHome->id, $new->fresh()->tenant_id);
     }
 
+    public function test_login_and_refresh_use_independent_authorized_workspace_when_origin_is_disabled(): void
+    {
+        [$origin, $user] = $this->actor('pilot-independent');
+        $primary = $this->login($user);
+        $company = $this->workspace($primary, 'company', 'Empresa independente');
+        $wallet = $this->workspace($primary, 'personal');
+        $secondary = $this->switchTo($primary, $company);
+        $origin->update(['is_active' => false]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.tenant_id', $company);
+        $fresh = $this->login($user);
+        $this->withToken($fresh)->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.tenant_id', $wallet)->assertJsonPath('data.workspace_secondary', true);
+        $this->withToken($fresh)->getJson('/api/v1/auth/workspaces')->assertOk()
+            ->assertJsonPath('primary_workspace_available', false)->assertJsonCount(2, 'data');
+        $this->withToken($fresh)->postJson('/api/v1/auth/workspaces/switch', ['workspace_id' => $origin->id])->assertNotFound();
+        $fresh = $this->switchTo($fresh, $company);
+        $refreshed = $this->withToken($fresh)->postJson('/api/v1/auth/refresh')->assertOk()->json('access_token');
+        $this->withToken($refreshed)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.tenant_id', $company);
+        $this->assertSame($origin->id, $user->fresh()->tenant_id);
+        config()->set('auth.workspace_pilot_enabled', false);
+        $this->withToken($refreshed)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Senha-Forte-123!'])->assertForbidden();
+        config()->set('auth.workspace_pilot_enabled', true);
+        $user->update(['is_active' => false]);
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Senha-Forte-123!'])->assertUnauthorized();
+    }
+
+    public function test_revoked_origin_does_not_restore_access_and_secondary_revocation_blocks_login(): void
+    {
+        [$origin, $owner] = $this->actor('pilot-origin-revoked');
+        $primary = $this->login($owner);
+        $company = $this->workspace($primary, 'company', 'Empresa válida');
+        DB::table('workspace_memberships')->where('user_id', $owner->id)->where('tenant_id', $origin->id)
+            ->update(['state' => 'revoked', 'revoked_at' => now()]);
+        $this->withToken($primary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $secondary = $this->login($owner);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.tenant_id', $company);
+        $this->withToken($secondary)->postJson('/api/v1/auth/workspaces/switch', ['workspace_id' => $origin->id])->assertNotFound();
+        DB::table('workspace_memberships')->where('user_id', $owner->id)->where('tenant_id', $company)
+            ->update(['state' => 'revoked', 'revoked_at' => now(), 'context_version' => DB::raw('context_version + 1')]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->withToken($secondary)->postJson('/api/v1/auth/refresh')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'Senha-Forte-123!'])->assertForbidden();
+    }
+
     public function test_default_disabled_and_production_environment_do_not_enable_pilot(): void
     {
         [$tenant, $user] = $this->actor('pilot-disabled');

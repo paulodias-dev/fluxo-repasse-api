@@ -29,7 +29,7 @@ final class AppleAccountService
                 if ($account) {
                     $existing = $account->user()->lockForUpdate()->firstOrFail();
                     abort_if(DB::table('account_deletion_requests')->where('tenant_id', $existing->tenant_id)->where('user_id', $existing->id)->where('status', 'processing')->exists(), 409, 'Solicitação de exclusão em tratamento.');
-                    if ($existing->privacy_closed_at !== null || ! $existing->is_active || ! Tenant::query()->whereKey($existing->tenant_id)->where('is_active', true)->exists()) {
+                    if (WorkspacePilot::loginClaims($existing) === null) {
                         throw ValidationException::withMessages(['provider' => 'Conta ou empresa indisponível.']);
                     }
                     if ($refresh !== null) { $account->forceFill(['apple_refresh_ciphertext'=>\Illuminate\Support\Facades\Crypt::encryptString($refresh),'apple_revoked_at'=>null])->save(); }
@@ -74,7 +74,7 @@ final class AppleAccountService
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['provider' => 'Não foi possível concluir o cadastro. Inicie uma nova tentativa de acesso.']);
         }
-        if (! $user->is_active || ! $user->tenant_id || ! Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists()) {
+        if (WorkspacePilot::loginClaims($user) === null) {
             throw ValidationException::withMessages(['provider' => 'Conta ou empresa indisponível.']);
         }
         $this->events->record('social_login_succeeded', $request, $user);

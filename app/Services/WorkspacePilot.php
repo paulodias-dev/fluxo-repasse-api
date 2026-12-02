@@ -76,12 +76,14 @@ final class WorkspacePilot
     public static function allowsSession(User $user, int $tenantId, mixed $version): bool
     {
         $primary = (int) $user->tenant_id;
-        if (! WorkspaceMembershipRegistry::allowsPrimary($user, $primary) ||
-            ! Tenant::query()->whereKey($primary)->where('is_active', true)->exists()) {
+        // Identity suspension/closure remains global. An inactive origin
+        // company must not invalidate an independently granted secondary link.
+        if (! $user->is_active || $user->privacy_closed_at !== null || $tenantId <= 0) {
             return false;
         }
         if ($primary === $tenantId) {
-            return true;
+            return WorkspaceMembershipRegistry::allowsPrimary($user, $primary)
+                && Tenant::query()->whereKey($primary)->where('is_active', true)->exists();
         }
         if (! self::enabled() || self::isOperator($user) || $user->email_verified_at === null || ! is_int($version)) {
             return false;
@@ -96,6 +98,37 @@ final class WorkspacePilot
                     ->whereColumn('wr.user_id', 'm.user_id')->whereColumn('wr.tenant_id', 'm.tenant_id')
                     ->whereColumn('r.tenant_id', 'm.tenant_id')->whereIn('r.slug', ['tenant_admin', 'tenant_user']);
             })->exists();
+    }
+
+    /**
+     * Deterministic server-side login context: original company when valid,
+     * otherwise an already authorized personal wallet, then another valid link.
+     * Never accept a tenant from login input or provision a grant as fallback.
+     */
+    public static function loginClaims(User $user): ?array
+    {
+        $primary = (int) $user->tenant_id;
+        if (self::allowsSession($user, $primary, null)) {
+            return ['av' => (int) $user->auth_version, 'tid' => $primary];
+        }
+        if (! self::enabled() || ! $user->is_active || $user->privacy_closed_at !== null
+            || $user->email_verified_at === null || self::isOperator($user)) return null;
+
+        $links = DB::table('workspace_memberships as m')->join('tenants as t', 't.id', '=', 'm.tenant_id')
+            ->leftJoin('workspace_profiles as p', 'p.tenant_id', '=', 'm.tenant_id')
+            ->where('m.user_id', $user->id)->where('m.tenant_id', '!=', $primary)
+            ->where('m.state', 'active')->whereNull('m.revoked_at')->where('t.is_active', true)
+            ->orderByRaw("CASE WHEN p.kind = 'personal' AND p.owner_user_id = m.user_id THEN 0 ELSE 1 END")
+            ->orderBy('m.tenant_id')->get(['m.tenant_id', 'm.context_version']);
+        foreach ($links as $link) {
+            $tenant = (int) $link->tenant_id;
+            $version = (int) $link->context_version;
+            if (self::allowsSession($user, $tenant, $version)) {
+                return ['av' => (int) $user->auth_version, 'tid' => $tenant, 'wsv' => $version];
+            }
+        }
+
+        return null;
     }
 
     public function assertEnabled(User $user): void
@@ -131,11 +164,14 @@ final class WorkspacePilot
     {
         $user = User::withoutGlobalScope('tenant')->whereKey($actor->id)->lockForUpdate()->firstOrFail();
         abort_unless($user->is_active && $user->privacy_closed_at === null
-            && (int) $user->auth_version === (int) $actor->auth_version
-            && WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)
-            && Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists(), 401);
+            && (int) $user->auth_version === (int) $actor->auth_version, 401);
         $this->assertEnabled($user);
-        self::guardSecondaryWrite($user);
+        $current = TenantContext::current() ?? (int) $user->tenant_id;
+        if ($current === (int) $user->tenant_id) {
+            abort_unless(self::allowsSession($user, $current, null), 401);
+        } else {
+            self::guardSecondaryWrite($user);
+        }
         return $user;
     }
 

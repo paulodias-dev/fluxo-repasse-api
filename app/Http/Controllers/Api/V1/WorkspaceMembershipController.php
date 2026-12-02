@@ -23,6 +23,7 @@ final class WorkspaceMembershipController extends Controller
         if (WorkspacePilot::enabled() && ! WorkspacePilot::isOperator($user) && $user->email_verified_at !== null) {
             return $this->reply(['data' => $this->pilot->contexts($user), 'current_workspace_id' => $current,
                 'switching_enabled' => true, 'pilot_only' => true, 'external_invitations_enabled' => true,
+                'primary_workspace_available' => WorkspacePilot::allowsSession($user, (int) $user->tenant_id, null),
                 'can_manage_members' => $this->pilot->canManage($user, $current),
                 'can_manage_roles' => $this->pilot->canManage($user, $current) && $user->hasPermission('roles.manage')]);
         }
