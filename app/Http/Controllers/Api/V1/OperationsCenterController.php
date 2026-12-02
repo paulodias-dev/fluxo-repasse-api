@@ -119,7 +119,7 @@ final class OperationsCenterController extends Controller
             )
             ->orderByDesc('c.updated_at')->limit(8)->get();
         $due = TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
             ->whereIn('t.status', ['pending', 'doing'])->whereNotNull('t.due_on')
             ->when($period, fn ($query) => $query->whereBetween('t.due_on', [$from, $to]))
             ->select('t.id', 't.repasse_case_id', 'c.title as case_title', 't.title',
@@ -136,8 +136,8 @@ final class OperationsCenterController extends Controller
     public function task(Request $request, int $task): JsonResponse
     {
         $record = TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->where('t.id', $task)
             ->select('t.id', 't.repasse_case_id', 't.title', 't.details', 't.status',
                 't.priority', 't.due_on', 't.assigned_to', 'u.name as assignee_name',
@@ -154,9 +154,7 @@ final class OperationsCenterController extends Controller
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
-        $query = User::query()->where('is_active', true)
-            ->whereHas('roles.permissions', fn ($q) => $q->where('key', 'cases.manage'))
-            ->select(['id', 'name'])->orderBy('name')->orderBy('id');
+        $query = \App\Services\WorkspaceAssignees::query()->orderBy('identity.name')->orderBy('identity.id');
         if (trim($data['search'] ?? '') !== '') {
             $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($data['search']));
             $query->where('name', 'like', '%'.$term.'%');
@@ -182,8 +180,8 @@ final class OperationsCenterController extends Controller
             abort(422, 'O início do período deve ser anterior ou igual ao fim.');
         }
         $query = TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
-            ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
             ->select('t.id', 't.title', 't.details', 't.status', 't.priority',
                 't.due_on', 't.assigned_to', 'u.name as assignee_name',
                 'c.id as repasse_case_id', 'c.title as case_title', 'c.status as case_status');
@@ -234,8 +232,8 @@ final class OperationsCenterController extends Controller
             } else {
                 fputcsv($stream, ['ID', 'Dossiê', 'Tarefa', 'Status', 'Prioridade', 'Prazo', 'Responsável'], ';');
                 TenantDB::table('repasse_case_tasks as t')
-                    ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
-                    ->leftJoin('users as u', 'u.id', '=', 't.assigned_to')
+                    ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+                    ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
                     ->select('t.id', 'c.title as case_title', 't.title', 't.status',
                         't.priority', 't.due_on', 'u.name as assignee_name')
                     ->orderBy('t.id')->chunkById(250, function ($rows) use ($stream): void {
