@@ -55,6 +55,24 @@ final class NativeCompletionTest extends TestCase
         $this->withToken($denied)->getJson('/api/v1/operations/expense-categories?from=2026-01-01&to=2026-01-31')->assertForbidden();
     }
 
+    public function test_fcm_registration_opt_in_revocation_and_no_token_disclosure(): void
+    {
+        [$a, $jwtA] = $this->account();
+        [$b, $jwtB] = $this->account();
+        $url = '/api/v1/mobile/devices';
+        $device = (string) \Illuminate\Support\Str::uuid();
+        $token = str_repeat('qa-fixture-fcm-token-', 5);
+        $data = ['device_id'=>$device, 'platform'=>'ios', 'push_token'=>$token, 'consent'=>true];
+        $this->withToken($jwtA)->postJson($url, array_replace($data,['consent'=>false]))->assertUnprocessable();
+        $this->postJson($url, $data)->assertOk()->assertJsonPath('data.enabled',true)->assertJsonPath('data.delivery_enabled',false);
+        $this->assertNotSame($token, DB::table('fcm_devices')->where('device_id',$device)->value('token_ciphertext'));
+        $this->getJson($url)->assertOk()->assertDontSee($token);
+        $this->withToken($jwtB)->deleteJson($url.'/'.$device)->assertOk();
+        $this->assertDatabaseHas('fcm_devices',['device_id'=>$device,'user_id'=>$a->id]);
+        $this->withToken($jwtA)->deleteJson($url.'/all')->assertOk();
+        $this->assertDatabaseMissing('fcm_devices',['device_id'=>$device]);
+    }
+
     public function test_push_is_opt_in_private_and_revocable_by_owner_only(): void
     {
         config()->set('services.expo_push.enabled', true);

@@ -50,6 +50,7 @@ final class AccountPrivacyController extends Controller
             $user->save();
             DB::table('sessions')->where('user_id', $user->id)->delete();
             DB::table('native_push_devices')->where('user_id', $user->id)->delete();
+            DB::table('fcm_devices')->where('user_id', $user->id)->delete();
             DB::table('platform_mfa_grants')->where('user_id', $user->id)->delete();
             $events->record('all_sessions_revoked', $request, $user);
         }, 3);
