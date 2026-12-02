@@ -69,6 +69,15 @@ final class CrossTenantCollaborationTest extends TestCase
         ])->assertCreated()->json('data.id');
     }
 
+    public function test_invitation_cannot_be_accepted_after_recipient_address_changes(): void
+    {
+        [$owner,$token]=$this->account();[$partner,$other]=$this->account();$case=$this->vehicle($token);
+        $invite=$this->invite($token,$case,$partner->email,true,true);
+        $partner->update(['email'=>'changed-'.Str::random(12).'@example.test','email_verified_at'=>now()]);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond",['accept'=>true])->assertNotFound();
+        $this->assertDatabaseMissing('vehicle_access_grants',['vehicle_id'=>$case,'recipient_id'=>$partner->id,'status'=>'active']);
+    }
+
     public function test_society_requires_consent_and_preserves_economic_rights_after_revocation(): void
     {
         [$owner,$token]=$this->account();

@@ -26,9 +26,9 @@ final class VehicleCollaborationController extends Controller
             ->join('repasse_cases as v', function ($j) {
                 $j->on('v.id', '=', 'r.vehicle_id')->on('v.tenant_id', '=', 'r.owner_tenant_id');
             })
+            ->where('r.recipient_email',mb_strtolower($actor->email))
             ->where(function ($q) use ($actor) {
-                $q->where('r.recipient_id', $actor->id)
-                    ->orWhere('r.recipient_email', mb_strtolower($actor->email));
+                $q->where('r.recipient_id', $actor->id)->orWhereNull('r.recipient_id');
             })
             ->whereNull('v.admin_deleted_at')
             ->where('r.status', 'pending')->where('r.expires_at', '>', now())
@@ -182,8 +182,8 @@ final class VehicleCollaborationController extends Controller
         $out = DB::transaction(function () use ($actor, $invitation, $data) {
             $invite = DB::table('vehicle_collaboration_requests')
                 ->where('id', $invitation)->lockForUpdate()->firstOrFail();
-            abort_unless((int) $invite->recipient_id === (int) $actor->id ||
-                mb_strtolower($invite->recipient_email) === mb_strtolower($actor->email), 404);
+            abort_unless(mb_strtolower($invite->recipient_email) === mb_strtolower($actor->email)
+                && ($invite->recipient_id === null || (int)$invite->recipient_id === (int)$actor->id),404);
             if ($invite->status !== 'pending' || $invite->expires_at <= now()) {
                 throw ValidationException::withMessages(['invitation' => 'Convite expirado ou respondido.']);
             }
@@ -393,8 +393,8 @@ final class VehicleCollaborationController extends Controller
 
     public function resend(Request $request, int $vehicle, int $id): JsonResponse
     {
-        $this->access->actor($request);
-        $this->access->ownedVehicle($vehicle);
+        $actor=$this->access->actor($request);
+        abort_unless((int)$this->access->ownedVehicle($vehicle)->created_by===(int)$actor->id,403);
         $token = Str::random(64);
         $invite = DB::transaction(function () use ($id, $vehicle, $token) {
             $row = DB::table('vehicle_collaboration_requests')->where('id', $id)
@@ -429,8 +429,8 @@ final class VehicleCollaborationController extends Controller
 
     public function cancelInvitation(Request $request, int $vehicle, int $id): JsonResponse
     {
-        $this->access->actor($request);
-        $this->access->ownedVehicle($vehicle);
+        $actor=$this->access->actor($request);
+        abort_unless((int)$this->access->ownedVehicle($vehicle)->created_by===(int)$actor->id,403);
         $updated = DB::table('vehicle_collaboration_requests')->where('id', $id)
             ->where('owner_tenant_id', TenantContext::requireId())
             ->where('vehicle_id', $vehicle)->where('status', 'pending')

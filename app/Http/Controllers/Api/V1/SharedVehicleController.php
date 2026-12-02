@@ -93,6 +93,7 @@ final class SharedVehicleController extends Controller
         DB::transaction(function () use ($grant, $request, $data) {
             // A mesma linha é bloqueada pela revogação: nenhuma gravação é concluída
             // depois que o proprietário encerra a permissão.
+            DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
             $this->access->grant($request, (int) $grant->id, true);
             $vehicle = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
@@ -130,6 +131,7 @@ final class SharedVehicleController extends Controller
         $id = DB::transaction(function () use ($request, $grant, $actor, $data) {
             // A mesma linha é bloqueada pela revogação: nenhuma gravação é concluída
             // depois que o proprietário encerra a permissão.
+            DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
             $this->access->grant($request, (int) $grant->id, true);
             $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
@@ -234,7 +236,8 @@ final class SharedVehicleController extends Controller
             $id = DB::transaction(function () use ($request, $grant, $data, $file, $path) {
                 // A mesma linha é bloqueada pela revogação: nenhuma gravação é concluída
                 // depois que o proprietário encerra a permissão.
-                DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
+                DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
+            DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
                 $this->access->grant($request, (int) $grant->id, true);
                 $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                     ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();

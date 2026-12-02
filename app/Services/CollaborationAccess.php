@@ -45,6 +45,8 @@ final class CollaborationAccess
             ->join('repasse_cases as v', function ($join) {
                 $join->on('v.id', '=', 'g.vehicle_id')->on('v.tenant_id', '=', 'g.owner_tenant_id');
             })
+            ->join('tenants as owner_tenant','owner_tenant.id','=','g.owner_tenant_id')
+            ->where('owner_tenant.is_active',true)
             ->where('g.id', $grantId)->where('g.recipient_id', $actor->id)
             ->where('g.status', 'active')->whereNull('g.revoked_at')
             ->where('v.status', 'draft')->whereNull('v.admin_deleted_at')
@@ -73,7 +75,8 @@ final class CollaborationAccess
         } else {
             $owner = DB::table('repasse_cases')->where('id', $member->vehicle_id)
                 ->where('tenant_id', $member->owner_tenant_id)->first();
-            abort_unless($owner && $owner->status === 'draft' && $owner->admin_deleted_at === null, 404);
+            abort_unless($owner && $owner->status === 'draft' && $owner->admin_deleted_at === null
+                && DB::table('tenants')->where('id',$member->owner_tenant_id)->where('is_active',true)->exists(),404);
             $owns = (int) $owner->created_by === (int) $actor->id &&
                 (int) $owner->tenant_id === (int) $actor->tenant_id;
             $grant = DB::table('vehicle_access_grants')
@@ -134,7 +137,7 @@ final class CollaborationAccess
 
     public function financialPayer(int $vehicleId, int $ownerTenantId, int $payerId): void
     {
-        $payer = DB::table('users')->where('id', $payerId)->where('is_active', true)
+        $payer = DB::table('users')->where('id', $payerId)->where('is_active', true)->whereNull('privacy_closed_at')
             ->first(['id']);
         if (! $payer) {
             throw ValidationException::withMessages(['paid_by_user_id' =>
