@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\WebhookDeliveryMetrics;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,19 +31,21 @@ final class PlatformObservabilityTest extends TestCase
         WebhookDeliveryMetrics::record('production', 'payment', 'failed');
         WebhookDeliveryMetrics::record('test', 'payment', 'handled');
         WebhookDeliveryMetrics::record('invalid', 'payment', 'failed');
-        $this->withToken($token)->getJson('/api/v1/platform/health')->assertOk()
+        $response = $this->withToken($token)->getJson('/api/v1/platform/health')->assertOk()
             ->assertJsonPath('data.webhooks.environments.production.failed', 2)
             ->assertJsonPath('data.webhooks.environments.test.handled', 1)
-            ->assertJsonPath('data.webhooks.environments.production.handled', 0)
-            ->assertJsonFragment(['production_webhook_failures']);
+            ->assertJsonPath('data.webhooks.environments.production.handled', 0);
+        $this->assertContains('production_webhook_failures', $response->json('data.alerts'));
         $this->assertDatabaseCount('billing_webhook_daily_metrics', 2);
     }
 
     public function test_activation_deduplicates_signup_events_and_ignores_unregistered_workspaces(): void
     {
         $token = $this->operator();
-        $a = User::factory()->create();
-        $b = User::factory()->create();
+        $tenantA = Tenant::query()->create(['name' => 'Coorte atual', 'slug' => 'coorte-atual', 'is_active' => true]);
+        $tenantB = Tenant::query()->create(['name' => 'Coorte anterior', 'slug' => 'coorte-anterior', 'is_active' => true]);
+        $a = User::factory()->create(['tenant_id' => $tenantA->id]);
+        $b = User::factory()->create(['tenant_id' => $tenantB->id]);
         foreach (['account_registered', 'account_registered_social'] as $type) {
             DB::table('auth_security_events')->insert(['tenant_id' => $a->tenant_id, 'user_id' => $a->id, 'event_type' => $type, 'created_at' => now()]);
         }
