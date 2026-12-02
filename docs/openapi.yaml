@@ -1144,6 +1144,18 @@ paths:
                       usage_profile: { type: string, enum: [particular, repassador, lojista] }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /platform/workspaces:
+    get:
+      tags: [Administração]
+      summary: Inventário agregado de espaços e vínculos, sem conteúdo operacional privado
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: summary (identidades únicas, vínculos registrados, espaços e piloto) e workspaces paginado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Exclusivo ao operador global }
   /auth/workspaces:
     get:
       tags: [Autenticação]
@@ -6022,6 +6034,10 @@ components:
             roles:
               type: array
               items: { type: string }
+            workspace_mode: { type: string, enum: [primary, secondary] }
+            workspace_switching_enabled: { type: boolean }
+            workspace_pilot_available: { type: boolean }
+            workspace_secondary: { type: boolean }
             tenant_id: { type: integer, minimum: 1, description: ID da empresa da sessão autenticada }
             tenant:
               type: object

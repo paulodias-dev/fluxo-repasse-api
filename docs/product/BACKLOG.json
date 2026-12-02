@@ -4489,5 +4489,33 @@
       "dependencies": [],
       "code_scope": false
     }
+  ],
+  "delivery_evidence": [
+    {
+      "macro": "02",
+      "date": "2026-12-02",
+      "status": "Em PR — piloto integrado; aceite integral pendente",
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 72
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 67
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 12
+        },
+        {
+          "repository": "fluxo-repasse-admin",
+          "number": 3
+        }
+      ],
+      "scope": "Seleção de espaço, convites, membros, carteira, operações financeiras e documentos permitidos, consulta de plano, inventário administrativo.",
+      "limitations": "Apenas local/testing, sem cutover produtivo, sem execução de testes/builds. Permanecem colaboração, checkout, permissões personalizadas, auditoria de concorrência e isolamento integral.",
+      "certified_percentage": null
+    }
   ]
 }

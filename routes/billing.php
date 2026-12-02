@@ -17,6 +17,7 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('analytics/overview', [Analytics::class, 'overview']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
         Route::get('users',[Platform::class,'users']);
+        Route::get('workspaces', [\App\Http\Controllers\Api\V1\PlatformWorkspaceController::class, 'index']);
         Route::get('users/{user}/activity',[Platform::class,'userActivity']);
         Route::get('plans',[Platform::class,'plans']);
         Route::post('plans',[Platform::class,'save']);
