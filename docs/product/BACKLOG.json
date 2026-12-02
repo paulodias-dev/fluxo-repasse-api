@@ -4596,6 +4596,34 @@
       "scope": "Catálogo, criação de papéis operacionais imutáveis, atribuição por vínculo, limites de concessão e invalidação de versão do contexto, integração React/Flutter.",
       "limitations": "Sem testes ou builds executados; não integrado em main. Prefixo reservado exige auditoria de colisões legadas. Gestão de papéis por proprietário, sem delegação administrativa, sem edição/exclusão de definição, sem cutover produtivo.",
       "certified_percentage": null
+    },
+    {
+      "macro": "02",
+      "date": "2026-12-02",
+      "status": "Em PR — ciclo veicular integrado no piloto; fechamento integral pendente",
+      "requirement_ids": [
+        "VEH-001",
+        "VEH-002",
+        "VEH-003",
+        "VEH-004"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 78
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 72
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 17
+        }
+      ],
+      "scope": "Cadastro guiado e FIPE, estado operacional, revisão de pendências, conclusão com/sem venda, reabertura, manutenção documental, tarefas/checklist/notas no Flutter, guarda transacional das mutações e reparo do router.",
+      "limitations": "Não integrado em main; PHPUnit/MySQL, builds e testes não executados. Piloto local/testing. Checklist estruturado, colaboração e auditoria completa da paridade ainda pendentes; revisão de ordem de locks antes do cutover.",
+      "certified_percentage": null
     }
   ]
 }
