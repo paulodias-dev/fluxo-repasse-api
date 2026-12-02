@@ -110,6 +110,8 @@ final class RepasseCaseController extends Controller
             ? null : (int) $vehicle->purchase_amount_cents;
         $sale = $vehicle->sale_amount_cents === null
             ? null : (int) $vehicle->sale_amount_cents;
+        $purchasePaid = (int) \App\Services\VehicleCashLedger::movements($case, 'purchase')->whereNull('reversed_at')->sum('amount_cents');
+        $saleReceived = (int) \App\Services\VehicleCashLedger::movements($case, 'sale')->whereNull('reversed_at')->sum('amount_cents');
         $realizedExpenses = (int) $money->realized_expenses;
         $realizedIncome = (int) $money->realized_income;
         // Fluxos externos são declarativos e não alteram a margem gerencial.
@@ -136,6 +138,10 @@ final class RepasseCaseController extends Controller
             'sold_on' => $vehicle->sold_on,
             'current_cost_cents' => $currentCost,
             'sale_result_cents' => $saleResult,
+            'purchase_paid_cents' => $purchasePaid,
+            'purchase_remaining_cents' => $purchase === null ? null : max(0, $purchase - $purchasePaid),
+            'sale_received_cents' => $saleReceived,
+            'sale_remaining_cents' => $vehicle->sold_on === null || $sale === null ? null : max(0, $sale - $saleReceived),
             'expense_realized_cents' => $realizedExpenses,
             'income_realized_cents' => $realizedIncome,
             'expense_planned_cents' => (int) $money->planned_expenses,
@@ -242,7 +248,7 @@ final class RepasseCaseController extends Controller
             );
             TenantDB::table('repasse_cases')->where('id', $case)->update([
                 'status' => 'archived',
-                'operational_status' => 'completed',
+                'operational_status' => $review['sold_on'] === null ? 'completed' : 'sold',
                 'updated_by' => $request->user('api')->id,
                 'updated_at' => now(),
             ]);

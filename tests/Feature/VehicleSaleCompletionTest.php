@@ -81,6 +81,9 @@ final class VehicleSaleCompletionTest extends TestCase
 
         $review = $this->review($token, $id);
         $this->assertSame(64, strlen($review['review_sha256']));
+        $this->assertSame(3000000, $review['purchase_remaining_cents']);
+        $this->assertSame(0, $review['purchase_paid_cents']);
+        $this->assertNull($review['sale_remaining_cents']);
         $this->assertSame(1, $review['open_tasks_count']);
         $this->assertSame(1, $review['expense_planned_count']);
         $payload = [
@@ -135,6 +138,29 @@ final class VehicleSaleCompletionTest extends TestCase
         $this->assertSame(1, DB::table('repasse_case_events')
             ->where('repasse_case_id', $id)
             ->where('event_type', 'case_sale_completed')->count());
+    }
+
+    public function test_closeout_snapshot_distinguishes_purchase_and_sale_cash_and_invalidates_after_payment(): void
+    {
+        $token = $this->token();
+        $id = $this->vehicle($token);
+        $base = "/api/v1/repasse-cases/{$id}";
+        $before = $this->review($token, $id);
+        $this->withToken($token)->postJson($base.'/finance/cash', [
+            'source' => 'purchase', 'amount_cents' => 1000000, 'effective_on' => '2026-11-16',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertCreated();
+        $this->postJson($base.'/complete', ['expected_closeout_sha256' => $before['review_sha256'], 'acknowledge_pending' => true])->assertConflict();
+        $after = $this->review($token, $id);
+        $this->assertSame(1000000, $after['purchase_paid_cents']);
+        $this->assertSame(2000000, $after['purchase_remaining_cents']);
+        $this->postJson($base.'/sale/complete', [
+            'sale_amount_cents' => 4500000, 'sold_on' => '2026-11-17',
+            'expected_closeout_sha256' => $after['review_sha256'], 'acknowledge_pending' => true,
+        ])->assertOk()->assertJsonPath('data.operational_status', 'sold');
+        $closed = $this->review($token, $id);
+        $this->assertSame(4500000, $closed['sale_remaining_cents']);
+        $this->assertSame(0, $closed['sale_received_cents']);
     }
 
     public function test_stale_review_conflict_and_invalid_date_never_record_partial_sale(): void
