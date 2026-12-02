@@ -20,13 +20,16 @@ final class ConnectionsController extends Controller
         $data = $request->validate(['email' => ['required', 'email:rfc', 'max:255']]);
         $email = mb_strtolower(trim($data['email']));
         $user = DB::table('users')->whereRaw('LOWER(email) = ?', [$email])
-            ->where('is_active', true)->where('id', '<>', $actor->id)
+            ->where('is_active', true)->whereNull('privacy_closed_at')->where('id', '<>', $actor->id)
             ->first(['id', 'name', 'email', 'tenant_id']);
         $connection = $user ? DB::table('user_connections')
             ->where('user_low_id', min($actor->id, $user->id))
             ->where('user_high_id', max($actor->id, $user->id))
             ->first() : null;
-        // Not found does not reveal any other user data.
+        if ($connection?->status === 'blocked') {
+            $user = null;
+        }
+        // Blocked or unavailable accounts have the same response.
         return response()->json(['data' => $user ? [
             'id' => $user->id, 'name' => $user->name, 'email' => $user->email,
             'connection_id' => $connection?->id, 'status' => $connection?->status,
@@ -69,17 +72,19 @@ final class ConnectionsController extends Controller
             throw ValidationException::withMessages(['email' => 'Escolha outra pessoa.']);
         }
         $recipient = DB::table('users')->whereRaw('LOWER(email) = ?', [$email])
-            ->where('is_active', true)->first(['id', 'name']);
+            ->where('is_active', true)->whereNull('privacy_closed_at')->first(['id', 'name']);
         abort_unless($recipient, 404);
         $id = (int) $recipient->id;
         $low = min($id, (int) $actor->id);
         $high = max($id, (int) $actor->id);
-        DB::transaction(function () use ($request, $actor, $recipient, $low, $high) {
+        DB::transaction(function () use ($actor, $recipient, $low, $high) {
+            // Serialize creation even when the connection does not exist yet.
+            DB::table('users')->whereIn('id', [$low, $high])->orderBy('id')->lockForUpdate()->get();
             $found = DB::table('user_connections')
                 ->where('user_low_id', $low)->where('user_high_id', $high)->lockForUpdate()->first();
             if ($found && $found->status === 'accepted') return;
             if ($found && $found->status === 'blocked') {
-                throw ValidationException::withMessages(['email' => 'Esta conexão está bloqueada.']);
+                abort(404);
             }
             if ($found && $found->status === 'pending' && (int) $found->requested_by !== (int) $actor->id) {
                 throw ValidationException::withMessages(['email' => 'Aceite a solicitação recebida.']);
@@ -155,14 +160,36 @@ final class ConnectionsController extends Controller
         DB::transaction(function () use ($actor, $connection) {
             $row = DB::table('user_connections')->where('id', $connection)->lockForUpdate()->first();
             abort_unless($row && in_array((int) $actor->id, [(int) $row->user_low_id, (int) $row->user_high_id], true), 404);
+            $chat = DB::table('collab_conversations')->where('connection_id', $connection)->lockForUpdate()->first();
             DB::table('user_connections')->where('id', $connection)->update([
-                'status' => 'blocked', 'updated_at' => now(),
+                'status' => 'blocked', 'favorite_low' => false, 'favorite_high' => false, 'updated_at' => now(),
             ]);
-            $chat = DB::table('collab_conversations')->where('connection_id', $connection)->first();
             if ($chat) DB::table('collab_conversation_members')->where('conversation_id', $chat->id)
                 ->update(['removed_at' => now(), 'updated_at' => now()]);
         });
         return response()->json(['message' => 'Conexão removida.']);
+    }
+
+    public function report(Request $request, int $connection): JsonResponse
+    {
+        $actor = $this->access->actor($request);
+        $data = $request->validate(['category' => ['required', Rule::in(['spam', 'harassment', 'fraud', 'other'])]]);
+        $result = DB::transaction(function () use ($actor, $connection, $data) {
+            $row = DB::table('user_connections')->where('id', $connection)->lockForUpdate()->first();
+            abort_unless($row && in_array((int) $actor->id, [(int) $row->user_low_id, (int) $row->user_high_id], true), 404);
+            $existing = DB::table('connection_reports')->where('connection_id', $connection)->where('reporter_id', $actor->id)->first();
+            if ($existing) {
+                abort_unless($existing->category === $data['category'], 409, 'Já existe uma denúncia para esta conexão.');
+                return ['id' => (int) $existing->id, 'created' => false];
+            }
+            $id = DB::table('connection_reports')->insertGetId([
+                'connection_id' => $connection, 'reporter_id' => $actor->id,
+                'reported_id' => (int) $row->user_low_id === (int) $actor->id ? $row->user_high_id : $row->user_low_id,
+                'category' => $data['category'], 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            return ['id' => $id, 'created' => true];
+        }, 3);
+        return response()->json(['data' => $result], $result['created'] ? 201 : 200)->header('Cache-Control', 'no-store, private');
     }
 
     public function notifications(Request $request): JsonResponse
