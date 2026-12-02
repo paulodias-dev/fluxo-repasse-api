@@ -83,6 +83,8 @@ Route::prefix('v1')->group(function (): void {
             ->name('api.v1.auth.refresh');
 
         Route::middleware(['bearer.only', 'auth:api', 'session.current'])->group(function (): void {
+            Route::get('/privacy/export', [\App\Http\Controllers\Api\V1\AccountPrivacyController::class, 'export'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.privacy.export');
+            Route::post('/privacy/revoke-sessions', [\App\Http\Controllers\Api\V1\AccountPrivacyController::class, 'revokeSessions'])->middleware('throttle:repasse-password')->name('api.v1.auth.privacy.revoke-sessions');
             Route::get('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'show'])->middleware('throttle:repasse-admin-read');
             Route::post('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'store'])->middleware('throttle:repasse-password');
             Route::delete('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'cancel'])->middleware('throttle:repasse-password');

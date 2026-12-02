@@ -34,6 +34,49 @@ tags:
   - name: Repasses externos informados
   - name: Pacotes documentais
 paths:
+  /auth/privacy/export:
+    get:
+      summary: Exportação JSON limitada ao perfil e vínculos do titular autenticado no contexto primário
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Dados próprios selecionados, sem credenciais ou conteúdo privado de terceiros}
+        '401': {description: Sessão inválida}
+        '422': {description: Identificador de terceiro proibido}
+  /auth/privacy/revoke-sessions:
+    post:
+      summary: Revogar todas as sessões do próprio titular incluindo a atual
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: {type: boolean, enum: [true]}
+      responses:
+        '200': {description: Versão de autenticação incrementada, novo login necessário}
+        '401': {description: Sessão inválida}
+  /platform/privacy/requests:
+    get:
+      summary: Fila de solicitações sem identidade direta ou conteúdo privado
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: status, schema: {type: string, enum: [pending, processing, cancelled, profile_closed]}}
+      responses:
+        '200': {description: Página de protocolos}
+        '403': {description: Escopo privacy.read ou MFA ausente}
+  /platform/privacy/requests/{deletion}/preview:
+    get:
+      summary: Prévia não destrutiva dos impedimentos de encerramento
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: deletion, required: true, schema: {type: integer}}
+      responses:
+        '200': {description: Estado e códigos de impedimento}
+        '403': {description: Escopo privacy.read ou MFA ausente}
+        '404': {description: Protocolo inexistente}
   /platform/health:
     get:
       summary: Observabilidade administrativa agregada sem conteúdo privado
