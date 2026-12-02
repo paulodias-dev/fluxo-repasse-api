@@ -98,7 +98,7 @@ final class PlatformBillingController
     {
         $p = DB::table('saas_plans')->find($plan);
         abort_unless($p,404);
-        $limits = $request->validate(['vehicle_limit'=>'sometimes|integer|min:0','photo_limit'=>'sometimes|integer|min:0']);
+        $limits = $request->validate(['vehicle_limit'=>'sometimes|nullable|integer|min:0|max:1000000','photo_limit'=>'sometimes|nullable|integer|min:0|max:1000000']);
         $vehicles = DB::table('repasse_cases')->selectRaw('tenant_id, count(*) as used')->whereNull('admin_deleted_at')->whereNull('sold_on')->where('status','draft')->groupBy('tenant_id');
         $photos = DB::table('repasse_case_evidence as photo')->join('repasse_cases as vehicle', function ($join): void {
                 $join->on('vehicle.id', '=', 'photo.repasse_case_id')->on('vehicle.tenant_id', '=', 'photo.tenant_id');
@@ -109,9 +109,10 @@ final class PlatformBillingController
         $q = DB::table('tenants')->leftJoinSub($vehicles,'v','v.tenant_id','=','tenants.id')
             ->leftJoinSub($max,'p','p.tenant_id','=','tenants.id')
             ->selectRaw('tenants.id, tenants.name, coalesce(v.used,0) as vehicles, coalesce(p.used,0) as max_photos')
-            ->whereRaw('coalesce((select plan_id from saas_subscriptions where tenant_id = tenants.id and (environment = ? or environment in (select environment from saas_gateways where active = 1)) and paid_until > ? order by created_at desc limit 1), tenants.saas_plan_id, case when tenants.saas_managed = 1 then (select id from saas_plans where default_free = 1) end) = ?', ['production',now(),$plan]);
-        $vl=$limits['vehicle_limit'] ?? $p->vehicle_limit;
-        $pl=$limits['photo_limit'] ?? $p->photo_limit;
+            ->whereRaw('coalesce(tenants.saas_plan_id, case when tenants.saas_managed = 1 then (select id from saas_plans where default_free = 1) end) = ?',[$plan])
+            ->whereNotExists(function($q){$q->selectRaw('1')->from('saas_subscriptions as paid')->whereColumn('paid.tenant_id','tenants.id')->where('paid.environment','production')->where('paid.paid_until','>',now());});
+        $vl=array_key_exists('vehicle_limit',$limits)?$limits['vehicle_limit']:$p->vehicle_limit;
+        $pl=array_key_exists('photo_limit',$limits)?$limits['photo_limit']:$p->photo_limit;
         return $q->where(function ($q) use ($vl,$pl) {
             $q->whereRaw('1=0');
             if ($vl !== null) $q->orWhere('v.used','>',$vl);
@@ -195,12 +196,15 @@ final class PlatformBillingController
     }
     public function reconcile(Request $request,int $company,string $subscription)
     {
-        $v=$request->validate(['invoice_id'=>'required|string|max:128','reason'=>'required|string|min:5|max:500','password'=>'required|string|max:1024']);
-        abort_unless(\Illuminate\Support\Facades\Hash::check($v['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        $reason=$this->confirm($request);$v=$request->validate(['invoice_id'=>'required|string|max:128']);
         $sub=DB::table('saas_subscriptions')->where('tenant_id',$company)->where('id',$subscription)->firstOrFail();
-        MercadoSubscriptions::reconcileInvoice($sub->environment,$v['invoice_id'],$subscription);
-        $after=DB::table('saas_subscriptions')->where('id',$subscription)->first(['status','paid_until']);
-        \App\Services\BillingAudit::record($request,'invoice_reconciled','subscription',$subscription,['status'=>$sub->status,'paid_until'=>$sub->paid_until],(array)$after,trim($v['reason']));
+        $after=DB::transaction(function()use($request,$sub,$v,$subscription,$reason){
+            $before=DB::table('saas_subscriptions')->where('id',$subscription)->lockForUpdate()->first(['status','paid_until']);
+            MercadoSubscriptions::reconcileInvoice($sub->environment,$v['invoice_id'],$subscription);
+            $after=DB::table('saas_subscriptions')->where('id',$subscription)->first(['status','paid_until']);
+            \App\Services\BillingAudit::record($request,'invoice_reconciled','subscription',$subscription,(array)$before,(array)$after,$reason);
+            return $after;
+        });
         return response()->json(['data'=>$after])->header('Cache-Control','no-store, private');
     }
 

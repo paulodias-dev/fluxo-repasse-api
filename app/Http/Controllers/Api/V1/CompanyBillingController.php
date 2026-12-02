@@ -34,22 +34,24 @@ final class CompanyBillingController
 
     public function checkout(Request $request)
     {
-        $v=$request->validate(['plan_id'=>'required|integer','request_key'=>'sometimes|uuid','expected_monthly_cents'=>'sometimes|integer|min:1|max:99999999']);
+        $v=$request->validate(['plan_id'=>'required|integer','request_key'=>'sometimes|uuid','expected_monthly_cents'=>'sometimes|integer|min:1|max:99999999','resume'=>'sometimes|boolean']);
         $user=$request->user('api');
         abort_unless($user->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
-        $sub=DB::transaction(function () use ($v) {
+        $sub=DB::transaction(function () use ($v,$request) {
             $tenant=TenantContext::requireId();
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             if(isset($v['request_key'])){
-                $prior=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('checkout_request_key',$v['request_key'])->first();
+                $prior=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('checkout_request_key',$v['request_key'])->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->first();
                 if($prior){abort_unless((int)$prior->plan_id===(int)$v['plan_id']&&(!isset($v['expected_monthly_cents'])||(int)$prior->monthly_cents===(int)$v['expected_monthly_cents']),409,'Intenção de contratação já utilizada.');return $prior;}
             }
             $open=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->whereNotIn('status',['cancelled','expired'])->first();
             if ($open) {
                 abort_if((int)$open->plan_id !== (int)$v['plan_id'],409,'Já existe uma assinatura em andamento.');
                 abort_if(isset($v['expected_monthly_cents'])&&(int)$open->monthly_cents!==(int)$v['expected_monthly_cents'],409,'Existe uma contratação em andamento com outro valor. Cancele-a para iniciar nova intenção.');
+                abort_if(isset($v['request_key'])&&!($v['resume']??false),409,'Já existe uma intenção de contratação. Retome a assinatura pendente.');
                 return $open;
             }
+            abort_if($v['resume']??false,409,'Não existe contratação pendente para retomar.');
             abort_unless(DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'),503,'Novas contratações temporariamente suspensas.');
             abort_if(CompanyPlan::paid($tenant)->exists(),409,'O período pago ainda está vigente. Aguarde o término antes de contratar outro plano.');
             $p=DB::table('saas_plans')->where('id',$v['plan_id'])->where('available',true)->where('monthly_cents','>',0)->firstOrFail();
@@ -59,11 +61,12 @@ final class CompanyBillingController
             $id=(string)Str::uuid();
             DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'monthly_cents'=>$p->monthly_cents,
                 'environment'=>$g->environment,'checkout_request_key'=>$v['request_key']??null,'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+            \App\Services\BillingAudit::record($request,'checkout_created','subscription',$id,null,['plan_id'=>$p->id,'monthly_cents'=>$p->monthly_cents,'environment'=>$g->environment],'Nova intenção de contratação');
             return DB::table('saas_subscriptions')->find($id);
         });
         return DB::transaction(function () use ($sub,$user) {
             $s=DB::table('saas_subscriptions')->where('id',$sub->id)->lockForUpdate()->firstOrFail();
-            abort_if(in_array($s->status,['cancelled','expired'],true),409);
+            abort_unless($s->status==='pending',409,'Somente contratação pendente pode ser retomada.');
             abort_if($s->paid_until && $s->paid_until>now()->toDateTimeString(),409,'Assinatura já vigente.');
             if (! $s->provider_id) {
                 $g=DB::table('saas_gateways')->where('environment',$s->environment)->firstOrFail();
@@ -96,7 +99,7 @@ final class CompanyBillingController
         return DB::transaction(function () use ($subscription,$request,$v) {
             DB::table('tenants')->where('id',TenantContext::requireId())->lockForUpdate()->firstOrFail();
             $sub=DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())
-                ->where('id',$subscription)->lockForUpdate()->firstOrFail();
+                ->where('id',$subscription)->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->lockForUpdate()->firstOrFail();
             if ($sub->status==='cancelled') return response()->noContent();
             abort_if($sub->status==='expired',409);
             if (!$sub->provider_id) {
