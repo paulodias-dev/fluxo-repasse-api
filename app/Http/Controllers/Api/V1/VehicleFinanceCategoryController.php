@@ -27,7 +27,7 @@ final class VehicleFinanceCategoryController extends Controller
     {
         $this->operations->ensureExists($case);
         $this->catalog->ensureForTenant(
-            (int) $request->user('api')->tenant_id,
+            \App\Support\TenantContext::requireId(),
             (int) $request->user('api')->getAuthIdentifier(),
         );
         $filters = $request->validate([

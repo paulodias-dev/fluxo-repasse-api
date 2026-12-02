@@ -223,6 +223,9 @@ final class PlatformAnalyticsController
             ->first(['id', 'name', 'slug', 'is_active', 'saas_managed', 'saas_plan_id', 'created_at']);
         abort_unless($tenant, 404);
         $users = DB::table('users')->where('tenant_id', $company);
+        $members = DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('m.tenant_id', $company)->where('m.state', 'active')->whereNull('m.revoked_at')
+            ->where('u.is_active', true)->whereNull('u.privacy_closed_at');
         $vehicles = DB::table('repasse_cases')->where('tenant_id', $company)->whereNull('admin_deleted_at');
         $vehicleList = DB::table('repasse_cases as v')
             ->where('v.tenant_id', $company)->whereNull('v.admin_deleted_at')
@@ -262,6 +265,9 @@ final class PlatformAnalyticsController
             'period' => ['from' => $p['from']->toDateString(), 'to' => $p['to']->toDateString()],
             'usage' => [
                 'users_total' => (clone $users)->count(),
+                'memberships_active' => (clone $members)->distinct()->count('m.user_id'),
+                'memberships_secondary' => (clone $members)->whereColumn('u.tenant_id', '!=', 'm.tenant_id')->distinct()->count('m.user_id'),
+                'workspace_kind' => DB::table('workspace_profiles')->where('tenant_id', $company)->value('kind') ?? 'legacy',
                 'users_active' => (clone $users)->where('is_active', true)
                     ->whereBetween('last_activity', [$p['from'], $p['to']])->count(),
                 'last_activity' => (clone $users)->max('last_activity'),

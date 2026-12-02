@@ -29,9 +29,14 @@ final class WorkspacePilot
             'api.v1.auth.me', 'api.v1.auth.access', 'api.v1.auth.logout',
             'api.v1.auth.workspaces.index', 'api.v1.auth.workspaces.store', 'api.v1.auth.workspaces.switch',
             'api.v1.auth.workspaces.invitations', 'api.v1.auth.workspaces.invite', 'api.v1.auth.workspaces.accept',
-            'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke',
+            'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke', 'api.v1.auth.workspaces.decline',
+            'api.v1.auth.workspaces.role',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
+            'api.v1.cases.finance.summary', 'api.v1.cases.finance.entries', 'api.v1.cases.finance.entries.show',
+            'api.v1.cases.finance.entries.store', 'api.v1.cases.finance.categories',
+            'api.v1.cases.evidence', 'api.v1.cases.evidence.store', 'api.v1.cases.evidence.download',
+            'api.v1.billing.overview',
         );
     }
 
@@ -211,6 +216,12 @@ final class WorkspacePilot
         }, 3);
     }
 
+    public function canManage(User $user, int $tenant): bool
+    {
+        try { $this->assertManager($user, $tenant); return true; }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) { return false; }
+    }
+
     private function assertManager(User $user, int $tenant): void
     {
         $this->assertEnabled($user);
@@ -281,12 +292,62 @@ final class WorkspacePilot
             abort_unless($issuerMembership && self::allowsSession($issuer, $tenant, (int) $issuerMembership->context_version)
                 && $issuerRole->where('r.tenant_id', $tenant)->where('r.slug', 'tenant_admin')->exists()
                 && (! $profile || ($profile->kind === 'company' && (int) $profile->owner_user_id === (int) $issuer->id)), 404);
-            $role = DB::table('roles')->where('tenant_id', $tenant)->where('slug', 'tenant_user')->firstOrFail();
+            $role = \App\Models\Role::withoutGlobalScope('tenant')->where('tenant_id', $tenant)->where('slug', 'tenant_user')->firstOrFail();
+            // Re-check the actual issuer's permissions in the invitation's tenant,
+            // not the recipient's currently selected space.
+            $issuerRoleIds = ((int) $issuer->tenant_id === $tenant
+                ? DB::table('role_user')->where('user_id', $issuer->id)
+                : DB::table('workspace_membership_roles')->where('tenant_id', $tenant)->where('user_id', $issuer->id))
+                ->pluck('role_id');
+            $allowed = DB::table('permission_role as pr')->join('roles as r', 'r.id', '=', 'pr.role_id')
+                ->join('permissions as p', 'p.id', '=', 'pr.permission_id')->where('r.tenant_id', $tenant)
+                ->whereIn('pr.role_id', $issuerRoleIds)->pluck('p.key')->all();
+            abort_unless(in_array('users.manage', $allowed, true) && $role->permissions()->pluck('key')->diff($allowed)->isEmpty(), 404);
             $this->grant($user, $tenant, (int) $role->id, 'pilot_invitation');
             DB::table('workspace_member_invitations')->where('id', $invite->id)->update([
                 'state' => 'accepted', 'resolved_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit($tenant, (int) $user->id, (int) $issuer->id, 'workspace_pilot_accepted');
+        }, 3);
+    }
+
+    public function decline(User $actor, int $id): void
+    {
+        $this->assertEnabled($actor);
+        DB::transaction(function () use ($actor, $id): void {
+            $user = $this->lockedIdentity($actor);
+            $invite = DB::table('workspace_member_invitations')->where('id', $id)->where('recipient_id', $user->id)
+                ->where('state', 'pending')->where('expires_at', '>', now())
+                ->where('email_hash', hash('sha256', Str::lower(trim($user->email))))->lockForUpdate()->firstOrFail();
+            DB::table('workspace_member_invitations')->where('id', $id)->update([
+                'state' => 'declined', 'resolved_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->audit((int) $invite->tenant_id, (int) $user->id, (int) $user->id, 'workspace_pilot_declined');
+        }, 3);
+    }
+
+    /** Fixed role changes for invited members, never for the owner or primary roles. */
+    public function changeRole(User $actor, int $membershipId, string $slug): void
+    {
+        $tenant = TenantContext::requireId();
+        DB::transaction(function () use ($actor, $membershipId, $slug, $tenant): void {
+            $user = $this->lockedIdentity($actor);
+            $this->assertManager($user, $tenant);
+            abort_unless($user->hasPermission('roles.manage'), 403);
+            $m = DB::table('workspace_memberships')->where('tenant_id', $tenant)->where('id', $membershipId)
+                ->where('state', 'active')->whereNull('revoked_at')->lockForUpdate()->firstOrFail();
+            abort_unless($m->origin === 'pilot_invitation' && (int) $m->user_id !== (int) $user->id, 403);
+            $role = \App\Models\Role::query()->where('tenant_id', $tenant)->where('slug', $slug)
+                ->whereIn('slug', ['tenant_admin', 'tenant_user'])->lockForUpdate()->firstOrFail();
+            abort_unless($role->permissions()->pluck('key')->diff($user->grantedPermissions())->isEmpty(), 403);
+            $links = DB::table('workspace_membership_roles')->where('tenant_id', $tenant)->where('user_id', $m->user_id);
+            if ((clone $links)->pluck('role_id')->map(fn ($id) => (int) $id)->all() === [(int) $role->id]) return;
+            $links->delete();
+            DB::table('workspace_membership_roles')->insert(['tenant_id' => $tenant, 'user_id' => $m->user_id, 'role_id' => $role->id]);
+            DB::table('workspace_memberships')->where('id', $m->id)->update([
+                'context_version' => DB::raw('context_version + 1'), 'updated_at' => now(),
+            ]);
+            $this->audit($tenant, (int) $m->user_id, (int) $user->id, 'workspace_pilot_role_changed');
         }, 3);
     }
 
@@ -297,7 +358,18 @@ final class WorkspacePilot
         return DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.tenant_id', $tenant)->where('m.state', 'active')->whereNull('m.revoked_at')
             ->whereNull('u.privacy_closed_at')->where('u.is_active', true)
-            ->orderBy('m.id')->get(['m.id', 'u.name', 'm.origin', 'm.joined_at'])->all();
+            ->orderBy('m.id')->get(['m.id', 'm.user_id', 'u.name', 'm.origin', 'm.joined_at'])
+            ->map(function ($member) use ($tenant, $actor): array {
+                $roles = DB::table('workspace_membership_roles as wr')->join('roles as r', 'r.id', '=', 'wr.role_id')
+                    ->where('wr.tenant_id', $tenant)->where('r.tenant_id', $tenant)->where('wr.user_id', $member->user_id)->pluck('r.slug')->all();
+                if ($roles === []) {
+                    $roles = DB::table('role_user as ru')->join('roles as r', 'r.id', '=', 'ru.role_id')
+                        ->where('r.tenant_id', $tenant)->where('ru.user_id', $member->user_id)->pluck('r.slug')->all();
+                }
+                return ['id' => (int) $member->id, 'name' => $member->name, 'roles' => $roles,
+                    'origin' => $member->origin, 'joined_at' => $member->joined_at,
+                    'manageable' => $member->origin === 'pilot_invitation' && (int) $member->user_id !== (int) $actor->id];
+            })->all();
     }
 
     public function revoke(User $actor, int $membershipId): void

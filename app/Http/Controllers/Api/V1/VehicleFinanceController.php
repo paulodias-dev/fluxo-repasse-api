@@ -437,6 +437,11 @@ final class VehicleFinanceController extends Controller
         }
         $tenant = \App\Support\TenantContext::requireId();
         $local = TenantDB::table('users')->where('id', $payer)->where('is_active', true)->exists();
+        if (! $local && \App\Services\WorkspacePilot::enabled()) {
+            $identity = \App\Models\User::withoutGlobalScope('tenant')->find($payer);
+            $version = DB::table('workspace_memberships')->where('user_id', $payer)->where('tenant_id', $tenant)->value('context_version');
+            $local = $identity !== null && $version !== null && \App\Services\WorkspacePilot::allowsSession($identity, $tenant, (int) $version);
+        }
         $partner = DB::table('vehicle_access_grants')
             ->where('owner_tenant_id', $tenant)->where('vehicle_id', $case)
             ->where('recipient_id', $payer)->where('status', 'active')
