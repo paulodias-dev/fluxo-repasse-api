@@ -91,6 +91,7 @@ final class VehiclePartnershipController extends Controller
 
         DB::transaction(function () use ($request, $case, $data): void {
             $this->operations->editable($case);
+            abort_if(TenantDB::table('vehicle_society_agreements')->where('vehicle_id',$case)->whereIn('state',['pending','active'])->exists(),422,'Utilize o acordo de sociedade vigente.');
             $party = TenantDB::table('parties')->where('id', $data['party_id'])->first();
             if (! $party || ! $party->is_active) {
                 throw ValidationException::withMessages(['party_id' => 'Cadastre uma pessoa ou empresa ativa.']);
@@ -117,6 +118,7 @@ final class VehiclePartnershipController extends Controller
     {
         DB::transaction(function () use ($request, $case, $partnership): void {
             $this->operations->editable($case);
+            abort_if(TenantDB::table('vehicle_society_agreements')->where('vehicle_id',$case)->whereIn('state',['pending','active'])->exists(),422,'Utilize o acordo de sociedade vigente.');
             $row = TenantDB::table('repasse_case_partnerships')
                 ->where('repasse_case_id', $case)->where('id', $partnership)
                 ->lockForUpdate()->first();

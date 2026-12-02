@@ -17,14 +17,14 @@ final class CollaborationAccess
     public function actor(Request $request): object
     {
         $user = $request->user('api');
-        abort_unless($user && $user->is_active &&
+        abort_unless($user && $user->is_active && $user->privacy_closed_at === null &&
             (int) $user->tenant_id === TenantContext::requireId(), 403);
         // Streams SSE duram vários segundos. Revalidar o estado persistido
         // da sessão evita que uma conta desativada ou token revogado continue
         // recebendo dados apenas porque o model foi carregado na conexão.
         $live = DB::table('users')->where('id', $user->id)
-            ->first(['is_active', 'auth_version', 'tenant_id']);
-        abort_unless($live && $live->is_active &&
+            ->first(['is_active', 'auth_version', 'tenant_id', 'privacy_closed_at']);
+        abort_unless($live && $live->is_active && $live->privacy_closed_at === null &&
             (int) $live->tenant_id === (int) $user->tenant_id &&
             (int) $live->auth_version === (int) $user->auth_version &&
             WorkspaceMembershipRegistry::allowsPrimary($user, TenantContext::requireId()) &&
