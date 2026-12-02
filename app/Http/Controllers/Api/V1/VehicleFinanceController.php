@@ -139,6 +139,8 @@ final class VehicleFinanceController extends Controller
             : $sale + $values['income_realized_cents'] - $purchase
                 - $values['expense_realized_cents'];
 
+        $values['roi_bps'] = $values['sale_result_cents'] === null || $values['current_cost_cents'] <= 0 ? null : (int) round($values['sale_result_cents'] / $values['current_cost_cents'] * 10000);
+        $values['sale_margin_bps'] = $values['sale_result_cents'] === null || $sale <= 0 ? null : (int) round($values['sale_result_cents'] / $sale * 10000);
         return response()->json(['data' => $values])
             ->header('Cache-Control', 'no-store, private');
     }
@@ -156,7 +158,7 @@ final class VehicleFinanceController extends Controller
         $rules['fuel.odometer_km'] = ['required_with:fuel', 'integer', 'min:0', 'max:9999999'];
         $rules['fuel.volume_ml'] = ['required_with:fuel', 'integer', 'min:1', 'max:2000000'];
         $rules['fuel.full_tank'] = ['required_with:fuel', 'boolean'];
-        $rules['request_key'] = ['required_with:fuel', 'prohibited_without:fuel', 'uuid'];
+        $rules['request_key'] = ['required_with:fuel', 'uuid'];
         $validated = $request->validate($rules);
         $fuel = $validated['fuel'] ?? null;
         $requestKey = $validated['request_key'] ?? null;
@@ -166,12 +168,22 @@ final class VehicleFinanceController extends Controller
         $result = DB::transaction(function () use ($request, $case, $data, $fuel, $requestKey): array {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             // Tenant lock serializes UUID replays even when misaddressed to another vehicle.
-            if ($fuel !== null) {
+            if ($requestKey !== null) {
                 DB::table('tenants')->where('id', TenantContext::requireId())
                     ->lockForUpdate()->first();
             }
-            $vehicle = $this->operations->editable($case);
             $actor = (int) $request->user('api')->getAuthIdentifier();
+            $intent = $data; ksort($intent);
+            $digestEntry = hash('sha256', json_encode([$case, $actor, $intent, $fuel], JSON_THROW_ON_ERROR));
+            if ($requestKey !== null && $fuel === null) {
+                $previous = TenantDB::table('vehicle_finance_requests')->where('request_key', $requestKey)->first();
+                if ($previous) {
+                    abort_unless(hash_equals($previous->intent_sha256, $digestEntry), 409, 'Chave usada em outra operação.');
+                    $this->operations->ensureExists($case);
+                    return ['id' => (int) $previous->entry_id, 'created' => false];
+                }
+            }
+            $vehicle = $this->operations->editable($case);
             $digest = null;
             if ($fuel !== null) {
                 if ($data['kind'] !== 'expense' || $data['status'] !== 'realized') {
@@ -197,6 +209,9 @@ final class VehicleFinanceController extends Controller
                 ]);
             }
             $id = $this->createEntry($case, $request, $data, $category);
+            if ($requestKey !== null && $fuel === null) TenantDB::table('vehicle_finance_requests')->insert([
+                'request_key' => $requestKey, 'intent_sha256' => $digestEntry, 'entry_id' => $id, 'created_at' => now(),
+            ]);
             if ($fuel !== null) {
                 $this->fuelTracking->record($case, $id, $request, $fuel, $requestKey, $digest);
                 $this->workspace->event($case, $id, $request, 'fuel_recorded', [
@@ -216,7 +231,7 @@ final class VehicleFinanceController extends Controller
 
         // Preserve the legacy React response shape byte-for-byte at JSON
         // key level when no optional fuel metadata was submitted.
-        if ($fuel === null) {
+        if ($fuel === null && $requestKey === null) {
             return response()->json([
                 'data' => $this->workspace->entry($case, $result['id']),
             ], 201)->header('Cache-Control', 'no-store, private');
@@ -250,6 +265,7 @@ final class VehicleFinanceController extends Controller
                     'entry' => 'O lançamento já foi estornado ou substituído.',
                 ]);
             }
+            \App\Services\VehicleCashLedger::assertNoActive($case, $entry);
             $this->validatePayer($case, $data);
             $category = $this->workspace->category($data);
             $newId = $this->createEntry($case, $request, $data, $category, $entry);
@@ -299,6 +315,7 @@ final class VehicleFinanceController extends Controller
                 ]);
             }
 
+            \App\Services\VehicleCashLedger::assertNoHistory($case, $entry);
             if ($record->status === 'realized') {
                 if ($record->effective_on === $data['effective_on']) {
                     return false; // Safe double tap / retry, no duplicate events.
@@ -350,6 +367,7 @@ final class VehicleFinanceController extends Controller
                 ->where('repasse_case_id', $case)->where('id', $entry)
                 ->lockForUpdate()->firstOrFail();
             if ($item->voided_at !== null) return;
+            \App\Services\VehicleCashLedger::assertNoActive($case, $entry);
 
             TenantDB::table('repasse_case_financial_entries')->where('id', $entry)->update([
                 'voided_at' => now(), 'void_reason' => trim($data['reason'] ?? '') ?: null,

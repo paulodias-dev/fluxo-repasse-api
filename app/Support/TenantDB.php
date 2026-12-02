@@ -32,7 +32,7 @@ final class TenantDB
         'repasse_external_transfer_reports',
         'repasse_settlements', 'repasse_settlement_lines',
         'repasse_settlement_payments', 'repasse_settlement_events',
-        'vehicle_create_requests', 'repasse_case_fuel_records',
+        'vehicle_create_requests', 'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
     ];
 
     public static function qualifierFor(string $table): ?string

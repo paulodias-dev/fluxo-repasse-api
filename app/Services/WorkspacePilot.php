@@ -40,6 +40,8 @@ final class WorkspacePilot
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
             'api.v1.cases.finance.summary', 'api.v1.cases.finance.entries', 'api.v1.cases.finance.entries.show',
             'api.v1.cases.finance.entries.store', 'api.v1.cases.finance.categories',
+            'api.v1.cases.finance.cash.index', 'api.v1.cases.finance.cash.store', 'api.v1.cases.finance.cash.reverse',
+            'api.v1.operations.cash',
             'api.v1.cases.evidence', 'api.v1.cases.evidence.store', 'api.v1.cases.evidence.download',
             'api.v1.billing.overview',
             'api.v1.operations.vehicles',
