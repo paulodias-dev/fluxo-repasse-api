@@ -4516,6 +4516,32 @@
       "scope": "Seleção de espaço, convites, membros, carteira, operações financeiras e documentos permitidos, consulta de plano, inventário administrativo.",
       "limitations": "Apenas local/testing, sem cutover produtivo, sem execução de testes/builds. Permanecem colaboração, checkout, permissões personalizadas, auditoria de concorrência e isolamento integral.",
       "certified_percentage": null
+    },
+    {
+      "macro": "02",
+      "date": "2026-12-02",
+      "status": "Em PR — convites externos integrados ao contrato do piloto; aceite integral pendente",
+      "requirement_ids": [
+        "IAM-003",
+        "TNT-003"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 75
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 69
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 14
+        }
+      ],
+      "scope": "Convite anterior ao cadastro, e-mail, aceite e recusa mediante identidade verificada, vencimento, reenvio controlado, compatibilidade dos clientes.",
+      "limitations": "Em PR, não contabilizado em main. Migration e regressão não executadas, sem confirmação de SMTP real. Piloto local/testing; identidade independente e ACL personalizada ainda pendentes.",
+      "certified_percentage": null
     }
   ]
 }
