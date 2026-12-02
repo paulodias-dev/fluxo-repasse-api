@@ -219,6 +219,39 @@ final class WorkspacePilotTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'Senha-Forte-123!'])->assertForbidden();
     }
 
+    public function test_custom_role_is_scoped_and_changes_invalidate_member_token(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        [$home, $owner] = $this->actor('pilot-rbac-owner');
+        [$recipientHome, $recipient] = $this->actor('pilot-rbac-recipient');
+        $ownerToken = $this->login($owner);
+        $other = $this->workspace($ownerToken, 'company', 'Outro espaço');
+        $company = $this->workspace($ownerToken, 'company', 'Empresa RBAC');
+        $ownerToken = $this->switchTo($ownerToken, $other);
+        $foreign = $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/roles', ['name' => 'Outro cargo', 'permissions' => ['cases.manage']])->assertCreated()->json('data.slug');
+        $ownerToken = $this->switchTo($ownerToken, $company);
+        $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/roles', ['name' => 'Elevação', 'permissions' => ['roles.manage']])->assertUnprocessable();
+        $role = $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/roles', ['name' => 'Somente operação', 'permissions' => ['cases.manage']])->assertCreated()->json('data.slug');
+        $this->withToken($ownerToken)->getJson('/api/v1/auth/workspaces/roles')->assertOk()->assertJsonFragment(['slug' => $role])->assertJsonMissing(['slug' => $foreign]);
+        $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $recipient->email])->assertAccepted();
+        $token = $this->login($recipient);
+        $invite = $this->withToken($token)->getJson('/api/v1/auth/workspaces/invitations')->assertOk()->json('data.0.id');
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces/invitations/'.$invite.'/accept')->assertOk();
+        $member = DB::table('workspace_memberships')->where('tenant_id', $company)->where('user_id', $recipient->id)->value('id');
+        $secondary = $this->switchTo($token, $company);
+        $this->withToken($secondary)->postJson('/api/v1/auth/workspaces/roles', ['name' => 'Indevido', 'permissions' => []])->assertForbidden();
+        $this->withToken($ownerToken)->patchJson('/api/v1/auth/workspaces/members/'.$member.'/role', ['role' => $foreign])->assertNotFound();
+        $this->withToken($ownerToken)->patchJson('/api/v1/auth/workspaces/members/'.$member.'/role', ['role' => $role])->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $token = $this->login($recipient);
+        $secondary = $this->switchTo($token, $company);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.roles.0', $role)->assertJsonPath('data.permissions', ['cases.manage']);
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases')->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/auth/workspaces/roles')->assertForbidden();
+        $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
+        $this->assertDatabaseHas('users', ['id' => $recipient->id, 'tenant_id' => $recipientHome->id]);
+    }
+
     public function test_default_disabled_and_production_environment_do_not_enable_pilot(): void
     {
         [$tenant, $user] = $this->actor('pilot-disabled');

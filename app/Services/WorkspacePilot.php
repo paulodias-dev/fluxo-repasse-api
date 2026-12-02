@@ -509,7 +509,7 @@ final class WorkspacePilot
             $this->assertManager($user, $tenant);
             abort_unless($user->hasPermission('roles.manage'), 403);
             $keys = array_values(array_unique($permissions));
-            if (mb_strlen(trim($name)) < 2 || array_diff($keys, self::CUSTOM_PERMISSION_KEYS, []) ||
+            if (mb_strlen(trim($name)) < 2 || array_diff($keys, self::CUSTOM_PERMISSION_KEYS) ||
                 array_diff($keys, $user->grantedPermissions())) {
                 throw ValidationException::withMessages(['permissions' => 'Nome ou permissões não autorizados.']);
             }
@@ -542,6 +542,9 @@ final class WorkspacePilot
                         ->orWhereRaw('SUBSTR(slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX]);
                 })->lockForUpdate()->firstOrFail();
             abort_unless($role->permissions()->pluck('key')->diff($user->grantedPermissions())->isEmpty(), 403);
+            if (str_starts_with($role->slug, self::CUSTOM_ROLE_PREFIX)) {
+                abort_unless($role->permissions()->pluck('key')->diff(self::CUSTOM_PERMISSION_KEYS)->isEmpty(), 403);
+            }
             $links = DB::table('workspace_membership_roles')->where('tenant_id', $tenant)->where('user_id', $m->user_id);
             $currentRoleIds = (clone $links)->pluck('role_id');
             abort_if(DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')
