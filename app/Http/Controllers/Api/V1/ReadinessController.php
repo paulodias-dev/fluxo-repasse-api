@@ -14,6 +14,7 @@ final class ReadinessController extends Controller
         'users', 'roles', 'permissions', 'role_user', 'permission_role', 'auth_security_events', 'migrations',
         'workspace_memberships', 'workspace_profiles', 'workspace_membership_roles', 'workspace_member_invitations',
         'vehicle_catalog_brands', 'vehicle_catalog_models', 'vehicle_catalog_years', 'vehicle_catalog_prices',
+        'connection_reports', 'platform_operator_scopes', 'platform_scope_events', 'billing_webhook_daily_metrics',
     ];
 
     public function __invoke(): JsonResponse
