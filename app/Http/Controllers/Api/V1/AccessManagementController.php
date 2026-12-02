@@ -23,6 +23,7 @@ final class AccessManagementController extends Controller
         $actor = $request->user('api');
         $keys = $actor->grantedPermissions();
         $roles = Role::query()->where('tenant_id', TenantContext::requireId())
+            ->whereRaw('SUBSTR(slug, 1, 17) != ?', [\App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX])
             ->with('permissions:id,key')->withCount('users')->orderBy('name')->get()
             ->map(fn (Role $role) => [
                 'id' => $role->id, 'slug' => $role->slug, 'name' => $role->name,
@@ -43,6 +44,7 @@ final class AccessManagementController extends Controller
         // Somente papéis do tenant autenticado. Padrões funcionais protegidos;
         // cargos personalizados jamais afetam outra empresa.
         $tenantId = TenantContext::requireId();
+        if ($role && str_starts_with($role->slug, \App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX)) abort(403);
         if ($role && ((int) $role->tenant_id !== $tenantId ||
             in_array($role->slug, ['tenant_admin', 'tenant_user'], true))) {
             abort((int) $role->tenant_id === $tenantId ? 403 : 404);
@@ -55,6 +57,7 @@ final class AccessManagementController extends Controller
             'permissions' => ['required', 'array'],
             'permissions.*' => ['required', 'string', 'distinct', Rule::exists('permissions', 'key')],
         ]);
+        abort_if(isset($data['slug']) && str_starts_with($data['slug'], \App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX), 422);
         $actor = $request->user('api');
         $allowed = $actor->grantedPermissions();
         $requested = $data['permissions'];
@@ -124,6 +127,7 @@ final class AccessManagementController extends Controller
                 ->whereIn('id', $data['role_ids'])->with('permissions')->get();
             if ($selected->count() !== count($data['role_ids']) ||
                 $selected->contains(fn (Role $role) => $role->slug === 'platform_admin' ||
+                    str_starts_with($role->slug, \App\Services\WorkspacePilot::CUSTOM_ROLE_PREFIX) ||
                     $role->permissions->pluck('key')->diff($allowed)->isNotEmpty())) {
                 throw ValidationException::withMessages(['role_ids' => 'Um ou mais papéis não podem ser concedidos.']);
             }

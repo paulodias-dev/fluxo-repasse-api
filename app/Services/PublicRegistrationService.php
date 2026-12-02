@@ -221,7 +221,7 @@ final class PublicRegistrationService
         $actor = User::query()->where('tenant_id', $tenantId)->whereKey($actorId)->lockForUpdate()->first();
         $role = Role::query()->where('tenant_id', $tenantId)->whereKey($roleId)->lockForUpdate()->first();
         if (! $actor || ! WorkspaceMembershipRegistry::allowsPrimary($actor, $tenantId) ||
-            ! $role || $role->slug === 'platform_admin') {
+            ! $role || $role->slug === 'platform_admin' || str_starts_with($role->slug, WorkspacePilot::CUSTOM_ROLE_PREFIX)) {
             throw ValidationException::withMessages(['token' => 'O convite não está mais disponível.']);
         }
 
