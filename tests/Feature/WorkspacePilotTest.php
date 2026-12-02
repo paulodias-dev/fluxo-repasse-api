@@ -148,6 +148,11 @@ final class WorkspacePilotTest extends TestCase
         $this->assertNotNull($invite);
         $this->assertSame(1, DB::table('workspace_member_invitations')->where('tenant_id', $company)->count());
         \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\WorkspaceInvitationNotification::class, 1);
+        $this->withToken($token)->getJson('/api/v1/auth/workspaces')->assertOk()->assertJsonPath('external_invitations_enabled', true);
+        DB::table('workspace_member_invitations')->where('id', $invite->id)->update(['updated_at' => now()->subMinutes(6)]);
+        $this->withToken($token)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $email])->assertAccepted();
+        \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\WorkspaceInvitationNotification::class, 2);
+        $this->assertSame($invite->expires_at, DB::table('workspace_member_invitations')->where('id', $invite->id)->value('expires_at'));
         $otherToken = $this->login($other);
         $this->withToken($otherToken)->getJson('/api/v1/auth/workspaces/invitations')->assertOk()->assertJsonCount(0, 'data');
         $this->withToken($otherToken)->postJson('/api/v1/auth/workspaces/invitations/'.$invite->id.'/accept')->assertNotFound();
