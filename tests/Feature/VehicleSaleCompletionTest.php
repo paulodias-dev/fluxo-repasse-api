@@ -114,6 +114,14 @@ final class VehicleSaleCompletionTest extends TestCase
             ->assertJsonPath('data.sale_result_cents', 1350000)
             ->assertJsonPath('data.income_realized_cents', 50000)
             ->assertJsonPath('data.expense_realized_cents', 200000);
+        $this->withToken($token)->getJson('/api/v1/operations/native-bi?from=2026-11-01&to=2026-11-30')
+            ->assertOk()->assertJsonPath('data.sold_count', 1)->assertJsonPath('data.known_count', 1)
+            ->assertJsonPath('data.cost_cents', 3200000)->assertJsonPath('data.result_cents', 1350000)
+            ->assertJsonPath('data.roi_bps', 4219)->assertJsonPath('data.sale_margin_bps', 3000)
+            ->assertJsonPath('data.period_entries.expense_planned_cents', 30000)
+            ->assertJsonPath('data.period_entries.expense_realized_cents', 200000)
+            ->assertJsonPath('data.period_cash.sale_received_cents', 0)
+            ->assertJsonPath('data.period_cash.net_cents', -150000);
         $this->assertDatabaseCount('repasse_case_financial_entries', 3);
         $this->assertDatabaseHas('repasse_case_events', [
             'repasse_case_id' => $id, 'event_type' => 'case_sale_completed',

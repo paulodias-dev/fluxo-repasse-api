@@ -214,6 +214,7 @@ paths:
   /operations/native-bi:
     get:
       summary: Indicadores de vendas datadas, giro, resultado por tipo e repasses aprovados
+      description: Coorte por venda datada, ROI e margem em bps somente com denominador positivo, contagens conhecidas/desconhecidas, lançamentos por data efetiva, categorias realizadas (20 maiores + restante) e caixa declarado por período. Sem entradas compartilhadas recebidas; acertos legados omitidos no piloto secundário.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date } }
