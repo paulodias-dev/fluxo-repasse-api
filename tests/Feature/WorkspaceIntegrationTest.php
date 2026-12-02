@@ -44,7 +44,9 @@ final class WorkspaceIntegrationTest extends TestCase
         ])->assertCreated()->json('data.id');
         $this->assertDatabaseHas('repasse_case_financial_entries', ['id' => $entry, 'tenant_id' => $target, 'paid_by_user_id' => $user->id]);
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$new.'/evidence')->assertOk();
-        $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$new.'/partnerships')->assertOk();
+        $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name', 'Gratuito');
+        $this->withToken($secondary)->postJson('/api/v1/billing/checkout', ['plan_id' => 1])->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/platform/workspaces')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/connections')->assertForbidden();
         $this->assertSame($tenant->id, DB::table('users')->where('id', $user->id)->value('tenant_id'));

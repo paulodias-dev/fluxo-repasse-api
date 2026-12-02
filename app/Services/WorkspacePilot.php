@@ -33,6 +33,10 @@ final class WorkspacePilot
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.vehicle.lookup.catalog', 'api.v1.vehicle.lookup.quote', 'api.v1.vehicle.lookup.plate',
             'api.v1.operations.vehicles', 'api.v1.billing.overview',
+            'api.v1.cases.partnerships.index', 'api.v1.cases.events', 'api.v1.cases.fuel.index',
+            'api.v1.cases.tasks', 'api.v1.cases.checklist', 'api.v1.cases.notes',
+            'api.v1.cases.finance.entries.documents.attach', 'api.v1.cases.finance.entries.documents.detach',
+            'api.v1.cases.finance.entries.documents.download',
             'api.v1.cases.finance.summary', 'api.v1.cases.finance.entries',
             'api.v1.cases.finance.entries.store', 'api.v1.cases.finance.entries.show',
             'api.v1.cases.finance.entries.events', 'api.v1.cases.finance.report',
@@ -315,6 +319,12 @@ final class WorkspacePilot
                 && $issuerRole->where('r.tenant_id', $tenant)->where('r.slug', 'tenant_admin')->exists()
                 && (! $profile || ($profile->kind === 'company' && (int) $profile->owner_user_id === (int) $issuer->id)), 404);
             $role = DB::table('roles')->where('tenant_id', $tenant)->where('slug', 'tenant_user')->firstOrFail();
+            $issuerRoleId = (int) DB::table('roles')->where('tenant_id', $tenant)->where('slug', 'tenant_admin')->value('id');
+            $issuerPermissions = DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')
+                ->where('pr.role_id', $issuerRoleId)->pluck('p.key');
+            $recipientPermissions = DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')
+                ->where('pr.role_id', $role->id)->pluck('p.key');
+            abort_unless($issuerPermissions->contains('users.manage') && $recipientPermissions->diff($issuerPermissions)->isEmpty(), 404);
             $this->grant($user, $tenant, (int) $role->id, 'pilot_invitation');
             DB::table('workspace_member_invitations')->where('id', $invite->id)->update([
                 'state' => 'accepted', 'resolved_at' => now(), 'updated_at' => now(),

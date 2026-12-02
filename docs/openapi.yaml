@@ -6003,6 +6003,8 @@ components:
             roles:
               type: array
               items: { type: string }
+            workspace_mode: { type: string, enum: [primary, secondary] }
+            workspace_switching_enabled: { type: boolean }
             tenant_id: { type: integer, minimum: 1, description: ID da empresa da sessão autenticada }
             tenant:
               type: object
