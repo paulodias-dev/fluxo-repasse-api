@@ -333,9 +333,14 @@ final class WorkspacePilot
                 'resolved_by_id' => null, 'updated_at' => $now,
             ];
             if ($row) {
-                // An active invitation is not silently extended by retries.
+                // Allow an explicit resend after five minutes, without extending the expiry.
                 if ($row->state === 'pending' && $row->email_hash === $hash
-                    && $now->lt(\Illuminate\Support\Carbon::parse($row->expires_at))) return null;
+                    && $now->lt(\Illuminate\Support\Carbon::parse($row->expires_at))) {
+                    if ($now->lt(\Illuminate\Support\Carbon::parse($row->updated_at)->addMinutes(5))) return null;
+                    DB::table('workspace_member_invitations')->where('id', $row->id)->update(['updated_at' => $now]);
+                    $this->audit($tenant, (int) ($recipient?->id ?? $user->id), (int) $user->id, 'workspace_pilot_invite_resent');
+                    return (string) DB::table('tenants')->where('id', $tenant)->value('name');
+                }
                 DB::table('workspace_member_invitations')->where('id', $row->id)->update($values);
             } else {
                 DB::table('workspace_member_invitations')->insert($values + [

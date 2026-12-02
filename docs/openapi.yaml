@@ -1190,6 +1190,7 @@ paths:
                   pilot_only: { type: boolean }
                   can_manage_members: { type: boolean }
                   can_manage_roles: { type: boolean }
+                  external_invitations_enabled: { type: boolean, description: Indica suporte a convites anteriores ao cadastro }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: Vínculo atual não disponível }
     post:
