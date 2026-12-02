@@ -80,6 +80,7 @@ final class VehicleCashController extends Controller
             $vehicle=TenantDB::table('repasse_cases')->where('id',$case)->lockForUpdate()->firstOrFail();
             $previous=TenantDB::table('vehicle_cash_movements')->where('request_key',$data['request_key'])->first();
             if($previous){abort_unless(hash_equals($previous->intent_sha256,$digest),409,'Chave usada em outra operação.');return [(int)$previous->id,false];}
+            \App\Services\VehicleSociety::assertMutable(TenantContext::requireId(),$case);
             $counterparty=isset($data['counterparty_user_id'])?(int)$data['counterparty_user_id']:null;
             if($counterparty!==null){
                 $tenant=TenantContext::requireId();
@@ -130,6 +131,7 @@ final class VehicleCashController extends Controller
             TenantDB::table('repasse_cases')->where('id',$case)->lockForUpdate()->firstOrFail();
             $row=TenantDB::table('vehicle_cash_movements')->where('repasse_case_id',$case)->where('id',$movement)->lockForUpdate()->firstOrFail();
             if($row->reversed_at!==null){abort_unless($row->reverse_reason===$reason,409);return;}
+            \App\Services\VehicleSociety::assertMutable(TenantContext::requireId(),$case);
             if($row->entry_id!==null) \App\Services\VehicleSociety::assertNoReimbursement(TenantContext::requireId(),$case,(int)$row->entry_id);
             TenantDB::table('vehicle_cash_movements')->where('id',$movement)->update(['reversed_at'=>now(),'reversed_by'=>$request->user('api')->id,'reverse_reason'=>$reason,'updated_at'=>now()]);
             if($row->entry_id!==null){

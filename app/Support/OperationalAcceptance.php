@@ -22,7 +22,7 @@ final class OperationalAcceptance
             'role_user', 'auth_security_events',
         ],
         'workspaces' => ['workspace_memberships','workspace_membership_roles','workspace_profiles','workspace_member_invitations'],
-        'cash_society' => ['vehicle_cash_movements','vehicle_society_agreements','vehicle_society_members','vehicle_society_movements'],
+        'cash_society' => ['vehicle_cash_movements','vehicle_society_agreements','vehicle_society_members','vehicle_society_movements','vehicle_society_closeouts','vehicle_society_closeout_members'],
         'billing' => ['saas_plans','saas_subscriptions','saas_charges','saas_gateways','saas_commercial_settings','saas_billing_audits'],
         'platform_security' => ['platform_mfa_credentials','platform_mfa_grants'],
         'registry' => [
@@ -89,6 +89,7 @@ final class OperationalAcceptance
         '2026_12_02_180000_create_vehicle_societies',
         '2026_12_02_200000_add_billing_contract_snapshots',
         '2026_12_02_220000_create_platform_mfa',
+        '2026_12_02_230000_create_society_closeouts',
     ];
 
     public function inspect(): array

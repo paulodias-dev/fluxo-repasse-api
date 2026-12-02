@@ -32,6 +32,11 @@ final class VehicleSociety
         $totals=DB::table('repasse_case_financial_entries')->where('tenant_id',$vehicle->tenant_id)->where('repasse_case_id',$vehicle->id)->whereNull('voided_at')->where('status','realized')->selectRaw('kind, SUM(amount_cents) AS total')->groupBy('kind')->pluck('total','kind');
         return (int)$vehicle->sale_amount_cents+(int)($totals['income']??0)-(int)$vehicle->purchase_amount_cents-(int)($totals['expense']??0);
     }
+    public static function assertMutable(int $tenant,int $case):void
+    {
+        if(DB::table('vehicle_society_closeouts')->where('tenant_id',$tenant)->where('vehicle_id',$case)->whereIn('state',['pending','confirmed','reopening'])->exists())
+            throw ValidationException::withMessages(['society'=>'Cancele ou reabra o acerto societário com consentimento antes de alterar a operação.']);
+    }
     public static function assertNoReimbursement(int $tenant,int $case,int $entry):void
     {
         if(DB::table('vehicle_society_movements')->where('tenant_id',$tenant)->where('vehicle_id',$case)->where('entry_id',$entry)->where('kind','reimbursement')->whereIn('state',['pending','confirmed'])->exists())

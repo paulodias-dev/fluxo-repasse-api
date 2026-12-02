@@ -21,6 +21,7 @@ final class CaseOperations
             WorkspacePilot::guardSecondaryWrite($actor);
         }
         $row = TenantDB::table('repasse_cases')->where('id', $case)->lockForUpdate()->firstOrFail();
+        VehicleSociety::assertMutable((int)$row->tenant_id,$case);
         if ($row->status !== 'draft') {
             throw ValidationException::withMessages(['status' => 'Reabra o dossiê para alterar seus registros.']);
         }

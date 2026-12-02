@@ -63,6 +63,7 @@ final class VehicleSocietyController extends Controller
         $versions=$history->orderByDesc('version')->paginate(20,['*'],'history_page')->through($format);
         return $this->reply(['history'=>$versions,'vehicle_id'=>(int)$v->id,'title'=>$v->title,'owner'=>$owner,'actor_id'=>(int)$u->id,'eligible'=>$eligible,'active'=>$format($active),'pending'=>$format($pending),'balances'=>$balances,
             'movements'=>$mov->select('id','agreement_id','member_id','created_by','entry_id','kind','amount_cents','effective_on','state','reason','reversal_requested_by','reversal_reason','reversed_at')->orderByDesc('id')->paginate(30),
+            'closeout'=>\App\Services\SocietyCloseout::visible($v,(int)$u->id,$owner),
             'result_is_cash'=>false]);
     }
     public function costs(Request $r,int $vehicle):JsonResponse{
@@ -85,6 +86,7 @@ final class VehicleSocietyController extends Controller
             $rows=collect($d['members'])->map(fn($row)=>['user_id'=>(int)$row['user_id'],'share_bps'=>isset($row['share_bps'])?(int)$row['share_bps']:null,'agreed_capital_cents'=>isset($row['agreed_capital_cents'])?(int)$row['agreed_capital_cents']:null])->sortBy('user_id')->values()->all();$hash=hash('sha256',json_encode([$vehicle,$d['mode'],$rows],JSON_THROW_ON_ERROR));
             $old=DB::table('vehicle_society_agreements')->where('tenant_id',$v->tenant_id)->where('request_key',$d['request_key'])->first();
             if($old){abort_unless(hash_equals($old->intent_sha256,$hash),409);return (int)$old->id;}
+            Society::assertMutable((int)$v->tenant_id,$vehicle);
             abort_unless($v->status==='draft',422);
             abort_if(Society::agreements($v)->where('state','pending')->exists(),409,'Existe acordo aguardando aceite.');
             abort_if(DB::table('repasse_case_partnerships')->where('tenant_id',$v->tenant_id)->where('repasse_case_id',$vehicle)->exists(),422,'Regularize a parceria legada antes de ativar sociedade.');
@@ -132,6 +134,7 @@ final class VehicleSocietyController extends Controller
             abort_unless(Society::members($a)->where('user_id',$member)->exists(),422);
             $hash=hash('sha256',json_encode([$vehicle,$member,$d['kind'],(int)$d['amount_cents'],$d['effective_on'],trim($d['reason']),$d['entry_id']??null],JSON_THROW_ON_ERROR));
             $old=DB::table('vehicle_society_movements')->where('tenant_id',$v->tenant_id)->where('request_key',$d['request_key'])->first();if($old){abort_unless(hash_equals($old->intent_sha256,$hash),409);return (int)$old->id;}
+            Society::assertMutable((int)$v->tenant_id,$vehicle);
             abort_unless(mb_strlen(trim($d['reason']))>=5,422);
             $row=['tenant_id'=>$v->tenant_id,'vehicle_id'=>$vehicle,'agreement_id'=>$a->id,'member_id'=>$member,'created_by'=>$u->id,'entry_id'=>$d['entry_id']??null,'kind'=>$d['kind'],'amount_cents'=>(int)$d['amount_cents'],'effective_on'=>$d['effective_on'],'reason'=>trim($d['reason']),'request_key'=>$d['request_key'],'intent_sha256'=>$hash,'state'=>'pending','created_at'=>now(),'updated_at'=>now()];
             $this->validateMovement($v,(object)$row);
@@ -157,6 +160,7 @@ final class VehicleSocietyController extends Controller
         DB::transaction(function()use($u,$d,$vehicle,$movement){
             $v=$this->vehicle($vehicle,true);$row=Society::movements($v)->where('id',$movement)->lockForUpdate()->firstOrFail();
             abort_unless((int)$row->member_id===(int)$u->id,404);abort_unless($row->state==='pending',409);
+            Society::assertMutable((int)$v->tenant_id,$vehicle);
             if($d['accept'])$this->validateMovement($v,$row);
             Society::movements($v)->where('id',$movement)->update(['state'=>$d['accept']?'confirmed':'declined','decided_at'=>now(),'updated_at'=>now()]);
         },3);return $this->reply(['accepted'=>$d['accept']]);
@@ -167,6 +171,7 @@ final class VehicleSocietyController extends Controller
             $v=$this->vehicle($vehicle,true);$row=Society::movements($v)->where('id',$movement)->lockForUpdate()->firstOrFail();$owner=$this->owner($u,$v);
             abort_unless(mb_strlen(trim($d['reason']))>=5,422);
             abort_unless($owner||(int)$row->member_id===(int)$u->id,404);abort_unless($row->state==='confirmed',409);
+            Society::assertMutable((int)$v->tenant_id,$vehicle);
             if($row->reversal_requested_by===null){Society::movements($v)->where('id',$movement)->update(['reversal_requested_by'=>$u->id,'reversal_requested_at'=>now(),'reversal_reason'=>trim($d['reason']),'updated_at'=>now()]);if((int)$row->created_by!==(int)$row->member_id){$this->access->notify($owner?(int)$row->member_id:(int)$v->created_by,'society_reversal',['vehicle_id'=>$vehicle,'movement_id'=>$movement]);return;}}
             else abort_unless((int)$row->reversal_requested_by!==(int)$u->id||(int)$row->created_by===(int)$row->member_id,409,'Aguardando outra parte.');
             if($row->kind==='contribution'){$base=Society::movements($v)->where('member_id',$row->member_id)->where('state','confirmed');$balance=(int)(clone $base)->where('kind','contribution')->sum('amount_cents')-(int)(clone $base)->where('kind','capital_return')->sum('amount_cents');abort_if($balance<(int)$row->amount_cents,422,'Estorne restituições antes do aporte.');}
