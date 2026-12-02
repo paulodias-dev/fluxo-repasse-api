@@ -76,6 +76,35 @@ final class NativeCompletionTest extends TestCase
         $this->postJson($url,$data)->assertOk();
     }
 
+    public function test_fcm_delivery_is_generic_and_cursor_prevents_duplicates(): void
+    {
+        [$a,$jwt] = $this->account();
+        $path=tempnam(sys_get_temp_dir(),'fcm-test-');
+        try {
+            $key=openssl_pkey_new(['private_key_bits'=>2048,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
+            openssl_pkey_export($key,$pem);
+            file_put_contents($path,json_encode(['type'=>'service_account','project_id'=>'qa-fixture-project','client_email'=>'qa@example.test','private_key'=>$pem]));
+            config()->set('services.fcm.enabled',true);
+            config()->set('services.fcm.project_id','qa-fixture-project');
+            config()->set('services.fcm.credentials_path',$path);
+            $device=(string)\Illuminate\Support\Str::uuid();
+            $token=str_repeat('qa-fcm-fixture-',5);
+            $this->withToken($jwt)->postJson('/api/v1/mobile/devices',['device_id'=>$device,'platform'=>'android','push_token'=>$token,'consent'=>true,'renew_consent'=>true])->assertOk();
+            DB::table('collab_notifications')->insert(['recipient_id'=>$a->id,'type'=>'new_message','data'=>json_encode(['body'=>'private-fixture-text']),'created_at'=>now()]);
+            Http::fake([
+                'https://oauth2.googleapis.com/token'=>Http::response(['access_token'=>'qa-oauth-token'],200),
+                'https://fcm.googleapis.com/*'=>Http::response(['name'=>'projects/qa-fixture-project/messages/qa'],200),
+            ]);
+            $service=app(\App\Services\FcmPushDelivery::class);
+            $this->assertSame(1,$service->run()['accepted']);
+            Http::assertSent(fn($request)=>str_contains($request->url(),'fcm.googleapis.com') && $request['message']['token']===$token && !str_contains($request->body(),'private-fixture-text'));
+            $this->assertSame(0,$service->run()['attempted']);
+            $this->deleteJson('/api/v1/mobile/devices/all')->assertOk();
+            DB::table('collab_notifications')->insert(['recipient_id'=>$a->id,'type'=>'new_message','data'=>'{}','created_at'=>now()]);
+            $this->assertSame(0,$service->run()['attempted']);
+        } finally { @unlink($path); }
+    }
+
     public function test_push_is_opt_in_private_and_revocable_by_owner_only(): void
     {
         config()->set('services.expo_push.enabled', true);

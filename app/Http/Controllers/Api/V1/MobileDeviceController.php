@@ -35,7 +35,7 @@ final class MobileDeviceController extends Controller
             $hash = hash('sha256',$data['push_token']);
             $device = strtolower($data['device_id']);
             $existing = DB::table('fcm_devices')->where('device_id',$device)->lockForUpdate()->first();
-            abort_if($existing && (int)$existing->user_id !== (int)$actor->id && !hash_equals($existing->token_hash,$hash),409,'Instalação incompatível.');
+            abort_if($existing && $existing->revoked_at === null && \Illuminate\Support\Carbon::parse($existing->expires_at)->isFuture() && (int)$existing->user_id !== (int)$actor->id && !hash_equals($existing->token_hash,$hash),409,'Instalação incompatível.');
             $byToken = DB::table('fcm_devices')->where('token_hash',$hash)->lockForUpdate()->first();
             if ($byToken && $byToken->device_id !== $device) abort(409,'Instalação incompatível.');
             $same = $existing && $existing->revoked_at === null && (int)$existing->user_id === (int)$actor->id && (int)$existing->auth_version === (int)$actor->auth_version && \Illuminate\Support\Carbon::parse($existing->expires_at)->isFuture();
