@@ -56,6 +56,7 @@ final class PrivacyProfileClosure
                 ->where('created_by', $user->id)->where('status', 'draft')->whereNull('admin_deleted_at')->exists()) {
                 $blockers[] = 'active_owned_vehicles';
             }
+            if(DB::table('vehicle_society_members as m')->join('vehicle_society_agreements as a',function($j){$j->on('a.id','=','m.agreement_id')->on('a.tenant_id','=','m.tenant_id');})->where('m.user_id',$user->id)->whereIn('a.state',['pending','active'])->exists())$blockers[]='society_rights_require_settlement';
             if ($user->avatar_path !== null) { $blockers[] = 'private_avatar_requires_verified_removal'; }
             if (DB::table('social_accounts')->where('user_id', $user->id)->where('provider', 'apple')
                 ->whereNull('apple_revoked_at')->exists()) { $blockers[] = 'apple_revocation_required'; }

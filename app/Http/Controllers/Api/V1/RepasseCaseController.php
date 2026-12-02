@@ -202,6 +202,7 @@ final class RepasseCaseController extends Controller
         if (! $vehicle) {
             abort(404);
         }
+        \App\Services\VehicleSociety::assertMutable((int)$vehicle->tenant_id,$case);
         if ($vehicle->status !== 'draft') {
             throw ValidationException::withMessages([
                 'status' => 'Veículo já concluído. Reabra para editar.',
@@ -582,6 +583,7 @@ final class RepasseCaseController extends Controller
                     $profileUpdates[$field] = $data[$field];
                 }
             }
+            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id,$case);
             \App\Services\VehicleCashLedger::assertProfileChange($case, array_keys($profileUpdates));
             // Do not allow edits that contradict existing active full/partial fill-ups.
             $this->fuelTracking->validateVehicleProfileChange($case, $current, $profileUpdates);

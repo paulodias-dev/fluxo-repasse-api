@@ -99,6 +99,7 @@ final class SharedVehicleController extends Controller
             $vehicle = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                 ->where('tenant_id', $grant->owner_tenant_id)->whereNull('admin_deleted_at')
                 ->lockForUpdate()->firstOrFail();
+            \App\Services\VehicleSociety::assertMutable((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
             abort_unless($vehicle->status === 'draft', 422);
             DB::table('repasse_cases')->where('id', $vehicle->id)->update([
                 ...$data, 'updated_by' => $request->user('api')->id, 'updated_at' => now(),
@@ -136,6 +137,7 @@ final class SharedVehicleController extends Controller
             $this->access->grant($request, (int) $grant->id, true);
             $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                 ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
+            \App\Services\VehicleSociety::assertMutable((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
             abort_unless($case->status === 'draft', 422);
             if (! empty($data['paid_by_user_id'])) {
                 $this->access->financialPayer(
@@ -241,7 +243,8 @@ final class SharedVehicleController extends Controller
                 $this->access->grant($request, (int) $grant->id, true);
                 $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                     ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
-                abort_unless($case->status === 'draft', 422);
+                \App\Services\VehicleSociety::assertMutable((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
+            abort_unless($case->status === 'draft', 422);
                 if($data['document_type']==='foto_veiculo' && str_starts_with($file->getMimeType(),'image/')) \App\Services\CompanyPlan::checkTenant((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
                 $id = DB::table('repasse_case_evidence')->insertGetId([
                     'tenant_id' => $grant->owner_tenant_id, 'repasse_case_id' => $grant->vehicle_id,

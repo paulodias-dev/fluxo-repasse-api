@@ -109,6 +109,38 @@ final class CrossTenantCollaborationTest extends TestCase
         $this->assertSame([1=>-34,2=>-33,3=>-33], \App\Services\VehicleSociety::allocate(-100,[1=>1,2=>1,3=>1]));
     }
 
+    public function test_final_society_closeout_requires_full_cash_and_unanimous_consent(): void
+    {
+        [$owner,$jwt]=$this->account();[$partner,$other]=$this->account();[$outsider,$outside]=$this->account();
+        $case=$this->vehicle($jwt);$base="/api/v1/societies/$case";
+        $invite=$this->invite($jwt,$case,$partner->email,true,true);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond",['accept'=>true])->assertOk();
+        $agreement=$this->withToken($jwt)->postJson("$base/agreements",['mode'=>'equal','request_key'=>(string)Str::uuid(),'members'=>[['user_id'=>$owner->id],['user_id'=>$partner->id]]])->assertCreated()->json('data.agreement_id');
+        $this->withToken($other)->postJson("$base/agreements/$agreement/respond",['accept'=>true])->assertOk();
+        $this->withToken($jwt)->getJson("$base/closeout/preview")->assertUnprocessable();
+        DB::table('repasse_cases')->where('id',$case)->update(['status'=>'archived','operational_status'=>'sold','sale_amount_cents'=>2500000,'sold_on'=>now()->toDateString()]);
+        $this->withToken($jwt)->getJson("$base/closeout/preview")->assertUnprocessable();
+        foreach(['purchase'=>2000000,'sale'=>2500000] as $source=>$amount){
+            $this->withToken($jwt)->postJson("/api/v1/repasse-cases/$case/finance/cash",['source'=>$source,'amount_cents'=>$amount,'effective_on'=>now()->toDateString(),'request_key'=>(string)Str::uuid()])->assertCreated();
+        }
+        $preview=$this->withToken($jwt)->getJson("$base/closeout/preview")->assertOk()->assertJsonPath('data.snapshot.result_cents',500000)->json('data');
+        $this->withToken($outside)->getJson("$base/closeout/preview")->assertNotFound();
+        $body=['expected_sha256'=>$preview['sha256'],'reason'=>'Acerto externo confirmado','request_key'=>(string)Str::uuid(),'external_settlement_acknowledged'=>true];
+        $id=$this->withToken($jwt)->postJson("$base/closeout",$body)->assertCreated()->json('data.closeout_id');
+        $this->withToken($jwt)->postJson("$base/closeout",$body)->assertCreated()->assertJsonPath('data.closeout_id',$id);
+        $this->withToken($outside)->postJson("$base/closeout/$id/respond",['accept'=>true,'external_settlement_acknowledged'=>true])->assertNotFound();
+        $this->withToken($other)->getJson($base)->assertOk()->assertJsonCount(1,'data.closeout.lines')->assertJsonPath('data.closeout.lines.0.net_cents',250000);
+        $this->withToken($other)->postJson("$base/closeout/$id/respond",['accept'=>true])->assertUnprocessable();
+        $this->withToken($other)->postJson("$base/closeout/$id/respond",['accept'=>true,'external_settlement_acknowledged'=>true])->assertOk();
+        $this->withToken($jwt)->getJson($base)->assertJsonPath('data.closeout.state','confirmed');
+        $cashId=DB::table('vehicle_cash_movements')->where('repasse_case_id',$case)->where('source','sale')->value('id');
+        $this->withToken($jwt)->postJson("/api/v1/repasse-cases/$case/finance/cash/$cashId/reverse",['reason'=>'Revisar acerto'])->assertUnprocessable();
+        $this->withToken($jwt)->postJson("$base/closeout/$id/reopen",['accept'=>true,'reason'=>'Revisar acerto externo'])->assertOk();
+        $this->withToken($other)->postJson("$base/closeout/$id/reopen",['accept'=>true])->assertOk();
+        $this->withToken($jwt)->getJson($base)->assertJsonPath('data.closeout.state','reversed');
+        $this->withToken($jwt)->postJson("/api/v1/repasse-cases/$case/finance/cash/$cashId/reverse",['reason'=>'Revisar acerto'])->assertOk();
+    }
+
     public function test_friendship_requires_consent_and_does_not_grant_vehicle_access(): void
     {
         [$a, $jwtA] = $this->account();
