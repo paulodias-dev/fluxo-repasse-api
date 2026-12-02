@@ -217,34 +217,40 @@ final class OperationsCenterController extends Controller
     {
         $data = $request->validate(['entity' => ['required', Rule::in(['cases', 'tasks'])]]);
         $entity = $data['entity'];
+        // Build the scoped query while session.current still owns the verified tenant.
+        // Laravel streams the body after middleware cleanup; never recreate context there.
+        $query = $entity === 'cases'
+            ? TenantDB::table('repasse_cases')->select('id', 'title', 'status', 'created_at', 'updated_at')
+            : TenantDB::table('repasse_case_tasks as t')
+                ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+                ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
+                ->select('t.id', 'c.title as case_title', 't.title', 't.status',
+                    't.priority', 't.due_on', 'u.name as assignee_name');
 
-        return response()->streamDownload(function () use ($entity): void {
+        return response()->streamDownload(function () use ($entity, $query): void {
             $stream = fopen('php://output', 'wb');
-            if ($entity === 'cases') {
-                fputcsv($stream, ['ID', 'Título', 'Status', 'Criado em', 'Atualizado em'], ';');
-                TenantDB::table('repasse_cases')->whereNull('admin_deleted_at')->select('id', 'title', 'status', 'created_at', 'updated_at')
-                    ->orderBy('id')->chunkById(250, function ($rows) use ($stream): void {
+            try {
+                if ($entity === 'cases') {
+                    fputcsv($stream, ['ID', 'Título', 'Status', 'Criado em', 'Atualizado em'], ';', '"', '');
+                    $query->chunkById(250, function ($rows) use ($stream): void {
                         foreach ($rows as $row) {
                             fputcsv($stream, [$row->id, $this->safe($row->title),
-                                $row->status, $row->created_at, $row->updated_at], ';');
+                                $row->status, $row->created_at, $row->updated_at], ';', '"', '');
                         }
                     });
-            } else {
-                fputcsv($stream, ['ID', 'Dossiê', 'Tarefa', 'Status', 'Prioridade', 'Prazo', 'Responsável'], ';');
-                TenantDB::table('repasse_case_tasks as t')
-                    ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
-                    ->leftJoinSub(\App\Services\WorkspaceAssignees::query(), 'u', 'u.id', '=', 't.assigned_to')
-                    ->select('t.id', 'c.title as case_title', 't.title', 't.status',
-                        't.priority', 't.due_on', 'u.name as assignee_name')
-                    ->orderBy('t.id')->chunkById(250, function ($rows) use ($stream): void {
+                } else {
+                    fputcsv($stream, ['ID', 'Dossiê', 'Tarefa', 'Status', 'Prioridade', 'Prazo', 'Responsável'], ';', '"', '');
+                    $query->chunkById(250, function ($rows) use ($stream): void {
                         foreach ($rows as $row) {
                             fputcsv($stream, [$row->id, $this->safe($row->case_title),
                                 $this->safe($row->title), $row->status, $row->priority,
-                                $row->due_on, $this->safe($row->assignee_name)], ';');
+                                $row->due_on, $this->safe($row->assignee_name)], ';', '"', '');
                         }
                     }, 't.id', 'id');
+                }
+            } finally {
+                fclose($stream);
             }
-            fclose($stream);
         }, "repasse-{$entity}-".now()->format('Ymd').'.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Cache-Control' => 'no-store, private',
