@@ -11,12 +11,32 @@ final class CompanyPlan
 {
     public static function current(): ?object
     {
-        $tenant = TenantContext::requireId();
-        $paid = DB::table('saas_subscriptions')->where('tenant_id', $tenant)
-            ->where(function ($q) {
-                $q->where('environment','production')->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true));
-            })->where('paid_until', '>', now())->latest('created_at')->value('plan_id');
-        $id = $paid ?? DB::table('tenants')->where('id', $tenant)->value('saas_plan_id');
+        return self::forTenant(TenantContext::requireId());
+    }
+
+    public static function paid(int $tenant)
+    {
+        return DB::table('saas_subscriptions')->where('tenant_id',$tenant)
+            ->where(function($q) {
+                $q->where('environment','production');
+                if(app()->environment(['local','testing'])) $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
+            })->where('paid_until','>',now())->orderByDesc('created_at')->orderByDesc('id');
+    }
+
+    public static function forTenant(int $tenant): ?object
+    {
+        $paid=self::paid($tenant)->first();
+        if($paid){
+            $plan=DB::table('saas_plans')->find($paid->plan_id);
+            if($paid->snapshot_at!==null){
+                $plan->name=$paid->plan_name_snapshot;
+                $plan->vehicle_limit=$paid->vehicle_limit_snapshot;
+                $plan->photo_limit=$paid->photo_limit_snapshot;
+            }
+            $plan->monthly_cents=$paid->monthly_cents;
+            return $plan;
+        }
+        $id = DB::table('tenants')->where('id', $tenant)->value('saas_plan_id');
         if ($id === null && DB::table('tenants')->where('id',$tenant)->value('saas_managed')) {
             return DB::table('saas_plans')->where('default_free',true)->firstOrFail();
         }
@@ -37,11 +57,19 @@ final class CompanyPlan
 
     public static function check(?int $case = null): void
     {
-        $plan = self::current();
+        self::checkTenant(TenantContext::requireId(),$case);
+    }
+
+    // Only for server-derived tenant IDs from an authorized vehicle/grant.
+    // Caller must hold the tenant lock (vehicle creation) or case lock (photos).
+    public static function checkTenant(int $tenant, ?int $case=null):void
+    {
+        $plan = self::forTenant($tenant);
         $key = $case === null ? 'vehicle_limit' : 'photo_limit';
         $limit = $plan?->{$key};
         if ($limit === null) return;
-        $used = $case === null ? self::vehicles() : self::photos($case);
+        $used = $case === null ? DB::table('repasse_cases')->where('tenant_id',$tenant)->whereNull('admin_deleted_at')->where('status','draft')->whereNull('sold_on')->count()
+            : DB::table('repasse_case_evidence')->where('tenant_id',$tenant)->where('repasse_case_id',$case)->where('document_type','foto_veiculo')->where('mime','like','image/%')->whereNull('archived_at')->count();
         if ($used >= $limit) {
             throw new HttpResponseException(response()->json([
                 'message' => 'Limite do plano atingido.', 'code' => 'plan_limit_reached',

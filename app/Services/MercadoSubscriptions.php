@@ -48,8 +48,10 @@ final class MercadoSubscriptions
         $type=$request->input('type');
         if ($type === 'subscription_preapproval') {
             $remote=self::call($env,'get','/preapproval/'.$id);
-            DB::table('saas_subscriptions')->where('environment',$env)->where('provider_id',$id)
-                ->where('id',$remote['external_reference'] ?? '')->update(['status'=>$remote['status'],'updated_at'=>now()]);
+            abort_unless(in_array($remote['status']??null,['pending','authorized','paused','cancelled'],true),422);
+            $q=DB::table('saas_subscriptions')->where('environment',$env)->where('provider_id',$id)->where('id',$remote['external_reference']??'');
+            if($remote['status']!=='cancelled')$q->whereNotIn('status',['cancelled','expired']);
+            $q->update(['status'=>$remote['status'],'updated_at'=>now()]);
             return;
         }
         if ($type !== 'subscription_authorized_payment' && $type !== 'payment') return;
@@ -58,12 +60,20 @@ final class MercadoSubscriptions
             $invoiceId=$list['results'][0]['id'] ?? null;
             if (! $invoiceId) return;
         } else $invoiceId=$id;
-        $invoice=self::call($env,'get','/authorized_payments/'.rawurlencode((string)$invoiceId));
+        self::reconcileInvoice($env,(string)$invoiceId);
+    }
+
+    public static function reconcileInvoice(string $env,string $invoiceId,?string $expectedSubscription=null):void
+    {
+        abort_unless(preg_match('/^[a-zA-Z0-9-]{1,128}$/D',$invoiceId),422);
+        $invoice=self::call($env,'get','/authorized_payments/'.rawurlencode($invoiceId));
         $pid=$invoice['payment']['id'] ?? null;
-        if (! $pid) return;
-        DB::transaction(function () use ($env,$invoice,$pid) {
+        if (!$pid){abort_if($expectedSubscription!==null,422,'Cobrança não vinculada a pagamento.');return;}
+        abort_unless(!empty($invoice['preapproval_id']),422);
+        DB::transaction(function () use ($env,$invoice,$pid,$invoiceId,$expectedSubscription) {
             $sub=DB::table('saas_subscriptions')->where('environment',$env)
                 ->where('provider_id',$invoice['preapproval_id'])->lockForUpdate()->first();
+            if($expectedSubscription!==null)abort_unless($sub && $sub->id===$expectedSubscription,404);
             if (! $sub) {
                 // A notificação pode chegar antes da resposta de criação.
                 $agreement=self::call($env,'get','/preapproval/'.rawurlencode($invoice['preapproval_id']));
@@ -81,10 +91,14 @@ final class MercadoSubscriptions
                 abort_unless(!empty($invoice['debit_date']),422);
                 $until=CarbonImmutable::parse($invoice['debit_date'])->utc()->addMonthNoOverflow();
             }
-            DB::table('saas_charges')->upsert([['environment'=>$env,'provider_id'=>(string)$pid,
+            $previous=DB::table('saas_charges')->where('environment',$env)->where('provider_id',(string)$pid)->first();
+            abort_if($previous && $previous->subscription_id!==$sub->id,409);
+            $refunded=(int)round(((float)($payment['transaction_amount_refunded']??0))*100);
+            abort_unless($refunded>=0&&$refunded<=$amount,422);
+            DB::table('saas_charges')->upsert([['environment'=>$env,'provider_id'=>(string)$pid,'invoice_id'=>$invoiceId,'refunded_cents'=>$refunded,
                 'subscription_id'=>$sub->id,'tenant_id'=>$sub->tenant_id,'status'=>$payment['status'],
                 'amount_cents'=>$amount,'paid_until'=>$until,'created_at'=>now(),'updated_at'=>now()]],
-                ['environment','provider_id'],['status','paid_until','updated_at']);
+                ['environment','provider_id'],['status','paid_until','invoice_id','refunded_cents','updated_at']);
             DB::table('saas_subscriptions')->where('id',$sub->id)->update([
                 'paid_until'=>DB::table('saas_charges')->where('subscription_id',$sub->id)->max('paid_until'),'updated_at'=>now(),
             ]);

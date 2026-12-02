@@ -11,6 +11,7 @@ Route::post('v1/billing/notifications/{environment}', [Company::class,'webhook']
     ->whereIn('environment',['test','production']);
 Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->group(function () {
     Route::get('billing/overview',[Company::class,'overview'])->name('api.v1.billing.overview');
+    Route::get('billing/history',[Company::class,'history'])->name('api.v1.billing.history');
     Route::post('billing/checkout',[Company::class,'checkout'])->middleware('throttle:repasse-admin-write');
     Route::post('billing/subscriptions/{subscription}/cancel',[Company::class,'cancel'])->middleware('throttle:repasse-admin-write');
     Route::prefix('platform')->middleware([PlatformOperator::class,'throttle:repasse-admin-write'])->group(function () {
@@ -26,6 +27,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('companies',[Platform::class,'companies']);
         Route::put('companies/{company}/plan',[Platform::class,'migrateCompany']);
         Route::get('companies/{company}/billing',[Platform::class,'ledger']);
+        Route::get('billing/audit',[Platform::class,'audit']);
+        Route::post('companies/{company}/billing/{subscription}/reconcile',[Platform::class,'reconcile']);
         Route::get('gateways',[Platform::class,'gateways']);
         Route::get('vehicles',[Vehicles::class,'index']);
         Route::get('vehicles/{vehicle}/image',[Vehicles::class,'image']);

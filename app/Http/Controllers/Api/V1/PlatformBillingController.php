@@ -70,14 +70,20 @@ final class PlatformBillingController
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
             'available'=>'required|boolean']);
+        return DB::transaction(function()use($request,$v,$plan){
+        $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
         else {
-            $row = DB::table('saas_plans')->find($plan);
+            $row = DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->first();
+            $before=(array)$row;
             abort_unless($row,404);
             abort_if($row->default_free && ($v['monthly_cents'] || ! $v['available']),422,'O plano inicial deve ser gratuito e disponível.');
             DB::table('saas_plans')->where('id',$plan)->update($v);
         }
-        return response()->json(DB::table('saas_plans')->find($plan));
+        $after=DB::table('saas_plans')->find($plan);
+        \App\Services\BillingAudit::record($request,'plan_saved','plan',(string)$plan,$before,(array)$after,'Alteração de catálogo');
+        return response()->json($after);
+        });
     }
 
     public function impact(Request $request, int $plan)
@@ -121,7 +127,12 @@ final class PlatformBillingController
         $v=$request->validate(['plan_id'=>'required|integer|exists:saas_plans,id']);
         abort_unless(DB::table('saas_plans')->where('id',$v['plan_id'])->where('monthly_cents',0)->where('available',true)->exists(),422);
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        DB::table('tenants')->where('id',$company)->update(['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']]);
+        DB::transaction(function()use($request,$company,$v){
+            $before=DB::table('tenants')->where('id',$company)->lockForUpdate()->first(['saas_managed','saas_plan_id']);
+            abort_unless($before,404);
+            DB::table('tenants')->where('id',$company)->update(['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']]);
+            \App\Services\BillingAudit::record($request,'company_plan_changed','tenant',(string)$company,(array)$before,['saas_managed'=>true,'saas_plan_id'=>$v['plan_id']],'Alteração de plano base');
+        });
         return response()->noContent();
     }
 
@@ -134,7 +145,7 @@ final class PlatformBillingController
     {
         $v=$request->validate(['token'=>'sometimes|required|string|max:1024','secret'=>'sometimes|required|string|max:1024',
             'return_url'=>'sometimes|required|url:https|max:255','active'=>'sometimes|boolean']);
-        DB::transaction(function () use ($v,$environment) {
+        DB::transaction(function () use ($v,$environment,$request) {
             $rows=DB::table('saas_gateways')->orderBy('environment')->lockForUpdate()->get();
             $row=$rows->firstWhere('environment',$environment);
             abort_unless($row,404);
@@ -144,6 +155,7 @@ final class PlatformBillingController
                 DB::table('saas_gateways')->where('environment','!=',$environment)->update(['active'=>false]);
             }
             if ($v) DB::table('saas_gateways')->where('environment',$environment)->update($v);
+            \App\Services\BillingAudit::record($request,'gateway_configured','gateway',$environment,['active'=>(bool)$row->active],['active'=>(bool)($v['active']??$row->active),'token_changed'=>isset($v['token']),'secret_changed'=>isset($v['secret']),'return_url_changed'=>isset($v['return_url'])],'Configuração de gateway');
         });
         return response()->noContent();
     }
@@ -152,6 +164,24 @@ final class PlatformBillingController
     {
         MercadoSubscriptions::call($environment,'get','/users/me');
         return ['connected'=>true];
+    }
+
+    public function audit(Request $request)
+    {
+        $v=$request->validate(['event'=>'sometimes|string|max:80','page'=>'sometimes|integer|min:1']);
+        $q=DB::table('saas_billing_audits')->select('id','actor_id','event','resource','resource_id','before_json','after_json','reason','created_at');
+        if(isset($v['event']))$q->where('event',$v['event']);
+        return response()->json($q->orderByDesc('id')->paginate(50))->header('Cache-Control','no-store, private');
+    }
+    public function reconcile(Request $request,int $company,string $subscription)
+    {
+        $v=$request->validate(['invoice_id'=>'required|string|max:128','reason'=>'required|string|min:5|max:500','password'=>'required|string|max:1024']);
+        abort_unless(\Illuminate\Support\Facades\Hash::check($v['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        $sub=DB::table('saas_subscriptions')->where('tenant_id',$company)->where('id',$subscription)->firstOrFail();
+        MercadoSubscriptions::reconcileInvoice($sub->environment,$v['invoice_id'],$subscription);
+        $after=DB::table('saas_subscriptions')->where('id',$subscription)->first(['status','paid_until']);
+        \App\Services\BillingAudit::record($request,'invoice_reconciled','subscription',$subscription,['status'=>$sub->status,'paid_until'=>$sub->paid_until],(array)$after,trim($v['reason']));
+        return response()->json(['data'=>$after])->header('Cache-Control','no-store, private');
     }
 
     public function ledger(int $company)
