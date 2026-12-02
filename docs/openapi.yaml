@@ -1897,6 +1897,17 @@ paths:
         - { name: to, in: query, schema: { type: string, format: date } }
       responses:
         '200': { description: Entradas e saídas declaradas por fonte e saldo do período; sem execução bancária }
+  /repasse-cases/{case}/finance/simulate:
+    get:
+      tags: [Financeiro]
+      summary: Simular venda sem alterar ficha, lançamento ou caixa
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer } }
+        - { name: sale_amount_cents, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 999999999999 } }
+      responses:
+        '200': { description: Preço simulado, custos projetados, preço de equilíbrio, resultado, ROI e margem; simulation_only true }
+        '422': { description: Preço inválido }
   /repasse-cases/{case}/finance/cash:
     parameters:
       - { name: case, in: path, required: true, schema: { type: integer } }
@@ -1925,6 +1936,7 @@ paths:
               properties:
                 source: { type: string, enum: [entry, purchase, sale] }
                 entry_id: { type: integer, description: Obrigatório somente para entry }
+                counterparty_user_id: { type: integer, nullable: true, description: Pagador ou recebedor autorizado, distinto do autor }
                 amount_cents: { type: integer, minimum: 1, maximum: 999999999999 }
                 effective_on: { type: string, format: date }
                 request_key: { type: string, format: uuid }

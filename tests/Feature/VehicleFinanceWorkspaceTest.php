@@ -69,12 +69,14 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         $token=$this->token();
         $case=$this->vehicle($token);
         $base="/api/v1/repasse-cases/$case";
+        $this->withToken($token)->getJson("$base/finance/simulate?sale_amount_cents=7000000")->assertOk()->assertJsonPath('data.projected_result_cents',2000000)->assertJsonPath('data.simulation_only',true);
         $key=(string) \Illuminate\Support\Str::uuid();
         $input=$this->entryInput(['status'=>'planned','amount_cents'=>10000,'request_key'=>$key]);
         $entry=$this->withToken($token)->postJson("$base/finance/entries",$input)->assertCreated()->json('data.id');
         $this->withToken($token)->postJson("$base/finance/entries",$input)->assertOk()->assertJsonPath('data.id',$entry);
         $this->withToken($token)->postJson("$base/finance/entries",array_replace($input,['amount_cents'=>20000]))->assertConflict();
         $payment=['source'=>'entry','entry_id'=>$entry,'amount_cents'=>4000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()];
+        $this->withToken($token)->postJson("$base/finance/cash",$payment+['counterparty_user_id'=>999999999])->assertUnprocessable();
         $first=$this->withToken($token)->postJson("$base/finance/cash",$payment)->assertCreated()->json('data.id');
         $this->withToken($token)->postJson("$base/finance/cash",$payment)->assertOk()->assertJsonPath('data.id',$first);
         $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.entries.data.0.paid_cents',4000)->assertJsonPath('data.summary.expense_cents',4000);
