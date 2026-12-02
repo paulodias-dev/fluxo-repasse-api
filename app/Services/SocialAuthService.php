@@ -135,7 +135,7 @@ final class SocialAuthService
             ]);
         }
 
-        if (! $user->tenant_id || ! Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists()) {
+        if (WorkspacePilot::loginClaims($user) === null) {
             throw ValidationException::withMessages([
                 'provider' => ['A empresa desta conta não está disponível para acesso.'],
             ]);

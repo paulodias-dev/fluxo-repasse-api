@@ -61,14 +61,12 @@ final class AuthController extends Controller
                 ->header('Cache-Control', 'no-store');
         }
 
-        if (! $user->tenant_id || ! Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists() ||
-            ! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
+        $token = $this->loginWorkspaceToken($user);
+        if ($token === null) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)
                 ->header('Cache-Control', 'no-store');
         }
 
-        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
-        $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
             'last_observed_login' => now(), 'last_activity' => now(), 'last_login_method' => 'password',
@@ -94,11 +92,10 @@ final class AuthController extends Controller
                 'message' => 'Este é seu primeiro acesso. Aceite os termos para criar seu ambiente.',
             ], 409)->header('Cache-Control', 'no-store');
         }
-        if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
+        $token = $this->loginWorkspaceToken($user);
+        if ($token === null) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
         }
-        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
-        $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
             'last_observed_login' => now(), 'last_activity' => now(), 'last_login_method' => 'apple',
@@ -118,11 +115,10 @@ final class AuthController extends Controller
             ], 409)->header('Cache-Control', 'no-store');
         }
 
-        if (! \App\Services\WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)) {
+        $token = $this->loginWorkspaceToken($user);
+        if ($token === null) {
             return response()->json(['message' => 'Empresa não autorizada.'], 403)->header('Cache-Control', 'no-store');
         }
-        app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($user);
-        $token = Auth::guard('api')->login($user);
         DB::table('users')->where('id', $user->id)->update([
             'first_observed_login' => DB::raw('COALESCE(first_observed_login, CURRENT_TIMESTAMP)'),
             'last_observed_login' => now(), 'last_activity' => now(), 'last_login_method' => $request->validated('provider'),
@@ -423,6 +419,34 @@ final class AuthController extends Controller
         return response()->json([
             'message' => 'Senha alterada. Entre novamente com a nova senha.',
         ])->header('Cache-Control', 'no-store');
+    }
+
+    private function loginWorkspaceToken(User $user): ?string
+    {
+        return DB::transaction(function () use ($user): ?string {
+            $identity = User::withoutGlobalScope('tenant')->whereKey($user->id)->lockForUpdate()->first();
+            if (! $identity || (int) $identity->auth_version !== (int) $user->auth_version) return null;
+            $claims = \App\Services\WorkspacePilot::loginClaims($identity);
+            if ($claims === null) return null;
+
+            if ($claims['tid'] === (int) $identity->tenant_id) {
+                app(\App\Services\WorkspacePilot::class)->ensurePersonalForNewOwner($identity);
+                return Auth::guard('api')->login($identity);
+            }
+            $link = DB::table('workspace_memberships')->where('user_id', $identity->id)
+                ->where('tenant_id', $claims['tid'])->lockForUpdate()->first();
+            if (! $link || ! \App\Services\WorkspacePilot::allowsSession($identity, $claims['tid'], $claims['wsv'])) return null;
+            try {
+                $token = JWTAuth::claims($claims)->fromUser($identity);
+                $payload = JWTAuth::setToken($token)->getPayload();
+                abort_unless($payload->get('tid') === $claims['tid']
+                    && $payload->get('wsv') === $claims['wsv'] && $payload->get('av') === $claims['av'], 500);
+                return $token;
+            } finally {
+                JWTAuth::claims([]);
+                JWTAuth::unsetToken();
+            }
+        }, 3);
     }
 
     private function tokenResponse(string $token): JsonResponse
