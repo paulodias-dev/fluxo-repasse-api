@@ -5346,6 +5346,34 @@
       "scope": "Convite anterior ao cadastro, e-mail, aceite e recusa mediante identidade verificada, vencimento, reenvio controlado, compatibilidade dos clientes.",
       "limitations": "Em PR, não contabilizado em main. Migration e regressão não executadas, sem confirmação de SMTP real. Piloto local/testing; identidade independente e ACL personalizada ainda pendentes.",
       "certified_percentage": null
+    },
+    {
+      "macro": "02",
+      "date": "2026-12-02",
+      "status": "Em PR — independência do contexto de autenticação no piloto; aceite integral pendente",
+      "requirement_ids": [
+        "IAM-002",
+        "IAM-004",
+        "TNT-001",
+        "TNT-002"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 76
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 70
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 15
+        }
+      ],
+      "scope": "Login por senha/Google/Apple seleciona vínculo autorizado, independência de origem para sessões secundárias, revalidação da emissão, refresh e troca de contexto, informação ao cliente.",
+      "limitations": "Não contabilizado em main. Testes/builds não executados; origem histórica e ACL legada preservadas. Sem cutover de produção; permissões customizadas, concorrência e regressão integral pendentes.",
+      "certified_percentage": null
     }
   ]
 }
