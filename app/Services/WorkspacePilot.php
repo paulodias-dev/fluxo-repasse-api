@@ -104,6 +104,29 @@ final class WorkspacePilot
         abort_unless($user->email_verified_at !== null, 403, 'Confirme seu e-mail.');
     }
 
+    /**
+     * Revalidate the signed request context while holding the same membership
+     * row lock as revoke/changeRole. The caller must own a DB transaction.
+     * Never infer the workspace version from the current row or client input.
+     */
+    public static function guardSecondaryWrite(User $actor): void
+    {
+        $tenant = TenantContext::current();
+        if ($tenant === null || $tenant === (int) $actor->tenant_id) return;
+
+        abort_unless(DB::transactionLevel() > 0, 500);
+        $identity = User::withoutGlobalScope('tenant')->whereKey($actor->id)->lockForUpdate()->first();
+        $membership = DB::table('workspace_memberships')->where('user_id', $actor->id)
+            ->where('tenant_id', $tenant)->lockForUpdate()->first();
+        $authVersion = request()->attributes->get('verified_auth_version');
+        $workspaceVersion = request()->attributes->get('verified_workspace_version');
+        abort_unless($identity && $membership && is_int($authVersion) && is_int($workspaceVersion)
+            && $authVersion === (int) $identity->auth_version
+            && $workspaceVersion === (int) $membership->context_version
+            && self::allowsSession($identity, $tenant, $workspaceVersion), 401,
+            'Sessão do espaço inválida ou revogada.');
+    }
+
     private function lockedIdentity(User $actor): User
     {
         $user = User::withoutGlobalScope('tenant')->whereKey($actor->id)->lockForUpdate()->firstOrFail();
@@ -112,6 +135,7 @@ final class WorkspacePilot
             && WorkspaceMembershipRegistry::allowsPrimary($user, (int) $user->tenant_id)
             && Tenant::query()->whereKey($user->tenant_id)->where('is_active', true)->exists(), 401);
         $this->assertEnabled($user);
+        self::guardSecondaryWrite($user);
         return $user;
     }
 

@@ -41,6 +41,8 @@ final class EnsureCurrentSession
 
         // Não aceitar tenant_id arbitrário do cliente, inclusive em headers.
         $request->attributes->set('verified_tenant_id', $tenantId);
+        $request->attributes->set('verified_auth_version', $version);
+        $request->attributes->set('verified_workspace_version', $payload->get('wsv'));
         try {
             $response = $next($request);
             if ($response->isSuccessful() && ($request->routeIs('api.v1.operations.vehicles', 'api.v1.cases.show')
@@ -52,6 +54,8 @@ final class EnsureCurrentSession
             return $response;
         } finally {
             $request->attributes->remove('verified_tenant_id');
+            $request->attributes->remove('verified_auth_version');
+            $request->attributes->remove('verified_workspace_version');
         }
     }
 }

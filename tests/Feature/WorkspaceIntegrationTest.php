@@ -60,5 +60,24 @@ final class WorkspaceIntegrationTest extends TestCase
         $this->withToken($secondary)->getJson('/api/v1/platform/workspaces')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/connections')->assertForbidden();
         $this->assertSame($tenant->id, DB::table('users')->where('id', $user->id)->value('tenant_id'));
+
+        // Simulate a role/version change after middleware has authenticated the
+        // request but before the service acquires its transactional lock.
+        $version = (int) DB::table('workspace_memberships')->where('user_id', $user->id)->where('tenant_id', $target)->value('context_version');
+        DB::table('workspace_memberships')->where('user_id', $user->id)->where('tenant_id', $target)->increment('context_version');
+        request()->attributes->set('verified_tenant_id', $target);
+        request()->attributes->set('verified_auth_version', (int) $user->auth_version);
+        request()->attributes->set('verified_workspace_version', $version);
+        try {
+            DB::transaction(fn () => \App\Services\WorkspacePilot::guardSecondaryWrite($user));
+            $this->fail('O contexto obsoleto não pode autorizar escrita.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(401, $e->getStatusCode());
+        } finally {
+            request()->attributes->remove('verified_tenant_id');
+            request()->attributes->remove('verified_auth_version');
+            request()->attributes->remove('verified_workspace_version');
+        }
+        $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$new.'/notes', ['body' => 'Sessão obsoleta'])->assertUnauthorized();
     }
 }
