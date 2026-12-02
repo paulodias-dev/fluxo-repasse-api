@@ -270,6 +270,7 @@ final class VehicleFinanceController extends Controller
                 ]);
             }
             \App\Services\VehicleCashLedger::assertNoActive($case, $entry);
+            \App\Services\VehicleSociety::assertNoReimbursement(TenantContext::requireId(), $case, $entry);
             $this->validatePayer($case, $data);
             $category = $this->workspace->category($data);
             $newId = $this->createEntry($case, $request, $data, $category, $entry);
@@ -372,6 +373,7 @@ final class VehicleFinanceController extends Controller
                 ->lockForUpdate()->firstOrFail();
             if ($item->voided_at !== null) return;
             \App\Services\VehicleCashLedger::assertNoActive($case, $entry);
+            \App\Services\VehicleSociety::assertNoReimbursement(TenantContext::requireId(), $case, $entry);
 
             TenantDB::table('repasse_case_financial_entries')->where('id', $entry)->update([
                 'voided_at' => now(), 'void_reason' => trim($data['reason'] ?? '') ?: null,

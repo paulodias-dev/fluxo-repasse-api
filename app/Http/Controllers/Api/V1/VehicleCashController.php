@@ -130,6 +130,7 @@ final class VehicleCashController extends Controller
             TenantDB::table('repasse_cases')->where('id',$case)->lockForUpdate()->firstOrFail();
             $row=TenantDB::table('vehicle_cash_movements')->where('repasse_case_id',$case)->where('id',$movement)->lockForUpdate()->firstOrFail();
             if($row->reversed_at!==null){abort_unless($row->reverse_reason===$reason,409);return;}
+            if($row->entry_id!==null) \App\Services\VehicleSociety::assertNoReimbursement(TenantContext::requireId(),$case,(int)$row->entry_id);
             TenantDB::table('vehicle_cash_movements')->where('id',$movement)->update(['reversed_at'=>now(),'reversed_by'=>$request->user('api')->id,'reverse_reason'=>$reason,'updated_at'=>now()]);
             if($row->entry_id!==null){
                 $entry=TenantDB::table('repasse_case_financial_entries')->where('repasse_case_id',$case)->where('id',$row->entry_id)->lockForUpdate()->firstOrFail();

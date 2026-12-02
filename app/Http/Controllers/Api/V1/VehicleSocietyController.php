@@ -47,9 +47,10 @@ final class VehicleSocietyController extends Controller
         };
         $eligible=$owner?DB::table('vehicle_access_grants as g')->join('users as u','u.id','=','g.recipient_id')->where('g.owner_tenant_id',$v->tenant_id)->where('g.vehicle_id',$v->id)->where('g.status','active')->whereNull('g.revoked_at')->where('g.include_history',true)->where('u.is_active',true)->whereNull('u.privacy_closed_at')->whereNotNull('u.email_verified_at')->get(['u.id','u.name']):[];
         $result=$active?Society::recognizedResult($v):null;
+        $activeMember=$active&&Society::members($active)->where('user_id',$u->id)->exists();
         $members=$active?Society::members($active)->pluck('share_bps','user_id')->map(fn($v)=>(int)$v)->all():[];
         $alloc=$result===null?[]:Society::allocate($result,$members);
-        $mov=Society::movements($v);if(!$owner)$mov->where('member_id',$u->id);
+        $mov=Society::movements($v);if(!$owner){$mov->where('member_id',$u->id);if(!$activeMember)$mov->whereRaw('1 = 0');}
         $balances=[];foreach($members as $id=>$bps){if(!$owner&&(int)$id!==(int)$u->id)continue;
             $confirmed=Society::movements($v)->where('member_id',$id)->where('state','confirmed')->selectRaw('kind, SUM(amount_cents) AS total')->groupBy('kind')->pluck('total','kind');
             $costs=DB::table('repasse_case_financial_entries')->where('tenant_id',$v->tenant_id)->where('repasse_case_id',$v->id)->where('paid_by_user_id',$id)->where('kind','expense')->where('status','realized')->whereNull('voided_at')->sum('amount_cents');
@@ -62,9 +63,10 @@ final class VehicleSocietyController extends Controller
     public function propose(Request $r,int $vehicle):JsonResponse{
         $u=$this->actor($r);$d=$r->validate(['mode'=>['required',Rule::in(['equal','capital','custom'])],'request_key'=>['required','uuid'],'members'=>['required','array','min:2','max:20'],'members.*.user_id'=>['required','integer','distinct'],'members.*.share_bps'=>['nullable','integer','min:1','max:10000'],'members.*.agreed_capital_cents'=>['nullable','integer','min:1','max:10000000']]);
         $id=DB::transaction(function()use($u,$d,$vehicle){
-            $v=$this->vehicle($vehicle,true);abort_unless($this->owner($u,$v),403);
+            $v=$this->vehicle($vehicle);abort_unless($this->owner($u,$v),403);
             DB::table('tenants')->where('id',$v->tenant_id)->lockForUpdate()->firstOrFail();
-            $rows=collect($d['members'])->sortBy('user_id')->values()->all();$hash=hash('sha256',json_encode([$vehicle,$d['mode'],$rows],JSON_THROW_ON_ERROR));
+            $v=$this->vehicle($vehicle,true);abort_unless($this->owner($u,$v),403);
+            $rows=collect($d['members'])->map(fn($row)=>['user_id'=>(int)$row['user_id'],'share_bps'=>isset($row['share_bps'])?(int)$row['share_bps']:null,'agreed_capital_cents'=>isset($row['agreed_capital_cents'])?(int)$row['agreed_capital_cents']:null])->sortBy('user_id')->values()->all();$hash=hash('sha256',json_encode([$vehicle,$d['mode'],$rows],JSON_THROW_ON_ERROR));
             $old=DB::table('vehicle_society_agreements')->where('tenant_id',$v->tenant_id)->where('request_key',$d['request_key'])->first();
             if($old){abort_unless(hash_equals($old->intent_sha256,$hash),409);return (int)$old->id;}
             abort_unless($v->status==='draft',422);
@@ -106,11 +108,13 @@ final class VehicleSocietyController extends Controller
     public function record(Request $r,int $vehicle):JsonResponse{
         $u=$this->actor($r);$d=$r->validate(['member_id'=>['required','integer'],'kind'=>['required',Rule::in(['contribution','capital_return','reimbursement'])],'entry_id'=>['required_if:kind,reimbursement','prohibited_unless:kind,reimbursement','integer'],'amount_cents'=>['required','integer','min:1','max:999999999999'],'effective_on'=>['required','date_format:Y-m-d','before_or_equal:today'],'reason'=>['required','string','min:5','max:500'],'request_key'=>['required','uuid']]);
         $id=DB::transaction(function()use($u,$d,$vehicle){
-            $v=$this->vehicle($vehicle,true);abort_unless($this->owner($u,$v),403);DB::table('tenants')->where('id',$v->tenant_id)->lockForUpdate()->firstOrFail();
+            $v=$this->vehicle($vehicle);abort_unless($this->owner($u,$v),403);DB::table('tenants')->where('id',$v->tenant_id)->lockForUpdate()->firstOrFail();
+            $v=$this->vehicle($vehicle,true);abort_unless($this->owner($u,$v),403);
             $a=Society::agreements($v)->where('state','active')->firstOrFail();$member=(int)$d['member_id'];
             abort_unless(Society::members($a)->where('user_id',$member)->exists(),422);
             $hash=hash('sha256',json_encode([$vehicle,$member,$d['kind'],(int)$d['amount_cents'],$d['effective_on'],trim($d['reason']),$d['entry_id']??null],JSON_THROW_ON_ERROR));
             $old=DB::table('vehicle_society_movements')->where('tenant_id',$v->tenant_id)->where('request_key',$d['request_key'])->first();if($old){abort_unless(hash_equals($old->intent_sha256,$hash),409);return (int)$old->id;}
+            abort_unless(mb_strlen(trim($d['reason']))>=5,422);
             $row=['tenant_id'=>$v->tenant_id,'vehicle_id'=>$vehicle,'agreement_id'=>$a->id,'member_id'=>$member,'created_by'=>$u->id,'entry_id'=>$d['entry_id']??null,'kind'=>$d['kind'],'amount_cents'=>(int)$d['amount_cents'],'effective_on'=>$d['effective_on'],'reason'=>trim($d['reason']),'request_key'=>$d['request_key'],'intent_sha256'=>$hash,'state'=>'pending','created_at'=>now(),'updated_at'=>now()];
             $this->validateMovement($v,(object)$row);
             $id=DB::table('vehicle_society_movements')->insertGetId($row);
@@ -143,6 +147,7 @@ final class VehicleSocietyController extends Controller
         $u=$this->actor($r);$d=$r->validate(['reason'=>['required','string','min:5','max:500']]);
         DB::transaction(function()use($u,$d,$vehicle,$movement){
             $v=$this->vehicle($vehicle,true);$row=Society::movements($v)->where('id',$movement)->lockForUpdate()->firstOrFail();$owner=$this->owner($u,$v);
+            abort_unless(mb_strlen(trim($d['reason']))>=5,422);
             abort_unless($owner||(int)$row->member_id===(int)$u->id,404);abort_unless($row->state==='confirmed',409);
             if($row->reversal_requested_by===null){Society::movements($v)->where('id',$movement)->update(['reversal_requested_by'=>$u->id,'reversal_requested_at'=>now(),'reversal_reason'=>trim($d['reason']),'updated_at'=>now()]);if((int)$row->created_by!==(int)$row->member_id){$this->access->notify($owner?(int)$row->member_id:(int)$v->created_by,'society_reversal',['vehicle_id'=>$vehicle,'movement_id'=>$movement]);return;}}
             else abort_unless((int)$row->reversal_requested_by!==(int)$u->id||(int)$row->created_by===(int)$row->member_id,409,'Aguardando outra parte.');
