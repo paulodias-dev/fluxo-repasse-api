@@ -175,6 +175,10 @@ final class VehicleFinanceController extends Controller
             $actor = (int) $request->user('api')->getAuthIdentifier();
             $intent = $data; ksort($intent);
             $digestEntry = hash('sha256', json_encode([$case, $actor, $intent, $fuel], JSON_THROW_ON_ERROR));
+            if ($requestKey !== null) {
+                abort_if($fuel===null && TenantDB::table('repasse_case_fuel_records')->where('request_key',$requestKey)->exists(),409,'Chave usada em abastecimento.');
+                abort_if($fuel!==null && TenantDB::table('vehicle_finance_requests')->where('request_key',$requestKey)->exists(),409,'Chave usada em lançamento convencional.');
+            }
             if ($requestKey !== null && $fuel === null) {
                 $previous = TenantDB::table('vehicle_finance_requests')->where('request_key', $requestKey)->first();
                 if ($previous) {

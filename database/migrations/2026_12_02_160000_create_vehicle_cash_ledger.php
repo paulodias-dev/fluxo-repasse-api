@@ -30,6 +30,7 @@ return new class extends Migration {
             $t->uuid('request_key');
             $t->char('intent_sha256', 64);
             $t->foreignId('created_by')->constrained('users')->restrictOnDelete();
+            $t->foreignId('counterparty_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $t->timestamp('reversed_at')->nullable();
             $t->foreignId('reversed_by')->nullable()->constrained('users')->restrictOnDelete();
             $t->string('reverse_reason', 500)->nullable();

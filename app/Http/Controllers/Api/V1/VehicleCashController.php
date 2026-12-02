@@ -45,24 +45,47 @@ final class VehicleCashController extends Controller
         return response()->json(['data'=>['summary'=>$this->ledger->overview($case,$p['from']??null,$p['to']??null),
             'purchase_remaining_cents'=>$vehicle->purchase_amount_cents===null?null:max(0,(int)$vehicle->purchase_amount_cents-$purchase),
             'sale_remaining_cents'=>$vehicle->sold_on===null||$vehicle->sale_amount_cents===null?null:max(0,(int)$vehicle->sale_amount_cents-$sale),
-            'entries'=>$entries,'movements'=>$rows->orderByDesc('id')->paginate(30)],'payment_executed'=>false])->header('Cache-Control','no-store, private');
+            'entries'=>$entries,'movements'=>$rows->select('id','entry_id','source','kind','amount_cents','effective_on','created_by','counterparty_user_id','reversed_at','reversed_by','reverse_reason','created_at')->orderByDesc('id')->paginate(30)],'payment_executed'=>false])->header('Cache-Control','no-store, private');
     }
+    public function simulate(Request $request, int $case): JsonResponse
+    {
+        $vehicle=$this->operations->ensureExists($case);
+        $d=$request->validate(['sale_amount_cents'=>['required','integer','min:1','max:999999999999']]);
+        $entries=TenantDB::table('repasse_case_financial_entries')->where('repasse_case_id',$case)->whereNull('voided_at')
+            ->selectRaw('kind, SUM(amount_cents) AS total')->groupBy('kind')->pluck('total','kind');
+        $cost=$vehicle->purchase_amount_cents===null?null:(int)$vehicle->purchase_amount_cents+(int)($entries['expense']??0);
+        $income=(int)($entries['income']??0);
+        $sale=(int)$d['sale_amount_cents'];
+        $result=$cost===null?null:$sale+$income-$cost;
+        return response()->json(['data'=>['simulated_sale_cents'=>$sale,'projected_cost_cents'=>$cost,
+            'projected_operational_income_cents'=>$income,'break_even_sale_cents'=>$cost===null?null:max(0,$cost-$income),
+            'projected_result_cents'=>$result,'projected_roi_bps'=>$cost===null||$cost<=0?null:(int)round($result/$cost*10000),
+            'projected_margin_bps'=>$result===null?null:(int)round($result/$sale*10000),'simulation_only'=>true]],200)->header('Cache-Control','no-store, private');
+    }
+
     public function store(Request $request,int $case): JsonResponse
     {
-        $this->operations->restrict($request,['source','entry_id','amount_cents','effective_on','request_key']);
+        $this->operations->restrict($request,['source','entry_id','amount_cents','effective_on','request_key','counterparty_user_id']);
         $data=$request->validate(['source'=>['required',Rule::in(['entry','purchase','sale'])],
             'entry_id'=>['required_if:source,entry','prohibited_unless:source,entry','integer','min:1'],
             'amount_cents'=>['required','integer','min:1','max:999999999999'],
-            'effective_on'=>['required','date_format:Y-m-d','before_or_equal:today'],'request_key'=>['required','uuid']]);
+            'effective_on'=>['required','date_format:Y-m-d','before_or_equal:today'],'request_key'=>['required','uuid'],
+            'counterparty_user_id'=>['sometimes','nullable','integer','min:1']]);
         $actor=(int)$request->user('api')->id;
         $entry=isset($data['entry_id'])?(int)$data['entry_id']:null;
-        $digest=hash('sha256',json_encode([$case,$actor,$data['source'],$entry,(int)$data['amount_cents'],$data['effective_on']],JSON_THROW_ON_ERROR));
+        $digest=hash('sha256',json_encode([$case,$actor,$data['source'],$entry,(int)$data['amount_cents'],$data['effective_on'],isset($data['counterparty_user_id'])?(int)$data['counterparty_user_id']:null],JSON_THROW_ON_ERROR));
         $result=DB::transaction(function () use($request,$case,$data,$actor,$entry,$digest):array {
             WorkspacePilot::guardSecondaryWrite($request->user('api'));
             DB::table('tenants')->where('id',TenantContext::requireId())->lockForUpdate()->first();
             $vehicle=TenantDB::table('repasse_cases')->where('id',$case)->lockForUpdate()->firstOrFail();
             $previous=TenantDB::table('vehicle_cash_movements')->where('request_key',$data['request_key'])->first();
             if($previous){abort_unless(hash_equals($previous->intent_sha256,$digest),409,'Chave usada em outra operação.');return [(int)$previous->id,false];}
+            $counterparty=isset($data['counterparty_user_id'])?(int)$data['counterparty_user_id']:null;
+            if($counterparty!==null){
+                $tenant=TenantContext::requireId();
+                $allowed=WorkspacePilot::enabled()?WorkspacePilot::activeMember($tenant,$counterparty):TenantDB::table('users')->where('id',$counterparty)->where('is_active',true)->whereNull('privacy_closed_at')->exists();
+                abort_unless($allowed,422,'Pagador ou recebedor não autorizado neste espaço.');
+            }
             $source=$data['source']; $kind=$source==='sale'?'income':'expense'; $due=null; $record=null;
             $history=VehicleCashLedger::movements($case,$source,$entry);
             if($source==='entry'){
@@ -80,12 +103,14 @@ final class VehicleCashController extends Controller
             $id=TenantDB::table('vehicle_cash_movements')->insertGetId([
                 'repasse_case_id'=>$case,'entry_id'=>$entry,'source'=>$source,'kind'=>$kind,'amount_cents'=>(int)$data['amount_cents'],
                 'effective_on'=>$data['effective_on'],'original_due_on'=>$due,'request_key'=>$data['request_key'],'intent_sha256'=>$digest,
-                'created_by'=>$actor,'created_at'=>now(),'updated_at'=>now(),
+                'created_by'=>$actor,'counterparty_user_id'=>$counterparty,'created_at'=>now(),'updated_at'=>now(),
             ]);
             if($record){
                 if($paid+(int)$data['amount_cents']===$limit){
                     $lastDate=(clone $history)->whereNull('reversed_at')->max('effective_on');
-                    TenantDB::table('repasse_case_financial_entries')->where('id',$entry)->update(['status'=>'realized','effective_on'=>$lastDate,'paid_by_user_id'=>$actor,'updated_at'=>now()]);
+                    $payers=(clone $history)->whereNull('reversed_at')->distinct()->pluck('counterparty_user_id');
+                    $payer=$payers->count()===1?$payers->first():null;
+                    TenantDB::table('repasse_case_financial_entries')->where('id',$entry)->update(['status'=>'realized','effective_on'=>$lastDate,'paid_by_user_id'=>$payer,'updated_at'=>now()]);
                 }
                 $this->finance->event($case,$entry,$request,'cash_recorded',['movement_id'=>$id,'amount_cents'=>(int)$data['amount_cents']]);
             }
