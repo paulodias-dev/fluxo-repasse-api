@@ -684,7 +684,7 @@ paths:
     get:
       tags: [Veículos]
       summary: Listar checklists agrupados e checklist legado do veículo
-      description: JWT/session.current e cases.manage; isolamento de tenant obrigatório.
+      description: JWT/session.current e cases.manage; isolamento de tenant obrigatório. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: case, in: path, required: true, schema: {type: integer}}
         - {name: page, in: query, schema: {type: integer, minimum: 1}}
@@ -694,7 +694,7 @@ paths:
     post:
       tags: [Veículos]
       summary: Criar checklist completo em uma transação
-      description: Veículo ativo; valida título, até 80 itens e grupos Documentação/Preparação/Venda/Pós-venda.
+      description: Veículo ativo; valida título, até 80 itens e grupos Documentação/Preparação/Venda/Pós-venda. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: case, in: path, required: true, schema: {type: integer}}
       requestBody:
@@ -726,6 +726,7 @@ paths:
     get:
       tags: [Veículos]
       summary: Consultar checklist e seus itens
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: case, in: path, required: true, schema: {type: integer}}
         - {name: set, in: path, required: true, schema: {type: integer}}
@@ -734,7 +735,7 @@ paths:
     put:
       tags: [Veículos]
       summary: Substituir itens de um rascunho e opcionalmente ativá-lo
-      description: Somente status draft; mesmo payload do POST checklists.
+      description: Somente status draft; mesmo payload do POST checklists. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: case, in: path, required: true, schema: {type: integer}}
         - {name: set, in: path, required: true, schema: {type: integer}}
@@ -745,6 +746,7 @@ paths:
     patch:
       tags: [Veículos]
       summary: Marcar item, editar prazo, responsável ou grupo
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: case, in: path, required: true, schema: {type: integer}}
         - {name: set, in: path, required: true, schema: {type: integer}}
@@ -756,6 +758,7 @@ paths:
     get:
       tags: [Operações]
       summary: Consultar agenda por período (até 92 dias)
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: from, in: query, required: true, schema: {type: string, format: date}}
         - {name: to, in: query, required: true, schema: {type: string, format: date}}
@@ -766,6 +769,7 @@ paths:
     post:
       tags: [Operações]
       summary: Criar lembrete, tarefa ou agendamento vinculado a veículo
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       requestBody:
         required: true
         content:
@@ -791,6 +795,7 @@ paths:
     get:
       tags: [Operações]
       summary: Consultar compromisso
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: task, in: path, required: true, schema: {type: integer}}
       responses:
@@ -798,6 +803,7 @@ paths:
     patch:
       tags: [Operações]
       summary: Atualizar compromisso com auditoria
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: task, in: path, required: true, schema: {type: integer}}
       responses:
@@ -807,6 +813,7 @@ paths:
     get:
       tags: [Operações]
       summary: Listar anexos privados do compromisso
+      description: JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: task, in: path, required: true, schema: {type: integer}}
       responses:
@@ -814,7 +821,7 @@ paths:
     post:
       tags: [Operações]
       summary: Vincular arquivo privado já enviado ao veículo
-      description: evidence_id deve pertencer ao mesmo veículo e tenant; nunca expõe URL pública.
+      description: evidence_id deve pertencer ao mesmo veículo e tenant; nunca expõe URL pública. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - {name: task, in: path, required: true, schema: {type: integer}}
       requestBody:
@@ -3326,7 +3333,7 @@ paths:
       tags: [Central operacional]
       security:
         - BearerAuth: []
-      description: Requer permissão cases.manage. Registros arquivados são somente leitura.
+      description: Requer permissão cases.manage. Registros arquivados são somente leitura. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [all, pending, doing, done, cancelled] } }
         - { name: priority, in: query, required: false, schema: { type: string, enum: [all, low, normal, high] } }
@@ -3352,7 +3359,7 @@ paths:
       tags: [Central operacional]
       security:
         - BearerAuth: []
-      description: Requer permissão cases.manage. Permite abrir a tarefa com seu veículo e prazo.
+      description: Requer permissão cases.manage. Permite abrir a tarefa com seu veículo e prazo. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
         - { name: task, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -3371,7 +3378,7 @@ paths:
       tags: [Central operacional]
       security:
         - BearerAuth: []
-      description: Requer permissão cases.manage. Registros arquivados são somente leitura.
+      description: Requer permissão cases.manage. Registros arquivados são somente leitura. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       responses:
         '200':
           description: Resultado autenticado da operação
