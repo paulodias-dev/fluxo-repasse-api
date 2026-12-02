@@ -108,6 +108,27 @@ final class WorkspaceMembershipRegistry
                 ->orWhere(fn ($s) => $s->where('state', 'revoked')->whereNull('revoked_at'));
         })->count();
 
+        $invalidSecondaryRoles = DB::table('workspace_membership_roles as wr')->join('roles as r', 'r.id', '=', 'wr.role_id')
+            ->where(fn ($q) => $q->whereNull('r.tenant_id')->orWhereColumn('r.tenant_id', '!=', 'wr.tenant_id')
+                ->orWhere(fn ($role) => $role->whereNotIn('r.slug', ['tenant_admin', 'tenant_user'])
+                    ->whereRaw('SUBSTR(r.slug, 1, 17) != ?', [WorkspacePilot::CUSTOM_ROLE_PREFIX])))->count();
+        $missingSecondaryRoles = DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
+            ->whereColumn('m.tenant_id', '!=', 'u.tenant_id')->where('m.state', 'active')->whereNull('m.revoked_at')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('workspace_membership_roles as wr')
+                ->join('roles as r', 'r.id', '=', 'wr.role_id')
+                ->whereColumn('wr.user_id', 'm.user_id')->whereColumn('wr.tenant_id', 'm.tenant_id')
+                ->whereColumn('r.tenant_id', 'm.tenant_id')
+                ->where(fn ($role) => $role->whereIn('r.slug', ['tenant_admin', 'tenant_user'])
+                    ->orWhereRaw('SUBSTR(r.slug, 1, 17) = ?', [WorkspacePilot::CUSTOM_ROLE_PREFIX])))->count();
+        $invalidVersions = DB::table('workspace_memberships')->where('context_version', '<', 1)->count();
+        $operatorSecondary = DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
+            ->whereColumn('m.tenant_id', '!=', 'u.tenant_id')->where('m.state', 'active')->whereNull('m.revoked_at')
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('role_user as ru')->join('roles as r', 'r.id', '=', 'ru.role_id')
+                ->whereColumn('ru.user_id', 'm.user_id')->whereNull('r.tenant_id')->where('r.slug', 'platform_admin'))->count();
+        $personalOtherMembers = DB::table('workspace_memberships as m')->join('workspace_profiles as p', 'p.tenant_id', '=', 'm.tenant_id')
+            ->where('p.kind', 'personal')->whereColumn('m.user_id', '!=', 'p.owner_user_id')
+            ->where('m.state', 'active')->whereNull('m.revoked_at')->count();
+
         $counts = [
             'missing_primary' => $missing,
             'invalid_active_primary' => $invalidActivePrimary,
@@ -115,10 +136,22 @@ final class WorkspaceMembershipRegistry
             'non_revoked_secondary' => $secondary,
             'cross_tenant_role_links' => $crossTenantRoles,
             'invalid_membership_state' => $invalidState,
+            'invalid_secondary_role_links' => $invalidSecondaryRoles,
+            'secondary_without_valid_role' => $missingSecondaryRoles,
+            'invalid_context_versions' => $invalidVersions,
+            'operator_secondary_links' => $operatorSecondary,
+            'personal_wallet_other_members' => $personalOtherMembers,
         ];
 
+        // Keep the legacy strict primary-only gate unchanged. A separate diagnostic
+        // distinguishes consistent secondary records from the actual production rollout.
+        $structural = $counts;
+        unset($structural['non_revoked_secondary']);
         return [
             'schema' => 'fluxo-repasse-workspace-registry-v1',
+            'registry_consistent_with_secondary' => array_sum($structural) === 0,
+            'pilot_enabled' => WorkspacePilot::enabled(),
+            'production_switching_ready' => false,
             'primary_registry_ready' => array_sum($counts) === 0,
             'switching_ready' => false,
             'enforcement_enabled' => (bool) config('auth.require_workspace_membership'),

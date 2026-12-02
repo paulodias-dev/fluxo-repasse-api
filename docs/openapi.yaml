@@ -1561,6 +1561,27 @@ paths:
         '200': { description: access_token, token_type, expires_in, workspace_id e pilot_only; JWT anterior invalidado }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: Piloto ou vínculo indisponível }
+  /auth/workspaces/invitations/cancel:
+    post:
+      tags: [Autenticação]
+      summary: Cancelar convites pendentes por e-mail no espaço ativo
+      description: Gestor autorizado no piloto; resposta uniforme sem confirmar existência de conta ou convite. Não revoga vínculos aceitos e não libera reativação.
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202': {description: Solicitação registrada}
+        '401': {description: Sessão inválida}
+        '403': {description: Acesso negado}
+        '404': {description: Piloto indisponível}
+        '422': {description: E-mail inválido}
   /auth/workspaces/invitations:
     get:
       tags: [Autenticação]

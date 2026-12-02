@@ -34,6 +34,7 @@ final class WorkspacePilot
             'api.v1.auth.workspaces.index', 'api.v1.auth.workspaces.store', 'api.v1.auth.workspaces.switch',
             'api.v1.auth.workspaces.invitations', 'api.v1.auth.workspaces.invite', 'api.v1.auth.workspaces.accept',
             'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke', 'api.v1.auth.workspaces.decline',
+            'api.v1.auth.workspaces.cancel_invitation',
             'api.v1.auth.workspaces.role', 'api.v1.auth.workspaces.roles.index', 'api.v1.auth.workspaces.roles.store',
             'api.v1.cases.index', 'api.v1.cases.store', 'api.v1.cases.show', 'api.v1.cases.update',
             'api.v1.cases.closeout.review', 'api.v1.cases.complete', 'api.v1.cases.sale.complete',
@@ -186,8 +187,9 @@ final class WorkspacePilot
     private function lockedIdentity(User $actor): User
     {
         $user = User::withoutGlobalScope('tenant')->whereKey($actor->id)->lockForUpdate()->firstOrFail();
+        $expectedVersion = TenantContext::current() === null ? (int) $actor->auth_version : request()->attributes->get('verified_auth_version');
         abort_unless($user->is_active && $user->privacy_closed_at === null
-            && (int) $user->auth_version === (int) $actor->auth_version, 401);
+            && is_int($expectedVersion) && (int) $user->auth_version === $expectedVersion, 401);
         $this->assertEnabled($user);
         $current = TenantContext::current() ?? (int) $user->tenant_id;
         if ($current === (int) $user->tenant_id) {
@@ -424,6 +426,27 @@ final class WorkspacePilot
         }
     }
 
+    /** Cancel pending invitations without disclosing identity existence or retaining raw email. */
+    public function cancelInvitation(User $actor, string $email): void
+    {
+        $tenant = TenantContext::requireId();
+        $this->assertManager($actor, $tenant);
+        $hash = hash('sha256', Str::lower(trim($email)));
+        DB::transaction(function () use ($actor, $tenant, $hash): void {
+            $user = $this->lockedIdentity($actor);
+            $this->assertManager($user, $tenant);
+            $pending = DB::table('workspace_member_invitations')->where('tenant_id', $tenant)
+                ->where('email_hash', $hash)->where('state', 'pending')->lockForUpdate()->get();
+            foreach ($pending as $row) {
+                DB::table('workspace_member_invitations')->where('id', $row->id)->update([
+                    'state' => 'cancelled', 'resolved_at' => now(),
+                    'resolved_by_id' => $user->id, 'updated_at' => now(),
+                ]);
+                $this->audit($tenant, (int) ($row->recipient_id ?? $user->id), (int) $user->id, 'workspace_invitation_cancelled');
+            }
+        }, 3);
+    }
+
     public function invitations(User $actor): array
     {
         $this->assertEnabled($actor);
@@ -582,17 +605,18 @@ final class WorkspacePilot
         return DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.tenant_id', $tenant)->where('m.state', 'active')->whereNull('m.revoked_at')
             ->whereNull('u.privacy_closed_at')->where('u.is_active', true)
-            ->orderBy('m.id')->get(['m.id', 'm.user_id', 'u.name', 'm.origin', 'm.joined_at'])
+            ->orderBy('m.id')->get(['m.id', 'm.user_id', 'u.name', 'm.origin', 'm.joined_at', 'u.tenant_id as primary_tenant_id'])
             ->map(function ($member) use ($tenant, $actor): array {
                 $roles = DB::table('workspace_membership_roles as wr')->join('roles as r', 'r.id', '=', 'wr.role_id')
                     ->where('wr.tenant_id', $tenant)->where('r.tenant_id', $tenant)->where('wr.user_id', $member->user_id)->pluck('r.slug')->all();
-                if ($roles === []) {
+                if ((int) $member->primary_tenant_id === $tenant) {
                     $roles = DB::table('role_user as ru')->join('roles as r', 'r.id', '=', 'ru.role_id')
                         ->where('r.tenant_id', $tenant)->where('ru.user_id', $member->user_id)->pluck('r.slug')->all();
                 }
                 return ['id' => (int) $member->id, 'name' => $member->name, 'roles' => $roles,
                     'origin' => $member->origin, 'joined_at' => $member->joined_at,
-                    'manageable' => $member->origin === 'pilot_invitation' && (int) $member->user_id !== (int) $actor->id];
+                    'manageable' => $member->origin === 'pilot_invitation' && (int) $member->user_id !== (int) $actor->id
+                        && (int) $member->primary_tenant_id !== $tenant];
             })->all();
     }
 
@@ -607,6 +631,11 @@ final class WorkspacePilot
                 ->lockForUpdate()->firstOrFail();
             abort_unless($m->origin === 'pilot_invitation' && (int) $m->user_id !== (int) $user->id, 403);
             if ($m->state === 'revoked') return;
+            // Do not delete economic history or role evidence. Version invalidates every old secondary JWT.
+            abort_if(DB::table('users')->where('id', $m->user_id)->where('tenant_id', $tenant)->exists(), 403);
+            $roleIds = DB::table('workspace_membership_roles')->where('tenant_id', $tenant)->where('user_id', $m->user_id)->pluck('role_id');
+            abort_if(DB::table('permission_role as pr')->join('permissions as p', 'p.id', '=', 'pr.permission_id')
+                ->whereIn('pr.role_id', $roleIds)->whereNotIn('p.key', $user->grantedPermissions())->exists(), 403);
             DB::table('workspace_memberships')->where('id', $m->id)->update([
                 'state' => 'revoked', 'revoked_at' => now(), 'context_version' => DB::raw('context_version + 1'), 'updated_at' => now(),
             ]);

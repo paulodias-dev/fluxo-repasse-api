@@ -30,6 +30,7 @@ final class PlatformWorkspaceController extends Controller
                 'workspaces' => DB::table('tenants')->count(),
                 'pilot_enabled' => \App\Services\WorkspacePilot::enabled(),
             ],
+            'registry' => app(\App\Services\WorkspaceMembershipRegistry::class)->inspect(),
             'workspaces' => $rows->orderBy('t.id')->paginate(30),
         ])->header('Cache-Control', 'no-store, private');
     }
