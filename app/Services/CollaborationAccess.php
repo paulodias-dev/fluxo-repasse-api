@@ -17,14 +17,14 @@ final class CollaborationAccess
     public function actor(Request $request): object
     {
         $user = $request->user('api');
-        abort_unless($user && $user->is_active &&
+        abort_unless($user && $user->is_active && $user->privacy_closed_at === null &&
             (int) $user->tenant_id === TenantContext::requireId(), 403);
         // Streams SSE duram vários segundos. Revalidar o estado persistido
         // da sessão evita que uma conta desativada ou token revogado continue
         // recebendo dados apenas porque o model foi carregado na conexão.
         $live = DB::table('users')->where('id', $user->id)
-            ->first(['is_active', 'auth_version', 'tenant_id']);
-        abort_unless($live && $live->is_active &&
+            ->first(['is_active', 'auth_version', 'tenant_id', 'privacy_closed_at']);
+        abort_unless($live && $live->is_active && $live->privacy_closed_at === null &&
             (int) $live->tenant_id === (int) $user->tenant_id &&
             (int) $live->auth_version === (int) $user->auth_version &&
             WorkspaceMembershipRegistry::allowsPrimary($user, TenantContext::requireId()) &&
@@ -45,6 +45,8 @@ final class CollaborationAccess
             ->join('repasse_cases as v', function ($join) {
                 $join->on('v.id', '=', 'g.vehicle_id')->on('v.tenant_id', '=', 'g.owner_tenant_id');
             })
+            ->join('tenants as owner_tenant','owner_tenant.id','=','g.owner_tenant_id')
+            ->where('owner_tenant.is_active',true)
             ->where('g.id', $grantId)->where('g.recipient_id', $actor->id)
             ->where('g.status', 'active')->whereNull('g.revoked_at')
             ->where('v.status', 'draft')->whereNull('v.admin_deleted_at')
@@ -73,7 +75,8 @@ final class CollaborationAccess
         } else {
             $owner = DB::table('repasse_cases')->where('id', $member->vehicle_id)
                 ->where('tenant_id', $member->owner_tenant_id)->first();
-            abort_unless($owner && $owner->status === 'draft' && $owner->admin_deleted_at === null, 404);
+            abort_unless($owner && $owner->status === 'draft' && $owner->admin_deleted_at === null
+                && DB::table('tenants')->where('id',$member->owner_tenant_id)->where('is_active',true)->exists(),404);
             $owns = (int) $owner->created_by === (int) $actor->id &&
                 (int) $owner->tenant_id === (int) $actor->tenant_id;
             $grant = DB::table('vehicle_access_grants')
@@ -89,6 +92,8 @@ final class CollaborationAccess
 
     public function conversationMember(int $conversationId, int $userId): void
     {
+        // The same conversation row serializes sends and join floors.
+        DB::table('collab_conversations')->where('id',$conversationId)->lockForUpdate()->firstOrFail();
         $floor = (int) DB::table('collab_messages')
             ->where('conversation_id', $conversationId)->max('id');
         $existing = DB::table('collab_conversation_members')
@@ -132,7 +137,7 @@ final class CollaborationAccess
 
     public function financialPayer(int $vehicleId, int $ownerTenantId, int $payerId): void
     {
-        $payer = DB::table('users')->where('id', $payerId)->where('is_active', true)
+        $payer = DB::table('users')->where('id', $payerId)->where('is_active', true)->whereNull('privacy_closed_at')
             ->first(['id']);
         if (! $payer) {
             throw ValidationException::withMessages(['paid_by_user_id' =>

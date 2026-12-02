@@ -5459,6 +5459,39 @@
       "scope": "Caixa declarado por período/espaço e veículo, baixa parcial/integral, compra/venda, estorno, idempotência, ROI/margem, simulação e interfaces.",
       "limitations": "PRs não integrados; testes/builds/migration não executados. Macro 02 sem certificação; piloto local/testing. Aportes e distribuição ficam na macro 04; histórico de caixa por data do estorno e sinal anterior à venda ainda não cobertos. Saldos legados sem baixa não confirmam dívida. Não atribuir percentual sem critérios ponderados verificados.",
       "certified_percentage": null
+    },
+    {
+      "macro": "04",
+      "date": "2026-12-02",
+      "status": "Em PR — sociedade opcional e colaboração; critérios integrais pendentes",
+      "requirement_ids": [
+        "SOC-001",
+        "SOC-002",
+        "SOC-003",
+        "SOC-004",
+        "SOC-005",
+        "COL-001",
+        "COL-003",
+        "COL-004",
+        "NET-002"
+      ],
+      "pull_requests": [
+        {
+          "repository": "fluxo-repasse-api",
+          "number": 80
+        },
+        {
+          "repository": "fluxo-repasse-app",
+          "number": 74
+        },
+        {
+          "repository": "fluxo-repasse-flutter",
+          "number": 19
+        }
+      ],
+      "scope": "Acordos versionados e consentimento, rateio determinístico de lucro/perda, aportes, restituições, reembolsos, estorno bilateral, diretório e prestação individual após revogação, reforço de autorização dos convites e chat.",
+      "limitations": "Código em PR; migration, testes e builds não executados. Acordo vigente impede transferência e remoção de sócio sem acerto definitivo. Distribuição efetiva do lucro e liquidação de saída ainda pendentes; não inferir caixa distribuível. Colaboração secundária e produção não ampliadas. Sem percentual certificado.",
+      "certified_percentage": null
     }
   ]
 }

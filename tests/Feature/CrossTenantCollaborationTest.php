@@ -69,6 +69,46 @@ final class CrossTenantCollaborationTest extends TestCase
         ])->assertCreated()->json('data.id');
     }
 
+    public function test_invitation_cannot_be_accepted_after_recipient_address_changes(): void
+    {
+        [$owner,$token]=$this->account();[$partner,$other]=$this->account();$case=$this->vehicle($token);
+        $invite=$this->invite($token,$case,$partner->email,true,true);
+        $partner->update(['email'=>'changed-'.Str::random(12).'@example.test','email_verified_at'=>now()]);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond",['accept'=>true])->assertNotFound();
+        $this->assertDatabaseMissing('vehicle_access_grants',['vehicle_id'=>$case,'recipient_id'=>$partner->id,'status'=>'active']);
+    }
+
+    public function test_society_requires_consent_and_preserves_economic_rights_after_revocation(): void
+    {
+        [$owner,$token]=$this->account();
+        [$partner,$other]=$this->account();
+        [$outsider,$outside]=$this->account();
+        $case=$this->vehicle($token);
+        $base="/api/v1/societies/$case";
+        $input=['mode'=>'equal','request_key'=>(string) Str::uuid(),'members'=>[['user_id'=>$owner->id],['user_id'=>$partner->id]]];
+        $this->withToken($token)->postJson("$base/agreements",$input)->assertUnprocessable();
+        $invite=$this->invite($token,$case,$partner->email,true,true);
+        $grant=$this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond",['accept'=>true])->assertOk()->json('data.grant_id');
+        $agreement=$this->withToken($token)->postJson("$base/agreements",$input)->assertCreated()->json('data.agreement_id');
+        $this->withToken($token)->getJson($base)->assertOk()->assertJsonPath('data.active',null);
+        $this->withToken($outside)->getJson($base)->assertNotFound();
+        $this->withToken($outside)->postJson("$base/agreements/$agreement/respond",['accept'=>true])->assertNotFound();
+        $this->withToken($other)->postJson("$base/agreements/$agreement/respond",['accept'=>true])->assertOk();
+        $this->withToken($token)->getJson($base)->assertJsonPath('data.active.members.0.share_bps',5000);
+        $movement=['member_id'=>$partner->id,'kind'=>'contribution','amount_cents'=>100001,'effective_on'=>'2026-11-16','reason'=>'Aporte inicial','request_key'=>(string) Str::uuid()];
+        $id=$this->withToken($token)->postJson("$base/movements",$movement)->assertCreated()->json('data.movement_id');
+        $this->withToken($token)->postJson("$base/movements",$movement)->assertCreated()->assertJsonPath('data.movement_id',$id);
+        $this->withToken($other)->postJson("$base/movements/$id/respond",['accept'=>true])->assertOk();
+        $this->withToken($token)->deleteJson("/api/v1/vehicles/$case/collaboration/grants/$grant")->assertOk();
+        $this->withToken($other)->getJson("/api/v1/shared-vehicles/$grant")->assertNotFound();
+        $this->withToken($other)->getJson($base)->assertOk()->assertJsonPath('data.balances.0.capital_balance_cents',100001);
+        $this->withToken($token)->postJson("$base/movements/$id/reverse",['reason'=>'Corrigir aporte'])->assertOk();
+        $this->withToken($other)->postJson("$base/movements/$id/reverse",['reason'=>'Concordo com estorno'])->assertOk();
+        $this->withToken($other)->getJson($base)->assertJsonPath('data.balances.0.capital_balance_cents',0);
+        $this->assertSame([1=>34,2=>33,3=>33], \App\Services\VehicleSociety::allocate(100,[1=>1,2=>1,3=>1]));
+        $this->assertSame([1=>-34,2=>-33,3=>-33], \App\Services\VehicleSociety::allocate(-100,[1=>1,2=>1,3=>1]));
+    }
+
     public function test_friendship_requires_consent_and_does_not_grant_vehicle_access(): void
     {
         [$a, $jwtA] = $this->account();

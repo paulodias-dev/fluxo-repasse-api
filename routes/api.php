@@ -157,6 +157,18 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/invitations/{id}', [VehicleCollaborationController::class, 'cancelInvitation'])
             ->middleware('throttle:repasse-admin-write');
     });
+    // Sociedade usa ACL própria por participante, não troca o tenant do JWT.
+    Route::prefix('societies')->middleware(['bearer.only','auth:api','session.current'])
+        ->group(function (): void {
+            Route::get('/', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'directory']);
+            Route::get('/{vehicle}', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'show']);
+            Route::get('/{vehicle}/costs', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'costs'])->middleware('throttle:repasse-admin-read');
+            Route::post('/{vehicle}/agreements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'propose'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/agreements/{agreement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respond'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/movements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'record'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/movements/{movement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respondMovement'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/movements/{movement}/reverse', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'reverse'])->middleware('throttle:repasse-admin-write');
+        });
     Route::prefix('shared-vehicles')->middleware(['bearer.only','auth:api','session.current'])
         ->group(function (): void {
             Route::get('/{grantId}', [SharedVehicleController::class, 'show']);

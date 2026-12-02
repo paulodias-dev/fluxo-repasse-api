@@ -167,6 +167,179 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /societies:
+    get:
+      tags: [Colaboração]
+      summary: Listar sociedades da identidade autenticada
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Diretório paginado de sociedades }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Colaboração]
+      summary: Consultar acordo vigente, proposta, versões e prestação de contas autorizada
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: history_page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Dados societários limitados ao titular ou participante }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}/costs:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Colaboração]
+      summary: Listar custos realizados do sócio com saldo reembolsável
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: member_id, in: query, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Custos paginados e saldo de reembolso }
+        '404': { description: Titular ou sócio não autorizado }
+  /societies/{vehicle}/agreements:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Colaboração]
+      summary: Propor acordo de participação e perdas
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, request_key, members]
+              properties:
+                mode: { type: string, enum: [equal, capital, custom] }
+                request_key: { type: string, format: uuid }
+                members:
+                  type: array
+                  minItems: 2
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [user_id]
+                    properties:
+                      user_id: { type: integer }
+                      share_bps: { type: integer, minimum: 1, maximum: 10000 }
+                      agreed_capital_cents: { type: integer, minimum: 1, maximum: 10000000 }
+      responses:
+        '201': { description: Proposta registrada sem ativação unilateral }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}/movements:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Colaboração]
+      summary: Registrar aporte ou acerto externo sem executar pagamento
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [member_id, kind, amount_cents, effective_on, reason, request_key]
+              properties:
+                member_id: { type: integer }
+                kind: { type: string, enum: [contribution, capital_return, reimbursement] }
+                entry_id: { type: integer, description: Custo realizado obrigatório para reembolso }
+                amount_cents: { type: integer, minimum: 1, maximum: 999999999999 }
+                effective_on: { type: string, format: date }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+                request_key: { type: string, format: uuid }
+      responses:
+        '201': { description: Movimentação societária registrada }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}/agreements/{agreement}/respond:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+      - { name: agreement, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Colaboração]
+      summary: Aceitar, recusar ou cancelar proposta pelo titular
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept]
+              properties:
+                accept: { type: boolean }
+      responses:
+        '200': { description: Decisão registrada sem pagamento }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}/movements/{movement}/respond:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+      - { name: movement, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Colaboração]
+      summary: Confirmar ou recusar declaração de acerto
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept]
+              properties:
+                accept: { type: boolean }
+      responses:
+        '200': { description: Decisão registrada sem pagamento }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
+  /societies/{vehicle}/movements/{movement}/reverse:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+      - { name: movement, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Colaboração]
+      summary: Solicitar ou confirmar estorno bilateral
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '200': { description: Decisão registrada sem pagamento }
+        '401': { description: Sessão inválida }
+        '404': { description: Recurso não autorizado ou inexistente }
+        '409': { description: Conflito de estado ou idempotência }
+        '422': { description: Dados inválidos }
   /connections/devices:
     put:
       operationId: nativePushRegister
