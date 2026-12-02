@@ -235,6 +235,7 @@ final class RepasseCaseController extends Controller
             'acknowledge_pending' => ['required', 'boolean'],
         ]);
         $pending = DB::transaction(function () use ($request, $case, $data): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $review = $this->verifyCloseout(
                 $case, $data['expected_closeout_sha256'], $data['acknowledge_pending']
             );
@@ -286,6 +287,7 @@ final class RepasseCaseController extends Controller
         ]);
 
         $result = DB::transaction(function () use ($request, $case, $data): array {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $review = $this->verifyCloseout($case, $data['expected_closeout_sha256'],
                 $data['acknowledge_pending']);
 
@@ -396,6 +398,7 @@ final class RepasseCaseController extends Controller
 
         $created = DB::transaction(function () use ($request, $data, $requestKey,
             $payloadHash, $quoteToken): array {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $tenant = TenantContext::requireId();
             // Serializa criações/edições de placa por empresa; evita race de duplicidade.
             DB::table('tenants')->where('id', $tenant)->lockForUpdate()->first();
@@ -526,6 +529,7 @@ final class RepasseCaseController extends Controller
             $data['plate'] = $this->validatedPlate($data['plate']);
         }
         $changed = DB::transaction(function () use ($request, $case, $data): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             DB::table('tenants')->where('id', TenantContext::requireId())->lockForUpdate()->first();
             $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
             if (! $current) abort(404);
@@ -594,7 +598,8 @@ final class RepasseCaseController extends Controller
                 ];
             }
             if ($current->status === 'archived' && $status === 'archived' &&
-                ($title !== $current->title || $description !== $current->description || $profileUpdates !== [])) {
+                ($title !== $current->title || $description !== $current->description || $profileUpdates !== []
+                    || $newOperationalStatus !== $currentOperationalStatus)) {
                 throw ValidationException::withMessages(['status' => 'Reabra o dossiê para editar.']);
             }
             $operationalStatusChanged = $newOperationalStatus !== $currentOperationalStatus;

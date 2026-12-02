@@ -1160,7 +1160,7 @@ paths:
     get:
       tags: [Autenticação]
       summary: Consultar o vínculo do próprio usuário com o espaço atual
-      description: Em produção retorna apenas o vínculo primário. Piloto local/testing retorna vínculos válidos e permite troca de JWT; se o primário estiver indisponível, login pode iniciar em outro vínculo autorizado.
+      description: Em produção retorna apenas o vínculo primário. Piloto local/testing retorna vínculos válidos e permite troca de JWT; se o primário estiver indisponível, login pode iniciar em outro vínculo autorizado. No piloto, o ciclo veicular inclui conferência, conclusão com ou sem venda e correção de leitura de combustível; sem geração de pagamento ou obrigação.
       security: [{ BearerAuth: [] }]
       responses:
         '200':
