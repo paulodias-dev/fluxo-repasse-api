@@ -89,6 +89,8 @@ final class CollaborationAccess
 
     public function conversationMember(int $conversationId, int $userId): void
     {
+        // The same conversation row serializes sends and join floors.
+        DB::table('collab_conversations')->where('id',$conversationId)->lockForUpdate()->firstOrFail();
         $floor = (int) DB::table('collab_messages')
             ->where('conversation_id', $conversationId)->max('id');
         $existing = DB::table('collab_conversation_members')

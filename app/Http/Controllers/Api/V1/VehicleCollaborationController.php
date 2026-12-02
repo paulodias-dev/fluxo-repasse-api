@@ -41,7 +41,7 @@ final class VehicleCollaborationController extends Controller
             })
             ->where('g.recipient_id', $actor->id)->where('g.status', 'active')
             ->whereNull('g.revoked_at')
-            ->whereNull('v.admin_deleted_at')
+            ->where('v.status','draft')->whereNull('v.admin_deleted_at')
             ->select('g.id', 'g.vehicle_id', 'g.include_history', 'g.allow_write',
                 'v.title', 'v.plate', 'v.brand', 'v.model', 'v.status')
             ->selectSub(
@@ -375,6 +375,7 @@ final class VehicleCollaborationController extends Controller
             ]);
             $chat = DB::table('collab_conversations')->where('vehicle_id', $vehicle)->first();
             if ($chat) {
+                DB::table('collab_conversations')->where('id',$chat->id)->lockForUpdate()->firstOrFail();
                 DB::table('collab_conversation_members')
                     ->where('conversation_id', $chat->id)->where('user_id', $grant->recipient_id)
                     ->update(['removed_at' => now(), 'updated_at' => now()]);
