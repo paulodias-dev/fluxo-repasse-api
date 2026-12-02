@@ -308,3 +308,6 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 
 ## Macro 02 — convites a identidades futuras
 - Convite por e-mail não cria usuário, não altera empresa primária e não concede acesso sem aceite autenticado de identidade com e-mail verificado e correspondente. Endereço externo armazenado apenas por hash no convite; e-mail não inclui token ou credenciais, direciona ao login/cadastro normal. Prazo de 7 dias; retries pendentes não renovam automaticamente. Aceite revalida autoridade do emissor e papel tenant_user. Piloto continua local/testing; migration aditiva e regressão obrigatórias antes de merge.
+
+## Macro 02 — contexto de autenticação independente no piloto
+- users.tenant_id permanece origem histórica, não concede acesso a workspace secundário. No piloto local/testing, conta global ativa e e-mail verificado podem acessar vínculo secundário válido mesmo com origem desativada/revogada. Login por senha/Google/Apple prefere origem válida, depois carteira pessoal própria válida, depois vínculo válido ordenado por ID. Não aceitar tenant fornecido no login, nem criar vínculo para recuperar acesso. Bloqueios de identidade, auth_version, perfil encerrado, operador global e contexto secundário continuam vigentes. Fora do piloto só o primário é permitido. Testar login, refresh, troca, revogação e regressões de auth antes do merge.

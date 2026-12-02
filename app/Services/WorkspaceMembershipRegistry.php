@@ -8,9 +8,9 @@ use Carbon\CarbonInterface;
 use LogicException;
 
 /**
- * Foundation for a universal identity. The legacy primary tenant remains
- * the ONLY usable context; a secondary row can never authorize a JWT.
- * No role duplication: role_user and tenant-scoped roles remain authoritative.
+ * Registry of the original identity link. Outside the local/testing pilot,
+ * only that link authorizes JWTs. Secondary authorization is exclusively
+ * evaluated by WorkspacePilot, including its version and scoped roles.
  */
 final class WorkspaceMembershipRegistry
 {
