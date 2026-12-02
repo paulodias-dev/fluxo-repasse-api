@@ -23,6 +23,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('moderation/reports', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'index']);
         Route::post('moderation/reports/{report}/resolve', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'resolve']);
         Route::get('capabilities', [\App\Http\Controllers\Api\V1\PlatformCapabilitiesController::class, 'show'])->name('platform.capabilities');
+        Route::get('privacy/requests', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'index']);
+        Route::get('privacy/requests/{deletion}/preview', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'preview'])->whereNumber('deletion');
         Route::get('health', [\App\Http\Controllers\Api\V1\PlatformHealthController::class, 'show']);
         Route::get('analytics/activation', [\App\Http\Controllers\Api\V1\PlatformActivationController::class, 'show']);
         Route::get('analytics/overview', [Analytics::class, 'overview']);

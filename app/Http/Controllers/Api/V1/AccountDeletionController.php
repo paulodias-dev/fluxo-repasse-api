@@ -13,7 +13,7 @@ final class AccountDeletionController extends Controller
     private function response(): JsonResponse
     {
         $row = DB::table('account_deletion_requests')->where('tenant_id', TenantContext::requireId())
-            ->where('user_id', Auth::guard('api')->id())->first(['status','requested_at','cancelled_at']);
+            ->where('user_id', Auth::guard('api')->id())->first(['id','status','requested_at','cancelled_at','profile_closed_at']);
         return response()->json(['data' => $row])->header('Cache-Control', 'no-store, private');
     }
     public function show(): JsonResponse { return $this->response(); }
@@ -22,7 +22,7 @@ final class AccountDeletionController extends Controller
         $user = Auth::guard('api')->user();
         $tenant = TenantContext::requireId();
         DB::transaction(function () use ($user, $tenant, $request, $events): void {
-            DB::table('users')->where('id', $user->id)->where('tenant_id', $tenant)->lockForUpdate()->firstOrFail();
+            \App\Services\AccountPrivacy::lockCurrentIdentity($request);
             $row = DB::table('account_deletion_requests')->where('tenant_id', $tenant)->where('user_id', $user->id)->first();
             if ($row && $row->status === 'pending') { return; }
             abort_if($row && $row->status !== 'cancelled', 409, 'Solicitação já em tratamento.');
@@ -38,7 +38,7 @@ final class AccountDeletionController extends Controller
         $user = Auth::guard('api')->user();
         $tenant = TenantContext::requireId();
         DB::transaction(function () use ($user, $tenant, $request, $events): void {
-            DB::table('users')->where('id', $user->id)->where('tenant_id', $tenant)->lockForUpdate()->firstOrFail();
+            \App\Services\AccountPrivacy::lockCurrentIdentity($request);
             $changed = DB::table('account_deletion_requests')->where('tenant_id', $tenant)->where('user_id', $user->id)
                 ->where('status', 'pending')->update(['status' => 'cancelled', 'cancelled_at' => now(), 'updated_at' => now()]);
             if ($changed) { $events->record('account_deletion_cancelled', $request, $user); }
