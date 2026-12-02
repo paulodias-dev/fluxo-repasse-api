@@ -65,6 +65,8 @@ final class PlatformVehicleController extends Controller
             abort_unless($row, 404);
 
             $changed = $row->admin_deleted_at === null;
+            // A platform removal cannot make an active economic agreement inaccessible.
+            if($changed) abort_if(DB::table('vehicle_society_agreements')->where('tenant_id',$row->tenant_id)->where('vehicle_id',$vehicle)->whereIn('state',['pending','active'])->exists(),422,'Resolva a sociedade antes de remover o veículo.');
             $deletedAt = $row->admin_deleted_at ?? now();
             if ($changed) {
                 DB::table('repasse_cases')->where('id', $vehicle)->update([

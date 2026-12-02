@@ -28,6 +28,8 @@ return [
     'require_workspace_membership' => (bool) env('AUTH_REQUIRE_WORKSPACE_MEMBERSHIP', false),
     // Experimental route allowlist, enforced only in local/testing. Never enables production switching.
     'workspace_pilot_enabled' => (bool) env('AUTH_WORKSPACE_PILOT_ENABLED', false),
+    // Activate only after operators enroll and recovery is verified. Enrolled operators always require MFA.
+    'platform_mfa_required' => (bool) env('AUTH_PLATFORM_MFA_REQUIRED', false),
 
     /*
     |--------------------------------------------------------------------------

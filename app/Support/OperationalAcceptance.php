@@ -21,6 +21,10 @@ final class OperationalAcceptance
             'users', 'roles', 'permissions', 'permission_role',
             'role_user', 'auth_security_events',
         ],
+        'workspaces' => ['workspace_memberships','workspace_membership_roles','workspace_profiles','workspace_member_invitations'],
+        'cash_society' => ['vehicle_cash_movements','vehicle_society_agreements','vehicle_society_members','vehicle_society_movements'],
+        'billing' => ['saas_plans','saas_subscriptions','saas_charges','saas_gateways','saas_commercial_settings','saas_billing_audits'],
+        'platform_security' => ['platform_mfa_credentials','platform_mfa_grants'],
         'registry' => [
             'parties', 'party_events', 'repasse_case_parties',
         ],
@@ -48,6 +52,10 @@ final class OperationalAcceptance
 
     public const COLUMNS = [
         'users' => ['is_active', 'auth_version'],
+        'workspace_memberships'=>['state','context_version','revoked_at'],
+        'saas_subscriptions'=>['paid_until','snapshot_at','checkout_request_key'],
+        'vehicle_society_movements'=>['state','request_key','reversed_at'],
+        'platform_mfa_credentials'=>['secret_ciphertext','confirmed_at','last_counter'],
         'repasse_cases' => [
             'status', 'plate', 'brand', 'model',
             'purchase_amount_cents', 'sale_amount_cents',
@@ -77,6 +85,10 @@ final class OperationalAcceptance
         '2026_11_16_000010_create_vehicle_finance_workspace',
         '2026_11_17_000001_create_commercial_terms_module',
         '2026_11_17_000002_create_commercial_term_reviews',
+        '2026_12_02_160000_create_vehicle_cash_ledger',
+        '2026_12_02_180000_create_vehicle_societies',
+        '2026_12_02_200000_add_billing_contract_snapshots',
+        '2026_12_02_220000_create_platform_mfa',
     ];
 
     public function inspect(): array
