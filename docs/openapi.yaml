@@ -196,6 +196,19 @@ paths:
         '404': { description: Recurso não autorizado ou inexistente }
         '409': { description: Conflito de estado ou idempotência }
         '422': { description: Dados inválidos }
+  /societies/{vehicle}/costs:
+    parameters:
+      - { name: vehicle, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Colaboração]
+      summary: Listar custos realizados do sócio com saldo reembolsável
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: member_id, in: query, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Custos paginados e saldo de reembolso }
+        '404': { description: Titular ou sócio não autorizado }
   /societies/{vehicle}/agreements:
     parameters:
       - { name: vehicle, in: path, required: true, schema: { type: integer } }

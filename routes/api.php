@@ -162,6 +162,7 @@ Route::prefix('v1')->group(function (): void {
         ->group(function (): void {
             Route::get('/', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'directory']);
             Route::get('/{vehicle}', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'show']);
+            Route::get('/{vehicle}/costs', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'costs'])->middleware('throttle:repasse-admin-read');
             Route::post('/{vehicle}/agreements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'propose'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/agreements/{agreement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respond'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/movements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'record'])->middleware('throttle:repasse-admin-write');

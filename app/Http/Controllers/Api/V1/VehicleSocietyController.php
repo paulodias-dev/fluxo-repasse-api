@@ -65,6 +65,17 @@ final class VehicleSocietyController extends Controller
             'movements'=>$mov->select('id','agreement_id','member_id','created_by','entry_id','kind','amount_cents','effective_on','state','reason','reversal_requested_by','reversal_reason','reversed_at')->orderByDesc('id')->paginate(30),
             'result_is_cash'=>false]);
     }
+    public function costs(Request $r,int $vehicle):JsonResponse{
+        $u=$this->actor($r);$v=$this->vehicle($vehicle);abort_unless($this->owner($u,$v),404);
+        $d=$r->validate(['member_id'=>['required','integer','min:1'],'page'=>['sometimes','integer','min:1']]);
+        $a=Society::agreements($v)->where('state','active')->firstOrFail();
+        abort_unless(Society::members($a)->where('user_id',$d['member_id'])->exists(),404);
+        $used=Society::movements($v)->where('kind','reimbursement')->where('state','confirmed')->where('member_id',$d['member_id'])->select('entry_id')->selectRaw('SUM(amount_cents) AS reimbursed')->groupBy('entry_id');
+        $q=DB::table('repasse_case_financial_entries as e')->leftJoinSub($used,'used',fn($j)=>$j->on('used.entry_id','=','e.id'))
+            ->where('e.tenant_id',$v->tenant_id)->where('e.repasse_case_id',$vehicle)->where('e.paid_by_user_id',$d['member_id'])->where('e.kind','expense')->where('e.status','realized')->whereNull('e.voided_at')
+            ->whereRaw('e.amount_cents > COALESCE(used.reimbursed,0)')->select('e.id','e.description','e.effective_on','e.amount_cents')->selectRaw('e.amount_cents - COALESCE(used.reimbursed,0) AS remaining_cents');
+        return $this->reply($q->orderByDesc('e.id')->paginate(30)->toArray());
+    }
     public function propose(Request $r,int $vehicle):JsonResponse{
         $u=$this->actor($r);$d=$r->validate(['mode'=>['required',Rule::in(['equal','capital','custom'])],'request_key'=>['required','uuid'],'members'=>['required','array','min:2','max:20'],'members.*.user_id'=>['required','integer','distinct'],'members.*.share_bps'=>['nullable','integer','min:1','max:10000'],'members.*.agreed_capital_cents'=>['nullable','integer','min:1','max:10000000']]);
         $id=DB::transaction(function()use($u,$d,$vehicle){
