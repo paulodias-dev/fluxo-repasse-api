@@ -211,6 +211,24 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         '200': { description: Situação atual }
+  /operations/native-bi/export:
+    get:
+      tags: [Operações]
+      summary: Exportar relatório gerencial agregado em CSV UTF-8
+      description: Mesma base de cálculo do relatório; centavos e bps explícitos, dados indisponíveis vazios, sem nomes individuais de acertos, documentos ou dados de outros espaços. Requer JWT contextual e cases.manage.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {in: query, name: from, required: true, schema: {type: string, format: date}}
+        - {in: query, name: to, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: CSV privado sem cache
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+        '401': {description: Sessão inválida}
+        '403': {description: Acesso negado}
+        '422': {description: Período inválido}
   /operations/native-bi:
     get:
       summary: Indicadores de vendas datadas, giro, resultado por tipo e repasses aprovados

@@ -92,6 +92,50 @@ final class CaseOperationsTest extends TestCase
         $this->assertDatabaseHas('repasse_case_events', ['repasse_case_id' => $case, 'event_type' => 'note_added']);
     }
 
+    public function test_removed_vehicles_do_not_appear_in_dashboard_or_export(): void
+    {
+        $token = $this->token();
+        $id = $this->createCase($token);
+        $base = '/api/v1/repasse-cases/'.$id;
+        $this->withToken($token)->postJson($base.'/tasks', ['title' => 'Tarefa removida'])->assertCreated();
+        $this->postJson($base.'/finance/entries', [
+            'kind' => 'expense', 'status' => 'realized', 'category' => 'Oficina',
+            'description' => 'Despesa removida', 'amount_cents' => 1234, 'effective_on' => now()->toDateString(),
+        ])->assertCreated();
+        \Illuminate\Support\Facades\DB::table('repasse_cases')->where('id', $id)->update(['admin_deleted_at' => now()]);
+        $this->getJson('/api/v1/operations/dashboard')->assertOk()
+            ->assertJsonPath('stats.cases_total', 0)->assertJsonPath('stats.tasks_pending', 0)
+            ->assertJsonPath('finance.expense_realized_cents', 0)->assertJsonCount(0, 'recent_cases');
+        $response = $this->get('/api/v1/operations/export?entity=cases')->assertOk();
+        $this->assertStringNotContainsString('Caso para operação', $response->streamedContent());
+        $period = '?from='.now()->toDateString().'&to='.now()->toDateString();
+        $csv = $this->get('/api/v1/operations/native-bi/export'.$period)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->getContent();
+        $this->assertStringContainsString('vendas_datadas;result_cents;;centavos', $csv);
+        $this->assertStringNotContainsString('Despesa removida', $csv);
+        $this->assertStringContainsString('lancamentos;expense_realized_cents;0;centavos', $csv);
+    }
+
+    public function test_management_csv_denies_unauthorized_and_escapes_category_formula(): void
+    {
+        $date = now()->toDateString();
+        $url = '/api/v1/operations/native-bi/export?from='.$date.'&to='.$date;
+        $this->getJson($url)->assertUnauthorized();
+        $denied = $this->token(false);
+        $this->withToken($denied)->getJson($url)->assertForbidden();
+        $token = $this->token();
+        $id = $this->createCase($token);
+        $entry = $this->withToken($token)->postJson('/api/v1/repasse-cases/'.$id.'/finance/entries', [
+            'kind' => 'expense', 'status' => 'realized', 'category' => 'Oficina',
+            'description' => 'Despesa de teste', 'amount_cents' => 999, 'effective_on' => $date,
+        ])->assertCreated()->json('data.id');
+        \Illuminate\Support\Facades\DB::table('repasse_case_financial_entries')->where('id', $entry)
+            ->update(['category' => '=1+1']);
+        $csv = $this->get($url)->assertOk()->getContent();
+        $this->assertStringContainsString("categorias_realizadas;'=1+1;999;centavos", $csv);
+        $this->assertStringNotContainsString('categorias_realizadas;=1+1;', $csv);
+        $this->getJson('/api/v1/operations/native-bi/export?from=2026-12-02&to=2026-12-01')->assertUnprocessable();
+    }
+
     public function test_dashboard_period_filters_open_commitments(): void
     {
         $token = $this->token();

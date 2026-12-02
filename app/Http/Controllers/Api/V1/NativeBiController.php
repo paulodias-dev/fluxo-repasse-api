@@ -7,6 +7,7 @@ use App\Support\TenantContext;
 use App\Services\VehicleCashLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 final class NativeBiController extends Controller
 {
@@ -85,6 +86,60 @@ final class NativeBiController extends Controller
             'scope'=>['sale_cohort'=>'dated_sales_lifetime_realized_costs','entries'=>'effective_on_excludes_purchase_sale_profile','cash'=>'declared_effective_date','shared_incoming_included'=>false,'payment_executed'=>false],
         ]])->header('Cache-Control','no-store, private');
     }
+    public function export(ExpenseCategoriesRequest $request): Response
+    {
+        $data = $this->show($request)->getData(true)['data'];
+        $stream = fopen('php://temp', 'w+b');
+        try {
+            fwrite($stream, "\xEF\xBB\xBF");
+            fputcsv($stream, ['grupo', 'indicador', 'valor', 'unidade'], ';', '"', '');
+            $row = static function (string $group, string $key, int|float|string|null $value, string $unit) use ($stream): void {
+                fputcsv($stream, [$group, $key, $value ?? '', $unit], ';', '"', '');
+            };
+            $row('periodo', 'inicio', $data['from'], 'data');
+            $row('periodo', 'fim', $data['to'], 'data');
+            foreach (['sold_count', 'known_count', 'unknown_count', 'dated_count', 'profitable_count', 'loss_count', 'break_even_count'] as $key) {
+                $row('vendas_datadas', $key, $data[$key], 'quantidade');
+            }
+            foreach (['cost_cents', 'result_cents', 'sale_revenue_cents', 'average_result_cents'] as $key) {
+                $row('vendas_datadas', $key, $data['known_count'] > 0 ? $data[$key] : null, 'centavos');
+            }
+            foreach (['roi_bps', 'sale_margin_bps'] as $key) {
+                $row('vendas_datadas', $key, $data[$key], 'bps');
+            }
+            $row('vendas_datadas', 'average_stock_days', $data['average_stock_days'], 'dias');
+            foreach ($data['segments'] as $segment) {
+                $group = 'segmento_'.$segment['type'];
+                foreach (['sold_count', 'known_count'] as $key) $row($group, $key, $segment[$key], 'quantidade');
+                foreach (['cost_cents', 'result_cents', 'sale_revenue_cents'] as $key) $row($group, $key, $segment['known_count'] > 0 ? $segment[$key] : null, 'centavos');
+                foreach (['roi_bps', 'sale_margin_bps'] as $key) $row($group, $key, $segment[$key], 'bps');
+            }
+            foreach (['period_entries' => 'lancamentos', 'period_cash' => 'caixa_declarado'] as $source => $group) {
+                foreach ($data[$source] as $key => $value) $row($group, $key, $value, 'centavos');
+            }
+            foreach ($data['expense_categories'] as $category) {
+                // Spreadsheet formula injection: control characters and leading whitespace cannot hide a formula.
+                $label = preg_replace('/[\p{C}\r\n\t]/u', ' ', $category['category']) ?? '';
+                $label = preg_replace('/^\s+/u', '', $label) ?? '';
+                if (preg_match('/^[=+@-]/u', $label)) $label = "'".$label;
+                $row('categorias_realizadas', $label, $category['total_cents'], 'centavos');
+            }
+            $row('categorias_realizadas', 'Demais categorias (agregado)', $data['other_expense_categories_cents'], 'centavos');
+            rewind($stream);
+            $csv = stream_get_contents($stream);
+        } finally {
+            fclose($stream);
+        }
+
+        // Deliberately excludes individual settlement names, PII and documents.
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="fluxo-repasse-relatorio-'.$data['from'].'-'.$data['to'].'.csv"',
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     private static function ratio(int $result, int $base): ?int
     {
         return $base > 0 ? (int) round($result / $base * 10000) : null;
