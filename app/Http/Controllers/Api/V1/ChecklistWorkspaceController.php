@@ -154,22 +154,32 @@ final class ChecklistWorkspaceController extends Controller
             'assigned_to' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ]);
         if ($data === []) throw ValidationException::withMessages(['item' => 'Informe uma alteração.']);
+        if (array_key_exists('label', $data)) {
+            $data['label'] = trim($data['label']);
+            if (mb_strlen($data['label']) < 2) throw ValidationException::withMessages(['label' => 'Descrição inválida.']);
+        }
         DB::transaction(function () use ($request, $case, $set, $item, $data): void {
             $this->operations->editable($case);
-            if ($set !== 0) $this->setHeader($case, $set);
+            if ($set !== 0) {
+                $header = TenantDB::table('repasse_case_checklist_sets')->where('repasse_case_id',$case)->where('id',$set)->lockForUpdate()->firstOrFail();
+                if ($header->status === 'draft' && array_key_exists('checked',$data)) {
+                    throw ValidationException::withMessages(['checked' => 'Ative o checklist antes de registrar a execução.']);
+                }
+            }
             $row = TenantDB::table('repasse_case_checklist')->where('repasse_case_id', $case)
                 ->where('checklist_set_id', $set === 0 ? null : $set)
                 ->where('id', $item)->lockForUpdate()->firstOrFail();
             \App\Services\WorkspaceAssignees::validate($data['assigned_to'] ?? null);
             $changes = [];
             foreach (['label', 'due_on', 'assigned_to', 'group_name'] as $field) {
-                if (array_key_exists($field, $data)) $changes[$field] = $data[$field];
+                if (array_key_exists($field, $data) && (string)($row->{$field}??'') !== (string)($data[$field]??'')) $changes[$field] = $data[$field];
             }
-            if (array_key_exists('checked', $data)) {
+            if (array_key_exists('checked', $data) && (bool)$data['checked'] !== ($row->checked_at !== null)) {
                 $changes['checked_at'] = $data['checked'] ? now() : null;
                 $changes['checked_by'] = $data['checked']
                     ? $request->user('api')->getAuthIdentifier() : null;
             }
+            if ($changes === []) return;
             TenantDB::table('repasse_case_checklist')->where('id', $row->id)
                 ->update([...$changes, 'updated_at' => now()]);
             $this->operations->event($case, $request, 'checklist_updated');

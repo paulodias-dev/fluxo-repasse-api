@@ -112,6 +112,37 @@ final class ChecklistAgendaWorkspaceTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('status');
     }
 
+    public function test_legacy_checklist_cannot_mutate_grouped_items_and_replay_preserves_completion(): void
+    {
+        $jwt=$this->token();$case=$this->vehicle($jwt);
+        $base="/api/v1/repasse-cases/$case";
+        $set=$this->withToken($jwt)->postJson("$base/checklists",$this->checklistPayload('draft'))->assertCreated()->json('data.id');
+        $item=$this->getJson("$base/checklists/$set")->assertOk()->json('data.items.0.id');
+        $this->getJson("$base/checklist")->assertOk()->assertJsonCount(0,'data');
+        $this->patchJson("$base/checklist/$item",['checked'=>true])->assertNotFound();
+        $this->patchJson("$base/checklists/$set/items/$item",['checked'=>true])->assertUnprocessable();
+        $this->putJson("$base/checklists/$set",$this->checklistPayload())->assertOk();
+        $item=$this->getJson("$base/checklists/$set")->json('data.items.0.id');
+        $path="$base/checklists/$set/items/$item";
+        $this->patchJson($path,['label'=>'   '])->assertUnprocessable();
+        $checked=$this->patchJson($path,['checked'=>true])->assertOk()->json('data.items.0.checked_at');
+        $this->travel(1)->minutes();
+        $this->patchJson($path,['checked'=>true])->assertOk()->assertJsonPath('data.items.0.checked_at',$checked);
+        $this->travelBack();
+    }
+
+    public function test_agenda_cannot_have_end_without_start_or_lose_appointment_date_through_legacy_route(): void
+    {
+        $jwt=$this->token();$case=$this->vehicle($jwt);$path='/api/v1/operations/calendar';
+        $payload=['repasse_case_id'=>$case,'title'=>'Vistoria','kind'=>'appointment','due_on'=>'2026-12-03','start_time'=>'09:00','end_time'=>'10:00'];
+        $id=$this->withToken($jwt)->postJson($path,$payload)->assertCreated()->json('data.id');
+        $this->patchJson("$path/$id",['start_time'=>null])->assertUnprocessable();
+        $this->patchJson("$path/$id",['end_time'=>'09:00'])->assertUnprocessable();
+        $this->patchJson("/api/v1/repasse-cases/$case/tasks/$id",['due_on'=>null])->assertUnprocessable();
+        $this->postJson($path,array_replace($payload,['kind'=>'task','start_time'=>null]))->assertUnprocessable();
+        $this->getJson("$path/$id")->assertOk()->assertJsonPath('data.due_on','2026-12-03');
+    }
+
     public function test_calendar_and_private_attachments_are_vehicle_scoped(): void
     {
         $jwt = $this->token();

@@ -34,3 +34,7 @@ MVP: 39 parciais, 22 divergentes, 0 não verificados; 0 certificados integralmen
 - [MACRO-13-INTEGRIDADE.md](MACRO-13-INTEGRIDADE.md): implementação de consistência e exportação, separada de homologação.
 
 Os números da auditoria inicial acima são históricos. O inventário corrente não atribui peso ou percentual de conclusão sem validação.
+
+## Macro 17 — integridade e inventário corrente
+- [MACRO-17-INTEGRIDADE.md](MACRO-17-INTEGRIDADE.md)
+- [MVP-INVENTORY-2026-12-03.json](MVP-INVENTORY-2026-12-03.json) — revalidação estrutural dos candidatos nas quatro branches de PR; não certifica aceite funcional.

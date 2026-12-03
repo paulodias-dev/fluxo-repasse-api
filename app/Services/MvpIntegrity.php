@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+
+/** Count-only integrity diagnostics. No identifiers, credentials, mutation or certification. */
+final class MvpIntegrity
+{
+    private function caseMismatch(string $table): int
+    {
+        return DB::table($table.' as x')->leftJoin('repasse_cases as c','c.id','=','x.repasse_case_id')
+            ->where(fn($q)=>$q->whereNull('c.id')->orWhereColumn('x.tenant_id','!=','c.tenant_id'))->count();
+    }
+
+    public function inspect(): array
+    {
+        $badSets=DB::table('repasse_case_checklist as i')->join('repasse_case_checklist_sets as s','s.id','=','i.checklist_set_id')
+            ->where(fn($q)=>$q->whereColumn('i.tenant_id','!=','s.tenant_id')->orWhereColumn('i.repasse_case_id','!=','s.repasse_case_id'))->count();
+        $draftProgress=DB::table('repasse_case_checklist as i')->join('repasse_case_checklist_sets as s','s.id','=','i.checklist_set_id')
+            ->where('s.status','draft')->whereNotNull('i.checked_at')->count();
+        $agenda=DB::table('repasse_case_tasks')->where(fn($q)=>$q
+            ->where(fn($a)=>$a->where('kind','appointment')->where(fn($b)=>$b->whereNull('due_on')->orWhereNull('start_time')))
+            ->orWhere(fn($a)=>$a->whereNotNull('end_time')->where(fn($b)=>$b->whereNull('start_time')->orWhereColumn('end_time','<=','start_time'))))->count();
+        $overlap=DB::table('saas_subscriptions')->where('environment','production')->where('paid_until','>',now())
+            ->select('tenant_id')->groupBy('tenant_id')->havingRaw('COUNT(*) > 1');
+        $badSocieties=DB::table('vehicle_society_agreements as a')->leftJoin('vehicle_society_members as m',function($j){
+            $j->on('a.id','=','m.agreement_id')->on('a.tenant_id','=','m.tenant_id');
+        })->whereIn('a.state',['pending','active'])->groupBy('a.id')->select('a.id')
+            ->havingRaw('COALESCE(SUM(m.share_bps),0) <> 10000 OR COUNT(m.id) < 2');
+        $badCharges=DB::table('saas_charges as c')->join('saas_subscriptions as s','s.id','=','c.subscription_id')
+            ->where(fn($q)=>$q->whereColumn('c.tenant_id','!=','s.tenant_id')->orWhereColumn('c.environment','!=','s.environment'))->count();
+        $checks=[
+            'financial_entry_tenant_mismatch'=>$this->caseMismatch('repasse_case_financial_entries'),
+            'task_tenant_mismatch'=>$this->caseMismatch('repasse_case_tasks'),
+            'document_tenant_mismatch'=>$this->caseMismatch('repasse_case_evidence'),
+            'cash_tenant_mismatch'=>$this->caseMismatch('vehicle_cash_movements'),
+            'checklist_set_mismatch'=>$badSets,
+            'draft_checklist_completed_items'=>$draftProgress,
+            'invalid_agenda_intervals'=>$agenda,
+            'invalid_society_shares'=>DB::query()->fromSub($badSocieties,'bad')->count(),
+            'overlapping_production_rights'=>DB::query()->fromSub($overlap,'overlap')->count(),
+            'billing_charge_mismatch'=>$badCharges,
+            'native_contract_in_production'=>DB::table('saas_subscriptions')->where('environment','production')->whereIn('channel',['apple','google_play'])->count(),
+            'revoked_fcm_tokens_retained'=>DB::table('fcm_devices')->whereNotNull('revoked_at')->whereNotNull('token_ciphertext')->count(),
+        ];
+        return ['status'=>'observed','as_of'=>now()->toIso8601String(),'checks'=>$checks,'violations'=>array_sum($checks)];
+    }
+}

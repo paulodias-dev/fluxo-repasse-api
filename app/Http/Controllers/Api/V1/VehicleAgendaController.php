@@ -71,6 +71,9 @@ final class VehicleAgendaController extends Controller
                 throw ValidationException::withMessages(['title' => 'Informe um título válido.']);
             }
         }
+        if (! $partial && !empty($data['end_time']) && empty($data['start_time'])) {
+            throw ValidationException::withMessages(['start_time' => 'Informe o início antes do término.']);
+        }
         if (isset($data['start_time'], $data['end_time']) &&
             $data['end_time'] <= $data['start_time']) {
             throw ValidationException::withMessages(['end_time' => 'O término deve ser posterior ao início.']);
@@ -133,6 +136,9 @@ final class VehicleAgendaController extends Controller
                 ->where('repasse_case_id', $existing->repasse_case_id)->lockForUpdate()->firstOrFail();
             $start = array_key_exists('start_time', $data) ? $data['start_time'] : $current->start_time;
             $end = array_key_exists('end_time', $data) ? $data['end_time'] : $current->end_time;
+            $start = $start ? substr($start, 0, 5) : null;
+            $end = $end ? substr($end, 0, 5) : null;
+            if ($end && ! $start) throw ValidationException::withMessages(['start_time' => 'Informe o início antes do término.']);
             if ($start && $end && $end <= $start) {
                 throw ValidationException::withMessages(['end_time' => 'O término deve ser posterior ao início.']);
             }
@@ -140,9 +146,11 @@ final class VehicleAgendaController extends Controller
                 throw ValidationException::withMessages(['start_time' => 'Agendamento precisa de horário.']);
             }
             unset($data['repasse_case_id']);
-            if (array_key_exists('status', $data)) {
+            if (array_key_exists('status', $data) && $data['status'] !== $current->status) {
                 $data['completed_at'] = $data['status'] === 'done' ? now() : null;
             }
+            $data = array_filter($data, fn($value,$field) => (string)($current->{$field}??'') !== (string)($value??''), ARRAY_FILTER_USE_BOTH);
+            if ($data === []) return;
             TenantDB::table('repasse_case_tasks')->where('id', $task)
                 ->update([...$data, 'updated_at' => now()]);
             $this->operations->event((int) $existing->repasse_case_id, $request, 'task_updated');

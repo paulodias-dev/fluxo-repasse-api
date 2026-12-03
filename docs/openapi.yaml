@@ -82,7 +82,7 @@ paths:
       summary: Observabilidade administrativa agregada sem conteúdo privado
       security: [{bearerAuth: []}]
       responses:
-        '200': {description: Diagnóstico de banco, fila observada, webhooks, flags e alertas; não certifica worker}
+        '200': {description: Diagnóstico agregado e somente leitura, incluindo integridade referencial, agenda, sociedade, direitos comerciais e tokens revogados. Não certifica prontidão funcional.}
         '403': {description: Escopo health.read ou MFA ausente}
   /platform/analytics/activation:
     get:
