@@ -32,7 +32,7 @@ final class PartyLinkController extends Controller
     public function store(Request $request, Party $party): JsonResponse
     {
         $data = $request->validate([
-            'related_party_id' => ['required', 'integer', 'distinct', 'exists:parties,id', Rule::notIn([$party->id])],
+            'related_party_id' => ['required', 'integer', 'distinct', Rule::exists('parties','id')->where('tenant_id', \App\Support\TenantContext::requireId()), Rule::notIn([$party->id])],
             'description' => ['required', 'string', 'min:2', 'max:180'],
         ]);
         $description = trim($data['description']);
@@ -41,8 +41,10 @@ final class PartyLinkController extends Controller
         }
 
         $id = DB::transaction(function () use ($party, $data, $description, $request): int {
-            $related = Party::query()->whereKey($data['related_party_id'])->lockForUpdate()->firstOrFail();
-            if (! $party->fresh()->is_active || ! $related->is_active) {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
+            $locked = Party::query()->whereIn('id', [$party->id, $data['related_party_id']])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $related = $locked->get($data['related_party_id']);
+            if (! $locked->get($party->id)?->is_active || ! $related?->is_active) {
                 throw ValidationException::withMessages(['related_party_id' => 'Ambos os cadastros devem estar ativos.']);
             }
             $exists = TenantDB::table('party_links')->where('party_id', $party->id)
@@ -80,6 +82,7 @@ final class PartyLinkController extends Controller
         }
 
         $changed = DB::transaction(function () use ($request, $party, $link, $data): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
             $row = TenantDB::table('party_links')->where('party_id', $party->id)
                 ->where('id', $link)->lockForUpdate()->first();
             if (! $row) abort(404);

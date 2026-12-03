@@ -49,6 +49,9 @@ final class WorkspacePilot
             'api.v1.billing.checkout', 'api.v1.billing.cancel',
             'api.v1.billing.native.catalog', 'api.v1.billing.native.prepare', 'api.v1.billing.native.verify',
             'api.v1.operations.vehicles', 'api.v1.operations.dashboard', 'api.v1.operations.expense_categories', 'api.v1.operations.native_bi', 'api.v1.operations.native_bi.export',
+            'api.v1.parties.index', 'api.v1.parties.show', 'api.v1.parties.store', 'api.v1.parties.update', 'api.v1.parties.status',
+            'api.v1.parties.links.index', 'api.v1.parties.links.store', 'api.v1.parties.links.update', 'api.v1.parties.events',
+            'api.v1.cases.parties.attach', 'api.v1.cases.parties.detach',
             'api.v1.cases.partnerships.index',
             'api.v1.cases.events',
             'api.v1.cases.fuel.index', 'api.v1.cases.fuel.update',
@@ -168,7 +171,7 @@ final class WorkspacePilot
      * row lock as revoke/changeRole. The caller must own a DB transaction.
      * Never infer the workspace version from the current row or client input.
      */
-    public static function guardSecondaryWrite(User $actor): void
+    public static function guardSecondaryWrite(User $actor, ?string $permission = null): void
     {
         $tenant = TenantContext::current();
         if ($tenant === null || $tenant === (int) $actor->tenant_id) return;
@@ -184,6 +187,7 @@ final class WorkspacePilot
             && $workspaceVersion === (int) $membership->context_version
             && self::allowsSession($identity, $tenant, $workspaceVersion), 401,
             'Sessão do espaço inválida ou revogada.');
+        if ($permission !== null) abort_unless($identity->hasPermission($permission), 403, 'Permissão do espaço indisponível.');
     }
 
     private function lockedIdentity(User $actor): User

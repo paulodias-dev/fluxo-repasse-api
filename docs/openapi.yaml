@@ -1892,6 +1892,7 @@ paths:
     get:
       tags: [Pessoas e empresas]
       summary: Listar cadastros protegidos por parties.manage
+      description: Tenant derivado exclusivamente do JWT verificado. No piloto local/testing, o espaço secundário exige vínculo ativo e papel autorizado; nunca aceita tenant_id do cliente.
       operationId: listParties
       security: [{ BearerAuth: [] }]
       parameters:

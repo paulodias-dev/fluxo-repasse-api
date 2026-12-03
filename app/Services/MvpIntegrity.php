@@ -31,6 +31,8 @@ final class MvpIntegrity
         $badCharges=DB::table('saas_charges as c')->join('saas_subscriptions as s','s.id','=','c.subscription_id')
             ->where(fn($q)=>$q->whereColumn('c.tenant_id','!=','s.tenant_id')->orWhereColumn('c.environment','!=','s.environment'))->count();
         $checks=[
+            'party_link_tenant_mismatch'=>DB::table('party_links as l')->leftJoin('parties as p','p.id','=','l.party_id')->leftJoin('parties as r','r.id','=','l.related_party_id')->where(fn($q)=>$q->whereNull('p.id')->orWhereNull('r.id')->orWhereColumn('l.tenant_id','!=','p.tenant_id')->orWhereColumn('l.tenant_id','!=','r.tenant_id'))->count(),
+            'case_party_tenant_mismatch'=>DB::table('repasse_case_parties as l')->leftJoin('repasse_cases as c','c.id','=','l.repasse_case_id')->leftJoin('parties as p','p.id','=','l.party_id')->where(fn($q)=>$q->whereNull('c.id')->orWhereNull('p.id')->orWhereColumn('l.tenant_id','!=','c.tenant_id')->orWhereColumn('l.tenant_id','!=','p.tenant_id'))->count(),
             'financial_entry_tenant_mismatch'=>$this->caseMismatch('repasse_case_financial_entries'),
             'task_tenant_mismatch'=>$this->caseMismatch('repasse_case_tasks'),
             'document_tenant_mismatch'=>$this->caseMismatch('repasse_case_evidence'),

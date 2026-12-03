@@ -93,6 +93,7 @@ final class WorkspacePilotTest extends TestCase
             'title' => 'Somente primário', 'plate' => 'ABC1234',
         ])->assertCreated()->json('data.id');
 
+        $originalParty = $this->withToken($token)->postJson('/api/v1/parties',['type'=>'person','name'=>'Contato primário'])->assertCreated()->json('data.id');
         $secondary = $this->switchTo($token, $company);
         $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
         $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()
@@ -102,6 +103,21 @@ final class WorkspacePilotTest extends TestCase
             'title' => 'Somente empresa', 'plate' => 'ABC1234',
         ])->assertCreated()->json('data.id');
         $this->assertDatabaseHas('repasse_cases', ['id' => $secondaryVehicle, 'tenant_id' => $company]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/workspaces')->assertOk()->assertJsonPath('workspace_parties_enabled',true);
+        $this->getJson('/api/v1/parties/'.$originalParty)->assertNotFound();
+        $this->getJson('/api/v1/parties')->assertOk()->assertJsonCount(0,'data');
+        $party = $this->postJson('/api/v1/parties',['type'=>'company','name'=>'Fornecedor secundário','is_supplier'=>true])->assertCreated()->json('data.id');
+        $related = $this->postJson('/api/v1/parties',['type'=>'person','name'=>'Contato secundário'])->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('parties',['id'=>$party,'tenant_id'=>$company]);
+        $this->patchJson('/api/v1/parties/'.$party,['name'=>'Fornecedor atualizado'])->assertOk();
+        $this->postJson('/api/v1/parties/'.$party.'/links',['related_party_id'=>$originalParty,'description'=>'Inválido'])->assertUnprocessable();
+        $link=$this->postJson('/api/v1/parties/'.$party.'/links',['related_party_id'=>$related,'description'=>'Contato'])->assertCreated()->json('data.id');
+        $this->patchJson('/api/v1/parties/'.$party.'/links/'.$link,['is_active'=>false])->assertOk();
+        $this->getJson('/api/v1/parties/'.$party.'/events')->assertOk();
+        $this->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties',['party_id'=>$originalParty])->assertUnprocessable();
+        $this->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties',['party_id'=>$party])->assertCreated();
+        $this->deleteJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties/'.$party)->assertOk();
+        $this->patchJson('/api/v1/parties/'.$party.'/status',['is_active'=>false])->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/categories')->assertOk();
         $this->withToken($secondary)->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/entries', [
             'kind' => 'expense', 'status' => 'realized', 'category' => 'Geral', 'description' => 'Despesa QA',
