@@ -30,7 +30,7 @@ final class WorkspacePilot
     public static function allowsRoute(Request $request): bool
     {
         return $request->routeIs(
-            'api.v1.auth.me', 'api.v1.auth.access', 'api.v1.auth.logout',
+            'api.v1.auth.me', 'api.v1.auth.access', 'api.v1.auth.logout', 'api.v1.auth.activation',
             'api.v1.auth.workspaces.index', 'api.v1.auth.workspaces.store', 'api.v1.auth.workspaces.switch',
             'api.v1.auth.workspaces.invitations', 'api.v1.auth.workspaces.invite', 'api.v1.auth.workspaces.accept',
             'api.v1.auth.workspaces.members', 'api.v1.auth.workspaces.revoke', 'api.v1.auth.workspaces.decline',

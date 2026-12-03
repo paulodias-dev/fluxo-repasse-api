@@ -35,6 +35,9 @@ final class DatabaseSeederTest extends TestCase
         $this->assertSame(10000,(int)DB::table('vehicle_society_members')->sum('share_bps'));
         $this->assertDatabaseCount('saas_charges',0);
         $this->assertDatabaseCount('saas_subscriptions',0);
+        $this->assertDatabaseCount('activation_milestones',0);
+        $invite=DB::table('vehicle_collaboration_requests')->where('status','pending')->first();
+        $this->assertSame(['documents_read','documents_write'],\App\Services\VehicleGrantScopes::resolve($invite));
         $this->assertDatabaseHas('vehicle_collaboration_requests',['status'=>'pending','include_history'=>false]);
     }
 

@@ -1778,6 +1778,17 @@ paths:
         '200': { description: Vínculo revogado }
         '403': { description: Vínculo protegido ou sem autoridade }
         '404': { description: Vínculo ou piloto indisponível }
+  /auth/activation:
+    get:
+      tags: [Autenticação]
+      summary: Progresso de ativação do espaço autenticado
+      description: Marcos derivados de fatos persistidos e eventos mínimos de produção, sem telemetria enviada pelo cliente. Requer cases.manage; dados comerciais exigem autoridade de cobrança. Não representa entitlement.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Progresso do espaço atual }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /auth/me:
     get:
       summary: Consultar perfil autenticado

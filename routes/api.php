@@ -89,6 +89,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'store'])->middleware('throttle:repasse-password');
             Route::delete('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'cancel'])->middleware('throttle:repasse-password');
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');
+            Route::get('/activation', [\App\Http\Controllers\Api\V1\WorkspaceActivationController::class,'show'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.activation');
             Route::get('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'index'])
                 ->middleware('throttle:repasse-admin-read')->name('api.v1.auth.workspaces.index');
             Route::post('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.store');

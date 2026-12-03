@@ -120,6 +120,8 @@ final class MercadoSubscriptions
                 'subscription_id'=>$sub->id,'tenant_id'=>$sub->tenant_id,'status'=>$payment['status'],
                 'amount_cents'=>$amount,'paid_until'=>$until,'cycle_started_at'=>$cycle?->toDateTimeString(),'provider_verified_at'=>now(),'created_at'=>now(),'updated_at'=>now()]],
                 ['environment','provider_id'],['status','paid_until','invoice_id','refunded_cents','cycle_started_at','provider_verified_at','updated_at']);
+            if($env==='production'&&$payment['status']==='approved'&&$refunded===0&&$until!==null)
+                ActivationMilestones::record((int)$sub->tenant_id,'payment_verified');
             $untilText=$until?->toDateTimeString();
             if(!$previous || $previous->status!==$payment['status'] || (int)$previous->refunded_cents!==$refunded || $previous->paid_until!==$untilText){
                 DB::table('saas_billing_audits')->insert(['actor_id'=>null,'event'=>'web_charge_reconciled','resource'=>'subscription','resource_id'=>$sub->id,

@@ -143,7 +143,7 @@ final class SaasDemoSeeder extends Seeder
             }
             $recipient=DB::table('users')->where('tenant_id',$b->id)->where('email','usuario.demo-beta@example.invalid')->firstOrFail();
             if (!DB::table('vehicle_collaboration_requests')->where('vehicle_id',$vehicle->id)->where('recipient_id',$recipient->id)->exists()) {
-                DB::table('vehicle_collaboration_requests')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'sender_id'=>$owner->id,'recipient_id'=>$recipient->id,'recipient_email'=>$recipient->email,'kind'=>'share','include_history'=>false,'allow_write'=>false,'status'=>'pending','expires_at'=>$now->copy()->addDays(7),'created_at'=>$now,'updated_at'=>$now]);
+                DB::table('vehicle_collaboration_requests')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'sender_id'=>$owner->id,'recipient_id'=>$recipient->id,'recipient_email'=>$recipient->email,'kind'=>'share','include_history'=>false,'allow_write'=>false,'scope_json'=>json_encode(['documents_read','documents_write'],JSON_THROW_ON_ERROR),'status'=>'pending','expires_at'=>$now->copy()->addDays(7),'created_at'=>$now,'updated_at'=>$now]);
             }
             $set=DB::table('repasse_case_checklist_sets')->where('tenant_id',$a->id)->where('repasse_case_id',$vehicle->id)->where('title','Preparação do estoque (DEMO)')->first();
             if (!$set) {
