@@ -39,7 +39,9 @@ final class CompanyBillingController
         $user=$request->user('api');
         abort_unless($user->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
         $sub=DB::transaction(function () use ($v,$request) {
+            $actor=\App\Services\AccountPrivacy::lockCurrentIdentity($request);
             $tenant=TenantContext::requireId();
+            abort_unless($actor->roles()->where('roles.tenant_id',$tenant)->where('slug','tenant_admin')->exists(),403);
             $period=$v['billing_period']??'monthly';
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Já existe uma contratação de loja em andamento.');
@@ -71,7 +73,9 @@ final class CompanyBillingController
             \App\Services\BillingAudit::record($request,'checkout_created','subscription',$id,null,['plan_id'=>$p->id,'monthly_cents'=>$period==='annual'?(int)round($contract/12):$contract,'contract_cents'=>$contract,'billing_period'=>$period,'environment'=>$g->environment],'Nova intenção de contratação');
             return DB::table('saas_subscriptions')->find($id);
         });
-        return DB::transaction(function () use ($sub,$user) {
+        return DB::transaction(function () use ($sub,$user,$request) {
+            $actor=\App\Services\AccountPrivacy::lockCurrentIdentity($request);
+            abort_unless($actor->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
             $s=DB::table('saas_subscriptions')->where('id',$sub->id)->lockForUpdate()->firstOrFail();
             abort_unless($s->status==='pending',409,'Somente contratação pendente pode ser retomada.');
             abort_if($s->paid_until && $s->paid_until>now()->toDateTimeString(),409,'Assinatura já vigente.');
@@ -104,6 +108,8 @@ final class CompanyBillingController
             ->where('slug','tenant_admin')->exists(),403);
         $v=$request->validate(['fallback_free'=>'sometimes|boolean']);
         return DB::transaction(function () use ($subscription,$request,$v) {
+            $actor=\App\Services\AccountPrivacy::lockCurrentIdentity($request);
+            abort_unless($actor->roles()->where('roles.tenant_id',TenantContext::requireId())->where('slug','tenant_admin')->exists(),403);
             DB::table('tenants')->where('id',TenantContext::requireId())->lockForUpdate()->firstOrFail();
             $sub=DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())
                 ->where('id',$subscription)->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->lockForUpdate()->firstOrFail();

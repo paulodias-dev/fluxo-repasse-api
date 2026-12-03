@@ -75,6 +75,15 @@ final class PlatformBillingTest extends TestCase
         $id=$this->postJson('/api/v1/billing/checkout',$payload)->assertOk()->json('id');
         $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'tenant_id'=>$tenant->id,'billing_period'=>'annual','contract_cents'=>29900,'monthly_cents'=>2492]);
         $this->postJson('/api/v1/billing/checkout',array_replace($payload,['billing_period'=>'monthly']))->assertConflict();
+        $debit=\Carbon\CarbonImmutable::now()->startOfDay();
+        Http::fake(['*/authorized_payments/annual-invoice'=>Http::response(['preapproval_id'=>'annual-agreement','payment'=>['id'=>77],'debit_date'=>$debit->toIso8601String()]),
+            '*/v1/payments/77'=>Http::response(['id'=>77,'currency_id'=>'BRL','live_mode'=>true,'status'=>'approved','transaction_amount'=>299])]);
+        \App\Services\MercadoSubscriptions::reconcileInvoice('production','annual-invoice',$id);
+        $until=DB::table('saas_subscriptions')->where('id',$id)->value('paid_until');
+        $this->assertSame($debit->utc()->addMonthsNoOverflow(12)->toDateTimeString(),$until);
+        \App\Services\MercadoSubscriptions::reconcileInvoice('production','annual-invoice',$id);
+        $this->assertSame($until,DB::table('saas_subscriptions')->where('id',$id)->value('paid_until'));
+        $this->getJson('/api/v1/billing/overview')->assertJsonPath('paid_subscription.billing_period','annual')->assertJsonPath('paid_subscription.contract_cents',29900);
     }
 
     public function test_native_store_replay_ownership_and_revocation_in_sandbox(): void
