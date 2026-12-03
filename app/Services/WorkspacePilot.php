@@ -268,14 +268,27 @@ final class WorkspacePilot
         }, 3);
     }
 
-    private function grant(User $user, int $tenantId, int $roleId, string $origin): void
+    private function grant(User $user, int $tenantId, int $roleId, string $origin, ?int $reactivationVersion = null): void
     {
         abort_if((int) $user->tenant_id === $tenantId, 409, 'Vínculo primário existente.');
         abort_unless(DB::table('roles')->where('id', $roleId)->where('tenant_id', $tenantId)
             ->whereIn('slug', ['tenant_admin', 'tenant_user'])->exists(), 403);
-        abort_if(DB::table('workspace_memberships')->where('user_id', $user->id)->where('tenant_id', $tenantId)->exists(),
-            409, 'Já existe vínculo. A reativação não faz parte do piloto.');
+        $membership = DB::table('workspace_memberships')->where('user_id', $user->id)
+            ->where('tenant_id', $tenantId)->lockForUpdate()->first();
         $now = now();
+        if ($membership) {
+            abort_unless($origin === 'pilot_invitation' && $membership->origin === 'pilot_invitation'
+                && $membership->state === 'revoked' && $membership->revoked_at !== null
+                && $reactivationVersion === (int) $membership->context_version, 409, 'Vínculo indisponível para este convite.');
+            // Never restore the former administrative or custom role. Existing audit events remain intact.
+            DB::table('workspace_membership_roles')->where('user_id', $user->id)->where('tenant_id', $tenantId)->delete();
+            DB::table('workspace_membership_roles')->insert(['user_id' => $user->id, 'tenant_id' => $tenantId, 'role_id' => $roleId]);
+            DB::table('workspace_memberships')->where('id', $membership->id)->update([
+                'state' => 'active', 'revoked_at' => null, 'context_version' => DB::raw('context_version + 1'), 'updated_at' => $now,
+            ]);
+            return;
+        }
+        abort_if($reactivationVersion !== null, 409, 'Vínculo indisponível para este convite.');
         DB::table('workspace_memberships')->insert([
             'user_id' => $user->id, 'tenant_id' => $tenantId, 'state' => 'active',
             'origin' => $origin, 'context_version' => 1, 'joined_at' => $now,
@@ -376,41 +389,45 @@ final class WorkspacePilot
         $workspaceName = DB::transaction(function () use ($actor, $email, $hash, $tenant): ?string {
             $user = $this->lockedIdentity($actor);
             $this->assertManager($user, $tenant);
+            // Serialize invitation issuance across managers of the same tenant.
+            abort_unless(Tenant::query()->whereKey($tenant)->where('is_active', true)->lockForUpdate()->first(), 403);
             $recipient = User::withoutGlobalScope('tenant')->where('email', $email)->first();
+            $membership = $recipient ? DB::table('workspace_memberships')->where('user_id', $recipient->id)
+                ->where('tenant_id', $tenant)->lockForUpdate()->first() : null;
+            $reactivationVersion = null;
+            if ($membership && $membership->origin === 'pilot_invitation' && $membership->state === 'revoked'
+                && $membership->revoked_at !== null && (int) $recipient->tenant_id !== $tenant) {
+                $reactivationVersion = (int) $membership->context_version;
+            }
             // Same HTTP response for every address; never create an identity or grant access here.
             if ($recipient && (! $recipient->is_active || $recipient->privacy_closed_at !== null
                 || $recipient->id === $user->id || self::isOperator($recipient)
-                || DB::table('workspace_memberships')->where('user_id', $recipient->id)->where('tenant_id', $tenant)->exists())) {
+                || ($membership && $reactivationVersion === null))) {
                 return null;
             }
             $now = now();
-            $external = DB::table('workspace_member_invitations')->where('tenant_id', $tenant)
-                ->where('external_email_key', $hash)->lockForUpdate()->first();
-            $existing = $recipient ? DB::table('workspace_member_invitations')->where('tenant_id', $tenant)
-                ->where('recipient_id', $recipient->id)->lockForUpdate()->first() : null;
-            // Preserve the identity-bound invitation when it already exists.
-            $row = $existing ?? $external;
-            $values = [
-                'issuer_id' => $user->id, 'email_hash' => $hash, 'state' => 'pending',
-                'expires_at' => $now->copy()->addDays(7), 'resolved_at' => null,
-                'resolved_by_id' => null, 'updated_at' => $now,
-            ];
-            if ($row) {
-                // Allow an explicit resend after five minutes, without extending the expiry.
-                if ($row->state === 'pending' && $row->email_hash === $hash
-                    && $now->lt(\Illuminate\Support\Carbon::parse($row->expires_at))) {
+            $pending = DB::table('workspace_member_invitations')->where('tenant_id', $tenant)
+                ->where('email_hash', $hash)->where('state', 'pending')->lockForUpdate()->get();
+            foreach ($pending as $row) {
+                if ($now->lt(\Illuminate\Support\Carbon::parse($row->expires_at))
+                    && ($row->reactivation_version === null ? null : (int) $row->reactivation_version) === $reactivationVersion
+                    && ($row->recipient_id === null || (int) $row->recipient_id === (int) $recipient?->id)) {
                     if ($now->lt(\Illuminate\Support\Carbon::parse($row->updated_at)->addMinutes(5))) return null;
                     DB::table('workspace_member_invitations')->where('id', $row->id)->update(['updated_at' => $now]);
                     $this->audit($tenant, (int) ($recipient?->id ?? $user->id), (int) $user->id, 'workspace_pilot_invite_resent');
                     return (string) DB::table('tenants')->where('id', $tenant)->value('name');
                 }
-                DB::table('workspace_member_invitations')->where('id', $row->id)->update($values);
-            } else {
-                DB::table('workspace_member_invitations')->insert($values + [
-                    'tenant_id' => $tenant, 'recipient_id' => $recipient?->id,
-                    'external_email_key' => $recipient ? null : $hash, 'created_at' => $now,
+                DB::table('workspace_member_invitations')->where('id', $row->id)->update([
+                    'state' => 'cancelled', 'resolved_at' => $now, 'resolved_by_id' => $user->id, 'updated_at' => $now,
                 ]);
             }
+            // Each new consent has a distinct ID. Resolved invitation IDs never become valid again.
+            DB::table('workspace_member_invitations')->insert([
+                'tenant_id' => $tenant, 'recipient_id' => $recipient?->id,
+                'external_email_key' => $recipient ? null : $hash, 'issuer_id' => $user->id,
+                'email_hash' => $hash, 'state' => 'pending', 'reactivation_version' => $reactivationVersion,
+                'expires_at' => $now->copy()->addDays(7), 'created_at' => $now, 'updated_at' => $now,
+            ]);
             $this->audit($tenant, (int) ($recipient?->id ?? $user->id), (int) $user->id,
                 $recipient ? 'workspace_pilot_invited' : 'workspace_pilot_external_invited');
             return (string) DB::table('tenants')->where('id', $tenant)->value('name');
@@ -457,10 +474,16 @@ final class WorkspacePilot
             ->where('i.state', 'pending')->where('i.expires_at', '>', now())
             ->whereNotExists(function ($q) use ($actor): void {
                 $q->selectRaw('1')->from('workspace_memberships as m')->where('m.user_id', $actor->id)
-                    ->whereColumn('m.tenant_id', 'i.tenant_id');
+                    ->whereColumn('m.tenant_id', 'i.tenant_id')->where(function ($blocked): void {
+                        $blocked->where('m.state', '!=', 'revoked')->orWhereNull('m.revoked_at')
+                            ->orWhere('m.origin', '!=', 'pilot_invitation')->orWhereNull('i.reactivation_version')
+                            ->orWhereColumn('m.context_version', '!=', 'i.reactivation_version');
+                    });
             })
             ->where('i.email_hash', hash('sha256', Str::lower(trim($actor->email))))->where('t.is_active', true)
-            ->orderByDesc('i.id')->get(['i.id', 'i.tenant_id', 't.name as workspace_name', 'i.expires_at'])->all();
+            ->orderByDesc('i.id')->get(['i.id', 'i.tenant_id', 't.name as workspace_name', 'i.expires_at', 'i.reactivation_version'])
+            ->map(fn ($i) => ['id' => (int) $i->id, 'tenant_id' => (int) $i->tenant_id, 'workspace_name' => $i->workspace_name,
+                'expires_at' => $i->expires_at, 'rejoining' => $i->reactivation_version !== null])->all();
     }
 
     public function accept(User $actor, int $invitationId): void
@@ -497,11 +520,12 @@ final class WorkspacePilot
                 ->join('permissions as p', 'p.id', '=', 'pr.permission_id')->where('r.tenant_id', $tenant)
                 ->whereIn('pr.role_id', $issuerRoleIds)->pluck('p.key')->all();
             abort_unless(in_array('users.manage', $allowed, true) && $role->permissions()->pluck('key')->diff($allowed)->isEmpty(), 404);
-            $this->grant($user, $tenant, (int) $role->id, 'pilot_invitation');
+            $this->grant($user, $tenant, (int) $role->id, 'pilot_invitation',
+                $invite->reactivation_version === null ? null : (int) $invite->reactivation_version);
             DB::table('workspace_member_invitations')->where('id', $invite->id)->update([
                 'state' => 'accepted', 'resolved_by_id' => $user->id, 'resolved_at' => now(), 'updated_at' => now(),
             ]);
-            $this->audit($tenant, (int) $user->id, (int) $issuer->id, 'workspace_pilot_accepted');
+            $this->audit($tenant, (int) $user->id, (int) $issuer->id, $invite->reactivation_version === null ? 'workspace_pilot_accepted' : 'workspace_pilot_reactivated');
         }, 3);
     }
 

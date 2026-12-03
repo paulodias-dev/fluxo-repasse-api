@@ -157,6 +157,8 @@ final class WorkspaceMembershipRegistry
             'enforcement_enabled' => (bool) config('auth.require_workspace_membership'),
             'users' => DB::table('users')->count(),
             'memberships' => DB::table('workspace_memberships')->count(),
+            'revoked_invited_memberships' => DB::table('workspace_memberships')->where('origin', 'pilot_invitation')
+                ->where('state', 'revoked')->whereNotNull('revoked_at')->count(),
             'issues' => $counts,
         ];
     }
