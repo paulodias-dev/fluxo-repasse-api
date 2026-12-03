@@ -2874,6 +2874,9 @@ paths:
         Requer bearer JWT vigente, session.current e cases.manage. Operações
         de escrita exigem veículo ativo. O módulo registra valores gerenciais,
         sem executar pagamento, cobrança, transferência ou liquidação.
+        Totais monetários e agrupamentos sempre excluem estornos/retificações.
+        include_voided inclui registros históricos na contagem matched_entries_total
+        e voided_entries_total; entries_total conta apenas lançamentos não estornados.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }

@@ -79,7 +79,7 @@ final class VehicleFinanceDocumentController extends Controller
                 if ($file) {
                     $alreadyLinked = TenantDB::table('repasse_case_financial_documents as link')
                         ->join('repasse_case_evidence as evidence', 'evidence.id', '=', 'link.evidence_id')
-                        ->where('link.repasse_case_id', $case)
+                        ->where('link.repasse_case_id', $case)->where('evidence.repasse_case_id', $case)
                         ->where('link.entry_id', $entry)
                         ->where('evidence.sha256', $sha)
                         ->whereNull('evidence.archived_at')
@@ -205,7 +205,7 @@ final class VehicleFinanceDocumentController extends Controller
         $this->finance->entry($case, $entry);
         $document = TenantDB::table('repasse_case_financial_documents as l')
             ->join('repasse_case_evidence as e', 'e.id', '=', 'l.evidence_id')
-            ->where('l.repasse_case_id', $case)->where('l.entry_id', $entry)
+            ->where('l.repasse_case_id', $case)->where('e.repasse_case_id', $case)->where('l.entry_id', $entry)
             ->where('l.evidence_id', $evidence)->whereNull('e.archived_at')
             ->select('e.storage_path', 'e.original_name', 'e.sha256', 'e.size_bytes')->firstOrFail();
         if (! $this->media->verify($document->storage_path, (int) $document->size_bytes, $document->sha256)) {
