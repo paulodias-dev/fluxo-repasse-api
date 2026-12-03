@@ -320,6 +320,27 @@ final class CrossTenantCollaborationTest extends TestCase
         $this->assertDatabaseHas('repasse_cases', ['id' => $vehicle, 'status' => 'draft']);
     }
 
+    public function test_legacy_participation_blocks_transfer_without_destroying_investment(): void
+    {
+        [$owner, $jwt] = $this->account();
+        [$partner, $other] = $this->account();
+        $vehicle = $this->vehicle($jwt);
+        $invite = $this->invite($jwt, $vehicle, $partner->email, true, true, 'transfer');
+        $party = DB::table('parties')->insertGetId([
+            'tenant_id' => $owner->tenant_id, 'type' => 'person', 'name' => 'Participante QA',
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $participation = DB::table('repasse_case_partnerships')->insertGetId([
+            'tenant_id' => $owner->tenant_id, 'repasse_case_id' => $vehicle, 'party_id' => $party,
+            'amount_cents' => 120000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->withToken($jwt)->getJson("/api/v1/vehicles/$vehicle/collaboration")->assertOk()
+            ->assertJsonPath('transfer_preflight.allowed', false)->assertJsonPath('transfer_preflight.reasons.0', 'legacy_partnership');
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond", ['accept' => true])->assertUnprocessable();
+        $this->assertDatabaseHas('repasse_case_partnerships', ['id' => $participation, 'amount_cents' => 120000]);
+        $this->assertDatabaseCount('vehicle_ownership_transfers', 0);
+    }
+
     public function test_revocation_cancels_existing_pending_invitation_but_allows_new_consent(): void
     {
         [$owner, $jwt] = $this->account();
