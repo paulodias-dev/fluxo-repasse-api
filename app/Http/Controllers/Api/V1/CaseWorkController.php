@@ -85,6 +85,9 @@ final class CaseWorkController extends Controller
             $existing = TenantDB::table('repasse_case_tasks')
                 ->where('repasse_case_id', $case)->where('id', $task)->lockForUpdate()->firstOrFail();
 
+            if ($existing->kind === 'appointment' && array_key_exists('due_on', $data) && $data['due_on'] === null) {
+                throw ValidationException::withMessages(['due_on' => 'Agendamento precisa de data.']);
+            }
             $updates = [];
             foreach (['title', 'details', 'status', 'priority', 'due_on', 'assigned_to'] as $field) {
                 if (! array_key_exists($field, $data)) continue;
@@ -112,7 +115,7 @@ final class CaseWorkController extends Controller
         $this->operations->ensureExists($case);
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
         return response()->json(TenantDB::table('repasse_case_checklist')
-            ->where('repasse_case_id', $case)
+            ->where('repasse_case_id', $case)->whereNull('checklist_set_id')
             ->select('id', 'label', 'checked_at', 'checked_by', 'created_at')
             ->orderBy('id')->paginate(50))
             ->header('Cache-Control', 'no-store');
@@ -149,7 +152,7 @@ final class CaseWorkController extends Controller
         DB::transaction(function () use ($request, $case, $item, $data): void {
             $this->operations->editable($case);
             $existing = TenantDB::table('repasse_case_checklist')->where('repasse_case_id', $case)
-                ->where('id', $item)->lockForUpdate()->firstOrFail();
+                ->whereNull('checklist_set_id')->where('id', $item)->lockForUpdate()->firstOrFail();
             $updates = [];
             if (array_key_exists('label', $data)) {
                 $label = trim($data['label']);
@@ -166,7 +169,7 @@ final class CaseWorkController extends Controller
             $this->operations->event($case, $request, 'checklist_updated');
         });
         return response()->json(['data' => TenantDB::table('repasse_case_checklist')
-            ->where('repasse_case_id', $case)->where('id', $item)->firstOrFail()])
+            ->where('repasse_case_id', $case)->whereNull('checklist_set_id')->where('id', $item)->firstOrFail()])
             ->header('Cache-Control', 'no-store');
     }
 

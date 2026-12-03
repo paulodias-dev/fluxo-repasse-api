@@ -15,6 +15,14 @@ final class ReadinessController extends Controller
         'workspace_memberships', 'workspace_profiles', 'workspace_membership_roles', 'workspace_member_invitations',
         'vehicle_catalog_brands', 'vehicle_catalog_models', 'vehicle_catalog_years', 'vehicle_catalog_prices',
         'connection_reports', 'platform_operator_scopes', 'platform_scope_events', 'billing_webhook_daily_metrics',
+        'tenants', 'repasse_cases', 'repasse_case_financial_entries', 'repasse_case_financial_documents',
+        'repasse_case_evidence', 'repasse_case_tasks', 'repasse_case_checklist', 'repasse_case_checklist_sets',
+        'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
+        'vehicle_society_agreements', 'vehicle_society_members', 'vehicle_society_movements',
+        'vehicle_society_closeouts', 'vehicle_society_closeout_members',
+        'vehicle_access_grants', 'vehicle_collaboration_requests', 'collab_conversations', 'collab_messages', 'collab_notifications',
+        'saas_plans', 'saas_subscriptions', 'saas_charges', 'saas_gateways', 'saas_commercial_settings', 'saas_billing_audits',
+        'fcm_devices', 'native_push_devices', 'account_deletion_requests', 'platform_mfa_credentials', 'platform_mfa_grants',
     ];
 
     public function __invoke(): JsonResponse
@@ -29,6 +37,11 @@ final class ReadinessController extends Controller
                 }
             }
 
+            // Tables can exist while an additive commercial migration is still pending.
+            foreach (['billing_period','channel','contract_cents','store_verified_at'] as $column) {
+                if (! Schema::hasColumn('saas_subscriptions', $column)) return $this->response(false);
+            }
+            if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);
             return $this->response(true);
         } catch (Throwable) {
             // Não retornar exceção, nome do banco, hostname, SQL, variáveis de ambiente ou stack trace.

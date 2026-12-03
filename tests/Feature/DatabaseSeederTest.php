@@ -23,6 +23,21 @@ final class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('repasse_cases', 6);
     }
 
+    public function test_demo_mvp_fixtures_are_idempotent_without_paid_charges(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $counts=[];
+        foreach(['tenants','users','repasse_cases','saas_plans','user_connections','vehicle_access_grants','vehicle_society_agreements','vehicle_society_members','vehicle_collaboration_requests','repasse_case_checklist_sets'] as $table) $counts[$table]=DB::table($table)->count();
+        $this->seed(DatabaseSeeder::class);
+        foreach($counts as $table=>$count) $this->assertDatabaseCount($table,$count);
+        $this->assertDatabaseHas('saas_plans',['name'=>'Profissional (DEMO)','annual_cents'=>29900]);
+        $this->assertDatabaseHas('vehicle_society_agreements',['state'=>'pending']);
+        $this->assertSame(10000,(int)DB::table('vehicle_society_members')->sum('share_bps'));
+        $this->assertDatabaseCount('saas_charges',0);
+        $this->assertDatabaseCount('saas_subscriptions',0);
+        $this->assertDatabaseHas('vehicle_collaboration_requests',['status'=>'pending','include_history'=>false]);
+    }
+
     public function test_demo_revision_hashes_survive_json_object_key_normalization(): void
     {
         $this->seed(DatabaseSeeder::class);

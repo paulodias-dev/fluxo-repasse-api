@@ -92,6 +92,8 @@ final class SaasDemoSeeder extends Seeder
             });
         }
 
+        $this->populateMvpFixtures();
+
         if ($createdUsers) {
             $this->command?->warn('=== CONTAS SOMENTE DE DEMONSTRAÇÃO ===');
             $this->command?->line('admin.demo-alfa@example.invalid  |  usuario.demo-alfa@example.invalid');
@@ -99,6 +101,54 @@ final class SaasDemoSeeder extends Seeder
             $this->command?->line('Senha gerada nesta execução: '.$password);
             $this->command?->warn('Troque as senhas e NÃO use estes usuários em produção.');
         }
+    }
+
+    /** Local-only, append-only fixtures. Never fabricate a paid charge or send external messages. */
+    private function populateMvpFixtures(): void
+    {
+        DB::transaction(function (): void {
+            $a=DB::table('tenants')->where('slug','demo-alfa')->lockForUpdate()->firstOrFail();
+            $b=DB::table('tenants')->where('slug','demo-beta')->lockForUpdate()->firstOrFail();
+            $owner=DB::table('users')->where('tenant_id',$a->id)->where('email','admin.demo-alfa@example.invalid')->firstOrFail();
+            $partner=DB::table('users')->where('tenant_id',$b->id)->where('email','admin.demo-beta@example.invalid')->firstOrFail();
+            $now=now();
+            $free=DB::table('saas_plans')->where('default_free',true)->firstOrFail();
+            $plan=DB::table('saas_plans')->where('name','Profissional (DEMO)')->first();
+            if (!$plan) DB::table('saas_plans')->insert(['name'=>'Profissional (DEMO)','monthly_cents'=>2990,'annual_cents'=>29900,'vehicle_limit'=>20,'photo_limit'=>15,'available'=>true,'default_free'=>false]);
+            foreach ([$a,$b] as $tenant) {
+                if ($tenant->saas_plan_id===null) DB::table('tenants')->where('id',$tenant->id)->update(['saas_managed'=>true,'saas_plan_id'=>$free->id]);
+            }
+            foreach ([$owner->id=>'lojista',$partner->id=>'repassador'] as $id=>$profile) {
+                DB::table('users')->where('id',$id)->whereNull('usage_profile')->update(['usage_profile'=>$profile]);
+            }
+            DB::table('users')->where('email','usuario.demo-alfa@example.invalid')->where('tenant_id',$a->id)->whereNull('usage_profile')->update(['usage_profile'=>'particular']);
+            $vehicle=DB::table('repasse_cases')->where('tenant_id',$a->id)->where('title','Hatch em estoque — Alfa DEMO')->whereNull('admin_deleted_at')->where('status','draft')->first();
+            if (!$vehicle || (int)$vehicle->created_by!==(int)$owner->id) return;
+            $low=min($owner->id,$partner->id);$high=max($owner->id,$partner->id);
+            if (!DB::table('user_connections')->where('user_low_id',$low)->where('user_high_id',$high)->exists()) {
+                DB::table('user_connections')->insert(['user_low_id'=>$low,'user_high_id'=>$high,'requested_by'=>$owner->id,'status'=>'accepted','created_at'=>$now,'updated_at'=>$now]);
+            }
+            // These explicit fictional grants are scoped only to the existing demo vehicle.
+            if (!DB::table('vehicle_access_grants')->where('vehicle_id',$vehicle->id)->where('recipient_id',$partner->id)->exists()) {
+                DB::table('vehicle_access_grants')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'recipient_id'=>$partner->id,'include_history'=>true,'allow_write'=>false,'status'=>'active','created_at'=>$now,'updated_at'=>$now]);
+            }
+            $grant=DB::table('vehicle_access_grants')->where('vehicle_id',$vehicle->id)->where('recipient_id',$partner->id)->where('status','active')->whereNull('revoked_at')->where('include_history',true)->first();
+            if ($grant && !DB::table('vehicle_society_agreements')->where('vehicle_id',$vehicle->id)->exists()) {
+                $key=(string)Str::uuid();
+                $intent=['mode'=>'custom','members'=>[['user_id'=>(int)$owner->id,'share_bps'=>6000],['user_id'=>(int)$partner->id,'share_bps'=>4000]]];
+                $agreement=DB::table('vehicle_society_agreements')->insertGetId(['tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'version'=>1,'state'=>'pending','mode'=>'custom','created_by'=>$owner->id,'request_key'=>$key,'intent_sha256'=>hash('sha256',json_encode($intent,JSON_THROW_ON_ERROR)),'created_at'=>$now,'updated_at'=>$now]);
+                foreach ([$owner->id=>6000,$partner->id=>4000] as $id=>$bps) DB::table('vehicle_society_members')->insert(['tenant_id'=>$a->id,'agreement_id'=>$agreement,'user_id'=>$id,'share_bps'=>$bps,'decision'=>$id==$owner->id?'accepted':'pending','decided_at'=>$id==$owner->id?$now:null]);
+            }
+            $recipient=DB::table('users')->where('tenant_id',$b->id)->where('email','usuario.demo-beta@example.invalid')->firstOrFail();
+            if (!DB::table('vehicle_collaboration_requests')->where('vehicle_id',$vehicle->id)->where('recipient_id',$recipient->id)->exists()) {
+                DB::table('vehicle_collaboration_requests')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'sender_id'=>$owner->id,'recipient_id'=>$recipient->id,'recipient_email'=>$recipient->email,'kind'=>'share','include_history'=>false,'allow_write'=>false,'status'=>'pending','expires_at'=>$now->copy()->addDays(7),'created_at'=>$now,'updated_at'=>$now]);
+            }
+            $set=DB::table('repasse_case_checklist_sets')->where('tenant_id',$a->id)->where('repasse_case_id',$vehicle->id)->where('title','Preparação do estoque (DEMO)')->first();
+            if (!$set) {
+                $setId=DB::table('repasse_case_checklist_sets')->insertGetId(['tenant_id'=>$a->id,'repasse_case_id'=>$vehicle->id,'title'=>'Preparação do estoque (DEMO)','status'=>'active','created_by'=>$owner->id,'created_at'=>$now,'updated_at'=>$now]);
+                DB::table('repasse_case_checklist')->insert(['tenant_id'=>$a->id,'repasse_case_id'=>$vehicle->id,'checklist_set_id'=>$setId,'label'=>'Conferir documentação fictícia','group_name'=>'Documentação','created_by'=>$owner->id,'created_at'=>$now,'updated_at'=>$now]);
+            }
+        },3);
     }
 
     private function firstId(string $table, int $tenantId, array $unique, array $values): int
