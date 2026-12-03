@@ -45,6 +45,8 @@ final class MvpIntegrity
             'invalid_society_shares'=>DB::query()->fromSub($badSocieties,'bad')->count(),
             'overlapping_production_rights'=>DB::query()->fromSub($overlap,'overlap')->count(),
             'billing_charge_mismatch'=>$badCharges,
+            'invalid_paid_charge'=>DB::table('saas_charges')->whereNotNull('paid_until')->where(fn($q)=>$q->where('status','!=','approved')->orWhere('refunded_cents','>',0))->count(),
+            'native_paid_rights_overlap'=>DB::query()->fromSub(DB::table('saas_subscriptions')->whereIn('environment',['production','test','native_test'])->where('paid_until','>',now())->whereNotIn('status',['superseded','conflict'])->groupBy('tenant_id')->select('tenant_id')->havingRaw("SUM(CASE WHEN environment = 'native_test' THEN 1 ELSE 0 END) > 0 AND COUNT(*) > 1"),'overlap')->count(),
             'invalid_native_replacement'=>DB::table('saas_subscriptions as a')->leftJoin('saas_subscriptions as b','b.id','=','a.superseded_by_subscription_id')
                 ->whereNotNull('a.superseded_by_subscription_id')->where(fn($q)=>$q->whereNull('b.id')->orWhereColumn('a.id','b.id')->orWhereColumn('a.tenant_id','!=','b.tenant_id')->orWhereColumn('a.environment','!=','b.environment')->orWhere('a.channel','!=','google_play')->orWhere('b.channel','!=','google_play')->orWhere('a.status','!=','superseded')->orWhereNotNull('a.paid_until'))->count(),
             'native_contract_in_production'=>DB::table('saas_subscriptions')->where('environment','production')->whereIn('channel',['apple','google_play'])->count(),

@@ -41,6 +41,9 @@ final class ReadinessController extends Controller
             foreach (['billing_period','channel','contract_cents','store_verified_at','superseded_by_subscription_id'] as $column) {
                 if (! Schema::hasColumn('saas_subscriptions', $column)) return $this->response(false);
             }
+            foreach (['cycle_started_at','provider_verified_at','reconcile_attempted_at'] as $column) {
+                if (! Schema::hasColumn('saas_charges', $column)) return $this->response(false);
+            }
             if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);
             if (! Schema::hasColumn('workspace_member_invitations', 'reactivation_version')) return $this->response(false);
             return $this->response(true);
