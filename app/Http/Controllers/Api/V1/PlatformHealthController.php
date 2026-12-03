@@ -83,17 +83,19 @@ final class PlatformHealthController extends Controller
                 'registered_unexpired'=>DB::table('fcm_devices')->whereNull('revoked_at')->where('expires_at','>',now())->count(),
                 'delivery_verified'=>false];
         });
+        $integrity = $this->check(fn (): array => app(\App\Services\MvpIntegrity::class)->inspect());
         $alerts = [];
+        if (($integrity['violations'] ?? 0) > 0) $alerts[] = 'mvp_integrity_violations';
         if (($fcm['enabled'] ?? false) && !($fcm['configured'] ?? false)) $alerts[] = 'fcm_configuration_missing';
         if (($queue['oldest_ready_seconds'] ?? 0) >= 300) $alerts[] = 'queue_backlog';
         if (($failed['last_24h'] ?? 0) > 0) $alerts[] = 'failed_jobs';
         if (($webhooks['environments']['production']['failed'] ?? 0) > 0) $alerts[] = 'production_webhook_failures';
-        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm] as $name => $check) {
+        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm, 'integrity' => $integrity] as $name => $check) {
             if ($check['status'] === 'unavailable') $alerts[] = $name.'_unavailable';
         }
 
         return response()->json(['data' => ['as_of' => now()->toIso8601String(), 'database' => $db,
             'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks,
-            'flags' => $flags, 'fcm' => $fcm, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
+            'flags' => $flags, 'fcm' => $fcm, 'integrity' => $integrity, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
     }
 }

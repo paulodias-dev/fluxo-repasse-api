@@ -512,3 +512,19 @@ Artisan::command('repasse:billing:native-reconcile', function (): int {
     return $result['failed']>0?Command::FAILURE:Command::SUCCESS;
 })->purpose('Consultar contratos sandbox diretamente nas lojas, sem inventar cobranças');
 \Illuminate\Support\Facades\Schedule::command('repasse:billing:native-reconcile')->everyFifteenMinutes()->withoutOverlapping(15)->when(fn()=>\App\Services\NativeStoreBilling::enabled());
+
+Artisan::command('repasse:mvp:integrity {--strict : Retornar falha quando houver inconsistências} {--json : Emitir somente JSON}', function (): int {
+    try {
+        $result=app(\App\Services\MvpIntegrity::class)->inspect();
+    } catch (\Throwable) {
+        $this->line(json_encode(['status'=>'unavailable'],JSON_THROW_ON_ERROR));
+        return Command::FAILURE;
+    }
+    if ($this->option('json')) $this->line(json_encode($result,JSON_THROW_ON_ERROR));
+    else {
+        $this->info('Diagnóstico somente leitura. Não certifica o MVP.');
+        foreach ($result['checks'] as $key=>$count) $this->line($key.': '.$count);
+        $this->line('Ocorrências: '.$result['violations']);
+    }
+    return $this->option('strict') && $result['violations']>0?Command::FAILURE:Command::SUCCESS;
+})->purpose('Diagnóstico agregado de integridade dos dados do MVP sem reparação automática');

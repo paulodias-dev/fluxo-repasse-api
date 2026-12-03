@@ -133,9 +133,11 @@ final class SaasDemoSeeder extends Seeder
                 DB::table('vehicle_access_grants')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'recipient_id'=>$partner->id,'include_history'=>true,'allow_write'=>false,'status'=>'active','created_at'=>$now,'updated_at'=>$now]);
             }
             $grant=DB::table('vehicle_access_grants')->where('vehicle_id',$vehicle->id)->where('recipient_id',$partner->id)->where('status','active')->whereNull('revoked_at')->where('include_history',true)->first();
-            if ($grant && !DB::table('vehicle_society_agreements')->where('vehicle_id',$vehicle->id)->exists()) {
+            if ($grant && !DB::table('repasse_case_partnerships')->where('tenant_id',$a->id)->where('repasse_case_id',$vehicle->id)->exists() && !DB::table('vehicle_society_agreements')->where('vehicle_id',$vehicle->id)->exists()) {
                 $key=(string)Str::uuid();
-                $intent=['mode'=>'custom','members'=>[['user_id'=>(int)$owner->id,'share_bps'=>6000],['user_id'=>(int)$partner->id,'share_bps'=>4000]]];
+                $members=[['user_id'=>(int)$owner->id,'share_bps'=>6000,'agreed_capital_cents'=>null],['user_id'=>(int)$partner->id,'share_bps'=>4000,'agreed_capital_cents'=>null]];
+                usort($members,fn($a,$b)=>$a['user_id']<=>$b['user_id']);
+                $intent=[$vehicle->id,'custom',$members];
                 $agreement=DB::table('vehicle_society_agreements')->insertGetId(['tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'version'=>1,'state'=>'pending','mode'=>'custom','created_by'=>$owner->id,'request_key'=>$key,'intent_sha256'=>hash('sha256',json_encode($intent,JSON_THROW_ON_ERROR)),'created_at'=>$now,'updated_at'=>$now]);
                 foreach ([$owner->id=>6000,$partner->id=>4000] as $id=>$bps) DB::table('vehicle_society_members')->insert(['tenant_id'=>$a->id,'agreement_id'=>$agreement,'user_id'=>$id,'share_bps'=>$bps,'decision'=>$id==$owner->id?'accepted':'pending','decided_at'=>$id==$owner->id?$now:null]);
             }

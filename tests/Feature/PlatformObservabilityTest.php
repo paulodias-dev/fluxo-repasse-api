@@ -39,6 +39,24 @@ final class PlatformObservabilityTest extends TestCase
         $this->assertDatabaseCount('billing_webhook_daily_metrics', 2);
     }
 
+    public function test_integrity_reports_counts_without_identifiers_or_mutating_records(): void
+    {
+        $jwt=$this->operator();
+        $plan=DB::table('saas_plans')->where('default_free',true)->firstOrFail();
+        $tenant=Tenant::query()->create(['name'=>'Integridade QA','slug'=>'integridade-qa','is_active'=>true]);
+        foreach ([1,2] as $i) DB::table('saas_subscriptions')->insert([
+            'id'=>(string)\Illuminate\Support\Str::uuid(),'tenant_id'=>$tenant->id,'plan_id'=>$plan->id,
+            'environment'=>'production','channel'=>'mercado_pago','status'=>'authorized','monthly_cents'=>1000,
+            'contract_cents'=>1000,'paid_until'=>now()->addDays(5),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $this->withToken($jwt)->getJson('/api/v1/platform/health')->assertOk()
+            ->assertJsonPath('data.integrity.checks.overlapping_production_rights',1)
+            ->assertJsonPath('data.integrity.status','observed')
+            ->assertDontSee('integridade-qa');
+        $this->artisan('repasse:mvp:integrity',['--strict'=>true,'--json'=>true])->assertExitCode(1);
+        $this->assertDatabaseCount('saas_subscriptions',2);
+    }
+
     public function test_activation_deduplicates_signup_events_and_ignores_unregistered_workspaces(): void
     {
         $token = $this->operator();
