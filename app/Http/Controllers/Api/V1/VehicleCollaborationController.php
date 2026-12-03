@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\CollaborationAccess;
+use App\Services\VehicleGrantScopes as Scopes;
 use App\Support\TenantContext;
 use App\Support\TenantDB;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +36,7 @@ final class VehicleCollaborationController extends Controller
             ->whereNull('v.admin_deleted_at')
             ->where('r.status', 'pending')->where('r.expires_at', '>', now())
             ->select('r.id', 'r.kind', 'r.include_history', 'r.allow_write',
-                'r.created_at', 'r.expires_at', 'v.title as vehicle_title', 'v.plate')
+                'r.created_at', 'r.expires_at', 'v.title as vehicle_title', 'v.plate', 'r.scope_json')
             ->orderByDesc('r.id')->limit(50)->get();
         $shared = DB::table('vehicle_access_grants as g')
             ->join('repasse_cases as v', function ($j) {
@@ -46,13 +47,14 @@ final class VehicleCollaborationController extends Controller
             ->whereNull('g.revoked_at')
             ->where('v.status','draft')->whereNull('v.admin_deleted_at')
             ->select('g.id', 'g.vehicle_id', 'g.include_history', 'g.allow_write',
-                'v.title', 'v.plate', 'v.brand', 'v.model', 'v.status')
+                'v.title', 'v.plate', 'v.brand', 'v.model', 'v.status','g.scope_json')
             ->selectSub(
                 DB::table('repasse_case_evidence as photo')
                     ->select('photo.id')
                     ->whereColumn('photo.repasse_case_id', 'v.id')
                     ->whereColumn('photo.tenant_id', 'v.tenant_id')
                     ->whereNull('photo.archived_at')
+                    ->where(fn($q)=>$q->whereNull('g.scope_json')->orWhere('g.include_history',true)->orWhereColumn('photo.id','>','g.document_floor_id'))
                     ->where('photo.mime', 'like', 'image/%')
                     ->where(function ($inner): void {
                         $inner->where('photo.document_type', 'foto_veiculo')->orWhereNull('photo.document_type');
@@ -68,6 +70,8 @@ final class VehicleCollaborationController extends Controller
             ->where('recipient_id', $actor->id)->where('target_tenant_id', TenantContext::requireId())->where('include_history', true)
             ->orderByDesc('id')->get(['id', 'source_vehicle_id', 'target_vehicle_id', 'created_at']);
 
+        $incoming=$incoming->map(fn($r)=>Scopes::present($r));
+        $shared=$shared->map(function($r){if(!Scopes::allows($r,'documents_read'))$r->image_document_id=null;return Scopes::present($r);});
         return response()->json(['incoming' => $incoming, 'shared' => $shared, 'transfers' => $transfers])
             ->header('Cache-Control', 'no-store, private');
     }
@@ -82,13 +86,13 @@ final class VehicleCollaborationController extends Controller
             ->join('users as u', 'u.id', '=', 'g.recipient_id')
             ->where('g.vehicle_id', $vehicle)->where('g.owner_tenant_id', $tenant)
             ->select('g.id', 'g.recipient_id', 'u.name', 'u.email', 'g.status',
-                'g.include_history', 'g.allow_write', 'g.created_at')->orderByDesc('g.id')->get();
+                'g.include_history', 'g.allow_write', 'g.created_at','g.scope_json')->orderByDesc('g.id')->get();
         $outgoing = DB::table('vehicle_collaboration_requests')
             ->where('owner_tenant_id', $tenant)->where('vehicle_id', $vehicle)
             ->where('status', 'pending')->orderByDesc('id')->limit(30)
-            ->get(['id', 'recipient_email', 'kind', 'include_history', 'allow_write', 'expires_at']);
+            ->get(['id', 'recipient_email', 'kind', 'include_history', 'allow_write', 'expires_at','scope_json']);
 
-        return response()->json(['grants' => $grants, 'outgoing' => $outgoing,
+        return response()->json(['grants' => $grants->map(fn($r)=>Scopes::present($r)), 'outgoing' => $outgoing->map(fn($r)=>Scopes::present($r)),
             'transfer_preflight' => $this->transferPreflight($owned)])
             ->header('Cache-Control', 'no-store, private');
     }
@@ -146,9 +150,17 @@ final class VehicleCollaborationController extends Controller
             'kind' => ['required', Rule::in(['share', 'transfer'])],
             'include_history' => ['required', 'boolean'],
             'allow_write' => ['required', 'boolean'],
+            'scopes' => ['sometimes','array','max:5'],
+            'scopes.*' => ['string','distinct',Rule::in(Scopes::KEYS)],
             'confirm_history' => ['required', 'accepted'],
             'confirm_permissions' => ['required', 'accepted'],
         ]);
+        $explicit=array_key_exists('scopes',$data);
+        if($explicit){
+            abort_unless($data['kind']==='share',422,'Transferência não usa escopos de compartilhamento.');
+            $data['scopes']=Scopes::normalize($data['scopes']);
+            $data['allow_write']=count($data['scopes'])===count(Scopes::KEYS);
+        }
         $email = mb_strtolower(trim($data['email']));
         if ($email === mb_strtolower($actor->email)) {
             throw ValidationException::withMessages(['email' => 'Escolha outro usuário.']);
@@ -194,7 +206,7 @@ final class VehicleCollaborationController extends Controller
                 'sender_id' => $actor->id, 'recipient_id' => $recipient?->id,
                 'recipient_email' => $email, 'token_hash' => hash('sha256', $token),
                 'kind' => $data['kind'], 'include_history' => $data['include_history'],
-                'allow_write' => $data['allow_write'], 'status' => 'pending',
+                'allow_write' => $data['allow_write'], 'scope_json'=>isset($data['scopes'])?json_encode($data['scopes'],JSON_THROW_ON_ERROR):null, 'status' => 'pending',
                 'expires_at' => now()->addDays(7), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }, 3);
@@ -231,7 +243,7 @@ final class VehicleCollaborationController extends Controller
     public function decide(Request $request, int $invitation): JsonResponse
     {
         $actor = $this->access->actor($request);
-        $data = $request->validate(['accept' => ['required', 'boolean']]);
+        $data = $request->validate(['accept' => ['required', 'boolean'],'scope_digest'=>['sometimes','string','size:64']]);
         $out = DB::transaction(function () use ($actor, $invitation, $data) {
             // Serialize decisions with revocation, transfer and invitation issuance on the vehicle row.
             $candidate = DB::table('vehicle_collaboration_requests')->where('id', $invitation)->firstOrFail();
@@ -252,6 +264,9 @@ final class VehicleCollaborationController extends Controller
 
                 return ['status' => 'declined'];
             }
+            $digest=Scopes::digest($invite);
+            if($digest!==null && !hash_equals($digest,(string)($data['scope_digest']??'')))
+                throw ValidationException::withMessages(['scope_digest'=>'Abra o convite na lista de Conexões e confirme as permissões detalhadas.']);
             $vehicle = DB::table('repasse_cases')->where('id', $invite->vehicle_id)
                 ->where('tenant_id', $invite->owner_tenant_id)->whereNull('admin_deleted_at')
                 ->lockForUpdate()->firstOrFail();
@@ -325,7 +340,7 @@ final class VehicleCollaborationController extends Controller
             'owner_tenant_id' => $invite->owner_tenant_id,
             'vehicle_id' => $vehicle->id, 'recipient_id' => $actor->id,
             'include_history' => $invite->include_history,
-            'allow_write' => $invite->allow_write, 'entry_floor_id' => $entryFloor,
+            'allow_write' => $invite->allow_write, 'scope_json'=>$invite->scope_json, 'entry_floor_id' => $entryFloor,
             'document_floor_id' => $docFloor, 'status' => 'active',
             'revoked_at' => null, 'updated_at' => now(),
         ];

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\CollaborationAccess;
+use App\Services\VehicleGrantScopes as Scopes;
 use App\Services\MediaStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,10 +47,11 @@ final class SharedVehicleController extends Controller
     {
         $grant = $this->access->grant($request, $grantId);
         $vehicle = $this->vehicle($grant);
-        $photo = DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
+        $photo = Scopes::allows($grant,'documents_read') ? DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
             ->where('repasse_case_id', $grant->vehicle_id)
             ->where('document_type', 'foto_veiculo')->whereNull('archived_at')
-            ->orderByDesc('is_cover')->orderByDesc('id')->value('id');
+            ->when($grant->scope_json!==null&&!$grant->include_history,fn($q)=>$q->where('id','>',$grant->document_floor_id))
+            ->orderByDesc('is_cover')->orderByDesc('id')->value('id') : null;
         $chat = DB::table('collab_conversations')->where('vehicle_id', $grant->vehicle_id)
             ->where('owner_tenant_id', $grant->owner_tenant_id)->value('id');
         $participants = DB::table('users')->whereIn('id', array_unique(array_merge(
@@ -67,15 +69,15 @@ final class SharedVehicleController extends Controller
             'brand' => $vehicle->brand, 'model' => $vehicle->model,
             'model_year' => $vehicle->model_year, 'vehicle_type' => $vehicle->vehicle_type,
             'vehicle_version' => $vehicle->vehicle_version,
-            'can_edit' => (bool) $grant->allow_write, 'include_history' => (bool) $grant->include_history,
+            'can_edit' => Scopes::full($grant), 'scopes'=>Scopes::resolve($grant), 'include_history' => (bool) $grant->include_history,
             'photo_id' => $photo, 'chat_id' => $chat,
-            'entries' => $this->financialRows($grant),
+            'entries' => Scopes::allows($grant,'finance_read') ? $this->financialRows($grant) : [],
         ]], 200, [], JSON_INVALID_UTF8_SUBSTITUTE)->header('Cache-Control', 'no-store, private');
     }
 
     public function update(Request $request, int $grantId): JsonResponse
     {
-        $grant = $this->access->grant($request, $grantId, true);
+        $grant = $this->access->grant($request, $grantId, true, 'profile_write');
         $this->assertFields($request, ['title', 'description', 'brand', 'model',
             'model_year', 'vehicle_type', 'vehicle_version']);
         $data = $request->validate([
@@ -95,7 +97,7 @@ final class SharedVehicleController extends Controller
             // depois que o proprietário encerra a permissão.
             DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
-            $this->access->grant($request, (int) $grant->id, true);
+            $this->access->grant($request, (int) $grant->id, true, 'profile_write');
             $vehicle = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                 ->where('tenant_id', $grant->owner_tenant_id)->whereNull('admin_deleted_at')
                 ->lockForUpdate()->firstOrFail();
@@ -112,7 +114,7 @@ final class SharedVehicleController extends Controller
 
     public function entry(Request $request, int $grantId): JsonResponse
     {
-        $grant = $this->access->grant($request, $grantId, true);
+        $grant = $this->access->grant($request, $grantId, true, 'finance_write');
         $this->assertFields($request, ['kind', 'status', 'category', 'description',
             'amount_cents', 'effective_on', 'paid_by_user_id', 'request_key']);
         $data = $request->validate([
@@ -125,6 +127,8 @@ final class SharedVehicleController extends Controller
             'paid_by_user_id' => ['required_if:status,realized', 'nullable', 'integer', 'min:1'],
             'request_key' => ['required', 'uuid'],
         ]);
+        $data['description']=trim($data['description']);$data['category']=trim($data['category']);
+        if(mb_strlen($data['description'])<2||mb_strlen($data['category'])<2)throw ValidationException::withMessages(['description'=>'Informe descrição e categoria válidas.']);
         $actor = $this->access->actor($request);
         if ($data['status'] === 'planned' && ! empty($data['paid_by_user_id'])) {
             throw ValidationException::withMessages(['paid_by_user_id' => 'Despesa/receita prevista não possui pagador realizado.']);
@@ -134,7 +138,7 @@ final class SharedVehicleController extends Controller
             // depois que o proprietário encerra a permissão.
             DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
-            $this->access->grant($request, (int) $grant->id, true);
+            $this->access->grant($request, (int) $grant->id, true, 'finance_write');
             $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                 ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             \App\Services\VehicleSociety::assertMutable((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);
@@ -179,6 +183,7 @@ final class SharedVehicleController extends Controller
                     JSON_THROW_ON_ERROR), 'created_at' => now(),
             ]);
             $this->event($grant, $request, 'collaborator_finance_created');
+            if($data['kind']==='expense')\App\Services\ActivationMilestones::record((int)$grant->owner_tenant_id,'expense_created');
 
             return [$id, true];
         }, 3);
@@ -189,7 +194,7 @@ final class SharedVehicleController extends Controller
 
     public function documents(Request $request, int $grantId): JsonResponse
     {
-        $grant = $this->access->grant($request, $grantId);
+        $grant = $this->access->grant($request, $grantId, false, 'documents_read');
         $query = DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
             ->where('repasse_case_id', $grant->vehicle_id)->whereNull('archived_at');
         if (! $grant->include_history) {
@@ -204,11 +209,13 @@ final class SharedVehicleController extends Controller
 
     public function download(Request $request, int $grantId, int $document): StreamedResponse
     {
-        $grant = $this->access->grant($request, $grantId);
+        $grant = $this->access->grant($request, $grantId, false, 'documents_read');
         $file = DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
             ->where('repasse_case_id', $grant->vehicle_id)->where('id', $document)
             ->whereNull('archived_at')->firstOrFail();
         if (! $grant->include_history && (int) $file->id <= (int) $grant->document_floor_id) {
+            // The legacy cover exception is not inherited by explicit restricted grants.
+            abort_if($grant->scope_json!==null,404);
             $cover = DB::table('repasse_case_evidence')
                 ->where('tenant_id', $grant->owner_tenant_id)
                 ->where('repasse_case_id', $grant->vehicle_id)
@@ -222,7 +229,7 @@ final class SharedVehicleController extends Controller
 
     public function addDocument(Request $request, int $grantId): JsonResponse
     {
-        $grant = $this->access->grant($request, $grantId, true);
+        $grant = $this->access->grant($request, $grantId, true, 'documents_write');
         $this->assertFields($request, ['file', 'document_type', 'document_label']);
         $data = $request->validate([
             'file' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
@@ -240,7 +247,7 @@ final class SharedVehicleController extends Controller
                 // depois que o proprietário encerra a permissão.
                 DB::table('repasse_cases')->where('id',$grant->vehicle_id)->where('tenant_id',$grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->lockForUpdate()->firstOrFail();
-                $this->access->grant($request, (int) $grant->id, true);
+                $this->access->grant($request, (int) $grant->id, true, 'documents_write');
                 $case = DB::table('repasse_cases')->where('id', $grant->vehicle_id)
                     ->where('tenant_id', $grant->owner_tenant_id)->lockForUpdate()->firstOrFail();
                 \App\Services\VehicleSociety::assertMutable((int)$grant->owner_tenant_id,(int)$grant->vehicle_id);

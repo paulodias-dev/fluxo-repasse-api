@@ -44,6 +44,7 @@ final class MvpIntegrity
             'checklist_set_mismatch'=>$badSets,
             'draft_checklist_completed_items'=>$draftProgress,
             'invalid_agenda_intervals'=>$agenda,
+            'invalid_granular_grant'=>DB::table('vehicle_access_grants')->whereNotNull('scope_json')->select('id','scope_json','allow_write')->lazyById(200)->filter(fn($r)=>!VehicleGrantScopes::valid($r))->count(),
             'active_grant_vehicle_mismatch'=>DB::table('vehicle_access_grants as g')->leftJoin('repasse_cases as v','v.id','=','g.vehicle_id')
                 ->where('g.status','active')->where(fn($q)=>$q->whereNull('v.id')->orWhereColumn('g.owner_tenant_id','!=','v.tenant_id'))->count(),
             'transfer_cycle_mismatch'=>DB::table('vehicle_ownership_transfers as t')->leftJoin('repasse_cases as s','s.id','=','t.source_vehicle_id')->leftJoin('repasse_cases as d','d.id','=','t.target_vehicle_id')

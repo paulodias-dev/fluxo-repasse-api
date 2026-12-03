@@ -468,6 +468,7 @@ final class RepasseCaseController extends Controller
                 'created_at' => now(),
             ]);
             $this->record($id, $request, 'case_created');
+            \App\Services\ActivationMilestones::record($tenant,'vehicle_created');
             return ['id' => $id, 'new' => true];
         }, 3);
 

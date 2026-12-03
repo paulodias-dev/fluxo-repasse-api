@@ -213,6 +213,7 @@ final class VehicleFinanceController extends Controller
                 ]);
             }
             $id = $this->createEntry($case, $request, $data, $category);
+            if($data['kind']==='expense')\App\Services\ActivationMilestones::record(TenantContext::requireId(),'expense_created');
             if ($requestKey !== null && $fuel === null) TenantDB::table('vehicle_finance_requests')->insert([
                 'request_key' => $requestKey, 'intent_sha256' => $digestEntry, 'entry_id' => $id, 'created_at' => now(),
             ]);
