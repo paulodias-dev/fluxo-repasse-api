@@ -22,6 +22,11 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'fcm' => [
+        'enabled' => env('FCM_ENABLED', false),
+        'project_id' => env('FCM_PROJECT_ID', ''),
+        'credentials_path' => env('FCM_CREDENTIALS_PATH', ''),
+    ],
     'expo_push' => [
         'enabled' => env('EXPO_PUSH_ENABLED', false),
         'access_token' => env('EXPO_PUSH_ACCESS_TOKEN', ''),

@@ -427,6 +427,15 @@ Artisan::command('repasse:acceptance {--json : Imprimir relatório sem dados pes
     return $result['ready'] ? Command::SUCCESS : Command::FAILURE;
 })->purpose('Diagnosticar módulos/perm. sem mutar banco ou mostrar segredos');
 
+Artisan::command('repasse:fcm:dispatch', function (): int {
+    $result = app(\App\Services\FcmPushDelivery::class)->run();
+    $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+    return $result['failed'] > 0 ? Command::FAILURE : Command::SUCCESS;
+})->purpose('Entregar alertas FCM genéricos opt-in, sem conteúdo privado');
+
+\Illuminate\Support\Facades\Schedule::command('repasse:fcm:dispatch')->everyMinute()->withoutOverlapping(10)
+    ->when(fn () => (bool) config('services.fcm.enabled'));
+
 Artisan::command('repasse:native-push:dispatch', function (): int {
     $result = app(\App\Services\NativePushDelivery::class)->run();
     $this->line(json_encode($result, JSON_THROW_ON_ERROR));

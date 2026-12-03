@@ -68,6 +68,7 @@ final class PrivacyProfileClosure
             $now = now();
             // No deletion of vehicles, money, historical messages, evidence, tenants or audit history.
             DB::table('native_push_devices')->where('user_id', $user->id)->delete();
+            DB::table('fcm_devices')->where('user_id', $user->id)->delete();
             DB::table('platform_mfa_grants')->where('user_id', $user->id)->delete();
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete();

@@ -55,6 +55,56 @@ final class NativeCompletionTest extends TestCase
         $this->withToken($denied)->getJson('/api/v1/operations/expense-categories?from=2026-01-01&to=2026-01-31')->assertForbidden();
     }
 
+    public function test_fcm_registration_opt_in_revocation_and_no_token_disclosure(): void
+    {
+        [$a, $jwtA] = $this->account();
+        [$b, $jwtB] = $this->account();
+        $url = '/api/v1/mobile/devices';
+        $device = (string) \Illuminate\Support\Str::uuid();
+        $token = str_repeat('qa-fixture-fcm-token-', 5);
+        $data = ['device_id'=>$device, 'platform'=>'ios', 'push_token'=>$token, 'consent'=>true, 'renew_consent'=>true];
+        $this->withToken($jwtA)->postJson($url, array_replace($data,['consent'=>false]))->assertUnprocessable();
+        $this->postJson($url, $data)->assertOk()->assertJsonPath('data.enabled',true)->assertJsonPath('data.delivery_enabled',false);
+        $this->assertNotSame($token, DB::table('fcm_devices')->where('device_id',$device)->value('token_ciphertext'));
+        $this->getJson($url)->assertOk()->assertDontSee($token);
+        $this->withToken($jwtB)->deleteJson($url.'/'.$device)->assertOk();
+        $this->assertDatabaseHas('fcm_devices',['device_id'=>$device,'user_id'=>$a->id]);
+        $this->withToken($jwtA)->deleteJson($url.'/all')->assertOk();
+        $this->assertNotNull(DB::table('fcm_devices')->where('device_id',$device)->value('revoked_at'));
+        $this->assertNull(DB::table('fcm_devices')->where('device_id',$device)->value('token_ciphertext'));
+        $this->postJson($url,array_replace($data,['renew_consent'=>false]))->assertConflict();
+        $this->postJson($url,$data)->assertOk();
+    }
+
+    public function test_fcm_delivery_is_generic_and_cursor_prevents_duplicates(): void
+    {
+        [$a,$jwt] = $this->account();
+        $path=tempnam(sys_get_temp_dir(),'fcm-test-');
+        try {
+            $key=openssl_pkey_new(['private_key_bits'=>2048,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
+            openssl_pkey_export($key,$pem);
+            file_put_contents($path,json_encode(['type'=>'service_account','project_id'=>'qa-fixture-project','client_email'=>'qa@example.test','private_key'=>$pem]));
+            config()->set('services.fcm.enabled',true);
+            config()->set('services.fcm.project_id','qa-fixture-project');
+            config()->set('services.fcm.credentials_path',$path);
+            $device=(string)\Illuminate\Support\Str::uuid();
+            $token=str_repeat('qa-fcm-fixture-',5);
+            $this->withToken($jwt)->postJson('/api/v1/mobile/devices',['device_id'=>$device,'platform'=>'android','push_token'=>$token,'consent'=>true,'renew_consent'=>true])->assertOk();
+            DB::table('collab_notifications')->insert(['recipient_id'=>$a->id,'type'=>'new_message','data'=>json_encode(['body'=>'private-fixture-text']),'created_at'=>now()]);
+            Http::fake([
+                'https://oauth2.googleapis.com/token'=>Http::response(['access_token'=>'qa-oauth-token'],200),
+                'https://fcm.googleapis.com/*'=>Http::response(['name'=>'projects/qa-fixture-project/messages/qa'],200),
+            ]);
+            $service=app(\App\Services\FcmPushDelivery::class);
+            $this->assertSame(1,$service->run()['accepted']);
+            Http::assertSent(fn($request)=>str_contains($request->url(),'fcm.googleapis.com') && $request['message']['token']===$token && !str_contains($request->body(),'private-fixture-text'));
+            $this->assertSame(0,$service->run()['attempted']);
+            $this->deleteJson('/api/v1/mobile/devices/all')->assertOk();
+            DB::table('collab_notifications')->insert(['recipient_id'=>$a->id,'type'=>'new_message','data'=>'{}','created_at'=>now()]);
+            $this->assertSame(0,$service->run()['attempted']);
+        } finally { @unlink($path); }
+    }
+
     public function test_push_is_opt_in_private_and_revocable_by_owner_only(): void
     {
         config()->set('services.expo_push.enabled', true);

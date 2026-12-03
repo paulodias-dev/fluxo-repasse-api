@@ -118,6 +118,12 @@ Route::prefix('v1')->group(function (): void {
     });
     // Macro 60 — contatos e conversas são por usuário, inclusive entre tenants.
     // NENHUMA rota altera o tenant do JWT. Recursos cruzados usam ACL específica.
+    Route::prefix('mobile')->middleware(['bearer.only','auth:api','session.current'])->group(function (): void {
+        Route::get('/devices', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'index'])->middleware('throttle:repasse-admin-read');
+        Route::post('/devices', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'store'])->middleware('throttle:repasse-admin-write');
+        Route::delete('/devices/all', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'destroyAll'])->middleware('throttle:repasse-admin-write');
+        Route::delete('/devices/{device}', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'destroy'])->whereUuid('device')->middleware('throttle:repasse-admin-write');
+    });
     Route::prefix('connections')->middleware(['bearer.only','auth:api','session.current'])
         ->group(function (): void {
             Route::put('/devices', [NativeDeviceController::class, 'store'])->middleware('throttle:repasse-admin-write');

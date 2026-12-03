@@ -77,16 +77,23 @@ final class PlatformHealthController extends Controller
                 'workspace_membership_required' => (bool) config('auth.require_workspace_membership'),
                 'global_mfa_required' => (bool) config('auth.platform_mfa_required')];
         });
+        $fcm = $this->check(function (): array {
+            return ['status'=>'observed','enabled'=>(bool)config('services.fcm.enabled'),
+                'configured'=>\App\Services\FcmPushDelivery::configured(),
+                'registered_unexpired'=>DB::table('fcm_devices')->whereNull('revoked_at')->where('expires_at','>',now())->count(),
+                'delivery_verified'=>false];
+        });
         $alerts = [];
+        if (($fcm['enabled'] ?? false) && !($fcm['configured'] ?? false)) $alerts[] = 'fcm_configuration_missing';
         if (($queue['oldest_ready_seconds'] ?? 0) >= 300) $alerts[] = 'queue_backlog';
         if (($failed['last_24h'] ?? 0) > 0) $alerts[] = 'failed_jobs';
         if (($webhooks['environments']['production']['failed'] ?? 0) > 0) $alerts[] = 'production_webhook_failures';
-        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags] as $name => $check) {
+        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm] as $name => $check) {
             if ($check['status'] === 'unavailable') $alerts[] = $name.'_unavailable';
         }
 
         return response()->json(['data' => ['as_of' => now()->toIso8601String(), 'database' => $db,
             'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks,
-            'flags' => $flags, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
+            'flags' => $flags, 'fcm' => $fcm, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
     }
 }

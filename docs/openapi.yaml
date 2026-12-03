@@ -241,6 +241,55 @@ paths:
         '200': { description: Coorte de veículos vendidos no período; repasses somente com repasse.manage }
         '403': { description: Permissão cases.manage obrigatória }
         '422': { description: Período inválido }
+  /mobile/devices:
+    get:
+      tags: [Autenticação]
+      summary: Consultar disponibilidade FCM e total de dispositivos próprios
+      security: [{BearerAuth: []}]
+      responses:
+        '200': {description: Disponibilidade e contagem sem token}
+        '401': {description: Sessão inválida}
+        '403': {description: Contexto não autorizado}
+    post:
+      tags: [Autenticação]
+      summary: Registrar instalação FCM com consentimento explícito
+      description: Apenas contexto primário. Token cifrado, cursor inicial atual, validade 30 dias. Firebase não autentica usuários.
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, platform, push_token, consent]
+              properties:
+                device_id: {type: string, format: uuid}
+                platform: {type: string, enum: [android, ios]}
+                push_token: {type: string, maxLength: 4096}
+                consent: {type: boolean, enum: [true]}
+                renew_consent: {type: boolean, description: Exige ação explícita do usuário para nova instalação ou vínculo revogado}
+      responses:
+        '200': {description: Registro confirmado, data.enabled e data.delivery_enabled}
+        '401': {description: Sessão inválida}
+        '403': {description: Contexto não autorizado}
+        '409': {description: Instalação incompatível}
+        '422': {description: Dados inválidos}
+  /mobile/devices/all:
+    delete:
+      tags: [Autenticação]
+      summary: Revogar dispositivos FCM da identidade
+      security: [{BearerAuth: []}]
+      responses:
+        '200': {description: Revogação concluída}
+  /mobile/devices/{device}:
+    delete:
+      tags: [Autenticação]
+      summary: Revogar instalação FCM própria
+      security: [{BearerAuth: []}]
+      parameters:
+        - {in: path, name: device, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Resposta uniforme, mesmo se inexistente}
   /auth/apple/challenge:
     post:
       operationId: appleNativeChallenge
