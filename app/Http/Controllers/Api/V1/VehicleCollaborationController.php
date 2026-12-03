@@ -26,6 +26,8 @@ final class VehicleCollaborationController extends Controller
             ->join('repasse_cases as v', function ($j) {
                 $j->on('v.id', '=', 'r.vehicle_id')->on('v.tenant_id', '=', 'r.owner_tenant_id');
             })
+            ->join('tenants as origin', 'origin.id', '=', 'r.owner_tenant_id')->where('origin.is_active', true)
+            ->where('v.status', 'draft')
             ->where('r.recipient_email',mb_strtolower($actor->email))
             ->where(function ($q) use ($actor) {
                 $q->where('r.recipient_id', $actor->id)->orWhereNull('r.recipient_id');
@@ -39,6 +41,7 @@ final class VehicleCollaborationController extends Controller
             ->join('repasse_cases as v', function ($j) {
                 $j->on('v.id', '=', 'g.vehicle_id')->on('v.tenant_id', '=', 'g.owner_tenant_id');
             })
+            ->join('tenants as owner_tenant', 'owner_tenant.id', '=', 'g.owner_tenant_id')->where('owner_tenant.is_active', true)
             ->where('g.recipient_id', $actor->id)->where('g.status', 'active')
             ->whereNull('g.revoked_at')
             ->where('v.status','draft')->whereNull('v.admin_deleted_at')
@@ -62,7 +65,7 @@ final class VehicleCollaborationController extends Controller
             )
             ->orderByDesc('g.id')->get();
         $transfers = DB::table('vehicle_ownership_transfers')
-            ->where('recipient_id', $actor->id)->where('include_history', true)
+            ->where('recipient_id', $actor->id)->where('target_tenant_id', TenantContext::requireId())->where('include_history', true)
             ->orderByDesc('id')->get(['id', 'source_vehicle_id', 'target_vehicle_id', 'created_at']);
 
         return response()->json(['incoming' => $incoming, 'shared' => $shared, 'transfers' => $transfers])
@@ -71,8 +74,9 @@ final class VehicleCollaborationController extends Controller
 
     public function forVehicle(Request $request, int $vehicle): JsonResponse
     {
-        $this->access->actor($request);
-        $this->access->ownedVehicle($vehicle);
+        $actor = $this->access->actor($request);
+        $owned = $this->access->ownedVehicle($vehicle);
+        abort_unless((int) $owned->created_by === (int) $actor->id, 403);
         $tenant = TenantContext::requireId();
         $grants = DB::table('vehicle_access_grants as g')
             ->join('users as u', 'u.id', '=', 'g.recipient_id')
@@ -84,8 +88,54 @@ final class VehicleCollaborationController extends Controller
             ->where('status', 'pending')->orderByDesc('id')->limit(30)
             ->get(['id', 'recipient_email', 'kind', 'include_history', 'allow_write', 'expires_at']);
 
-        return response()->json(['grants' => $grants, 'outgoing' => $outgoing])
+        return response()->json(['grants' => $grants, 'outgoing' => $outgoing,
+            'transfer_preflight' => $this->transferPreflight($owned)])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    /** Advisory for the owner; the same source checks are repeated under lock at acceptance. */
+    private function transferPreflight(object $vehicle): array
+    {
+        $tenant = (int) $vehicle->tenant_id;
+        $id = (int) $vehicle->id;
+        $reasons = [];
+        if ($vehicle->status !== 'draft' || $vehicle->sold_on !== null || $vehicle->admin_deleted_at !== null) {
+            $reasons[] = 'vehicle_not_active';
+        }
+        if (\App\Services\VehicleLookupService::normalizePlate($vehicle->plate) === null) {
+            $reasons[] = 'plate_required';
+        }
+        if (DB::table('vehicle_society_agreements')->where('tenant_id', $tenant)->where('vehicle_id', $id)
+            ->whereIn('state', ['pending', 'active'])->exists()) {
+            $reasons[] = 'society_unresolved';
+        }
+        if (DB::table('repasse_case_partnerships')->where('tenant_id', $tenant)->where('repasse_case_id', $id)->exists()) {
+            $reasons[] = 'legacy_partnership';
+        }
+        if (DB::table('repasse_settlements')->where('tenant_id', $tenant)->where('repasse_case_id', $id)
+            ->where('status', '!=', 'cancelled')->exists()) {
+            $reasons[] = 'settlement_unresolved';
+        }
+        if (DB::table('vehicle_ownership_transfers')->where('source_vehicle_id', $id)->exists()) {
+            $reasons[] = 'already_transferred';
+        }
+        return ['allowed' => $reasons === [], 'reasons' => $reasons];
+    }
+
+    private function assertTransferable(object $vehicle): void
+    {
+        $preflight = $this->transferPreflight($vehicle);
+        if (! $preflight['allowed']) {
+            $messages = [
+                'vehicle_not_active' => 'Somente fichas ativas e não vendidas podem ser transferidas.',
+                'plate_required' => 'Regularize a placa antes de transferir a ficha.',
+                'society_unresolved' => 'A transferência exige resolução explícita da sociedade.',
+                'legacy_partnership' => 'A ficha possui participação societária legada. A transferência exige revisão dos direitos econômicos; não exclua registros para contornar o bloqueio.',
+                'settlement_unresolved' => 'Existe repasse financeiro não cancelado. Resolva o repasse antes da transferência.',
+                'already_transferred' => 'Veículo já transferido.',
+            ];
+            throw ValidationException::withMessages(['vehicle' => array_map(fn ($reason) => $messages[$reason], $preflight['reasons'])]);
+        }
     }
 
     public function invite(Request $request, int $vehicle): JsonResponse
@@ -127,6 +177,9 @@ final class VehicleCollaborationController extends Controller
             abort_unless((int)$owner->created_by===(int)$actor->id && $owner->admin_deleted_at===null,403);
             if ($owner->status !== 'draft') {
                 throw ValidationException::withMessages(['vehicle' => 'Somente veículos ativos podem ser compartilhados.']);
+            }
+            if ($data['kind'] === 'transfer') {
+                $this->assertTransferable($owner);
             }
             $pending = DB::table('vehicle_collaboration_requests')
                 ->where('owner_tenant_id', TenantContext::requireId())->where('vehicle_id', $vehicle)
@@ -180,6 +233,10 @@ final class VehicleCollaborationController extends Controller
         $actor = $this->access->actor($request);
         $data = $request->validate(['accept' => ['required', 'boolean']]);
         $out = DB::transaction(function () use ($actor, $invitation, $data) {
+            // Serialize decisions with revocation, transfer and invitation issuance on the vehicle row.
+            $candidate = DB::table('vehicle_collaboration_requests')->where('id', $invitation)->firstOrFail();
+            DB::table('repasse_cases')->where('id', $candidate->vehicle_id)->where('tenant_id', $candidate->owner_tenant_id)
+                ->lockForUpdate()->firstOrFail();
             $invite = DB::table('vehicle_collaboration_requests')
                 ->where('id', $invitation)->lockForUpdate()->firstOrFail();
             abort_unless(mb_strtolower($invite->recipient_email) === mb_strtolower($actor->email)
@@ -216,6 +273,8 @@ final class VehicleCollaborationController extends Controller
                 throw ValidationException::withMessages(['invitation' => 'Este usuário já possui acesso irrestrito aos veículos da empresa. Ajuste seu papel antes de aceitar compartilhamento limitado.']);
             }
             if ($invite->kind === 'transfer') {
+                // A recipient needs operational authority in the destination; an invitation does not grant a role.
+                abort_unless($actor->hasPermission('cases.manage'), 403, 'O destinatário precisa de acesso à gestão de veículos no espaço de destino.');
                 $result = $this->completeTransfer($invite, $vehicle, $actor);
             } else {
                 $result = $this->completeShare($invite, $vehicle, $actor);
@@ -287,33 +346,16 @@ final class VehicleCollaborationController extends Controller
 
     private function completeTransfer(object $invite, object $vehicle, object $actor): array
     {
+        $this->assertTransferable($vehicle);
         $plate = \App\Services\VehicleLookupService::normalizePlate($vehicle->plate);
-        if ($plate === null) {
-            throw ValidationException::withMessages(['plate' => 'Regularize a placa do veículo antes de transferir a ficha.']);
-        }
-        // Nova titularidade no tenant de destino, original arquivado em seu
-        // tenant e preservado integralmente para auditoria, sem movê-lo por SQL.
-        if (! $invite->include_history &&
-            (int) $invite->owner_tenant_id === (int) $actor->tenant_id) {
+        // A new cycle retains no financial ledger, regardless of historical read consent.
+        if (! $invite->include_history && (int) $invite->owner_tenant_id === (int) $actor->tenant_id) {
             throw ValidationException::withMessages(['include_history' => 'Transferência sem histórico entre usuários da mesma empresa exige isolamento individual ainda indisponível.']);
-        }
-        abort_if(DB::table('vehicle_society_agreements')->where('tenant_id',$invite->owner_tenant_id)->where('vehicle_id',$vehicle->id)->whereIn('state',['pending','active'])->exists(),422,'A transferência exige resolução explícita da sociedade.');
-        $unsettled = DB::table('repasse_settlements')
-            ->where('tenant_id', $invite->owner_tenant_id)
-            ->where('repasse_case_id', $vehicle->id)
-            ->where('status', '!=', 'cancelled')->exists();
-        if ($unsettled) {
-            throw ValidationException::withMessages(['vehicle' => 'Existe repasse financeiro não cancelado. Resolva o repasse antes de transferir a titularidade.']);
-        }
-        $previous = DB::table('vehicle_ownership_transfers')
-            ->where('source_vehicle_id', $vehicle->id)->exists();
-        if ($previous) {
-            throw ValidationException::withMessages(['vehicle' => 'Veículo já transferido.']);
         }
         $tenantIds = array_unique([(int) $invite->owner_tenant_id, (int) $actor->tenant_id]);
         sort($tenantIds);
         foreach ($tenantIds as $tenantId) {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            abort_unless(DB::table('tenants')->where('id', $tenantId)->where('is_active', true)->lockForUpdate()->first(), 403);
         }
         DB::table('repasse_cases')->where('id', $vehicle->id)
             ->where('tenant_id', $invite->owner_tenant_id)
@@ -367,13 +409,22 @@ final class VehicleCollaborationController extends Controller
         $actor=$this->access->actor($request);
         abort_unless((int)$this->access->ownedVehicle($vehicle)->created_by===(int)$actor->id,403);
         DB::transaction(function () use ($vehicle, $grantId,$actor) {
-            TenantDB::table('repasse_cases')->where('id',$vehicle)->lockForUpdate()->firstOrFail();
+            $owned = TenantDB::table('repasse_cases')->where('id',$vehicle)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $owned->created_by === (int) $actor->id && $owned->admin_deleted_at === null, 403);
             $grant = DB::table('vehicle_access_grants')->where('id', $grantId)
                 ->where('owner_tenant_id', TenantContext::requireId())
                 ->where('vehicle_id', $vehicle)->where('status', 'active')->lockForUpdate()->firstOrFail();
             DB::table('vehicle_access_grants')->where('id', $grant->id)->update([
                 'status' => 'revoked', 'revoked_at' => now(), 'updated_at' => now(),
             ]);
+            // Pending invitations issued before revocation must not silently restore access.
+            $email = DB::table('users')->where('id', $grant->recipient_id)->value('email');
+            DB::table('vehicle_collaboration_requests')->where('owner_tenant_id', $grant->owner_tenant_id)
+                ->where('vehicle_id', $vehicle)->where('status', 'pending')
+                ->where(function ($q) use ($grant, $email): void {
+                    $q->where('recipient_id', $grant->recipient_id);
+                    if ($email !== null) $q->orWhere(fn ($external) => $external->whereNull('recipient_id')->where('recipient_email', mb_strtolower($email)));
+                })->update(['status' => 'revoked', 'resolved_at' => now(), 'updated_at' => now()]);
             $chat = DB::table('collab_conversations')->where('vehicle_id', $vehicle)->first();
             if ($chat) {
                 DB::table('collab_conversations')->where('id',$chat->id)->lockForUpdate()->firstOrFail();
@@ -387,7 +438,7 @@ final class VehicleCollaborationController extends Controller
                 'created_at' => now(),
             ]);
             $this->access->notify((int) $grant->recipient_id, 'vehicle_revoked', ['vehicle_id' => $vehicle]);
-        });
+        }, 3);
 
         return response()->json(['message' => 'Acesso revogado e conversa encerrada para o participante.']);
     }
@@ -397,11 +448,14 @@ final class VehicleCollaborationController extends Controller
         $actor=$this->access->actor($request);
         abort_unless((int)$this->access->ownedVehicle($vehicle)->created_by===(int)$actor->id,403);
         $token = Str::random(64);
-        $invite = DB::transaction(function () use ($id, $vehicle, $token) {
+        $invite = DB::transaction(function () use ($id, $vehicle, $token, $actor) {
+            $owned = TenantDB::table('repasse_cases')->where('id', $vehicle)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $owned->created_by === (int) $actor->id && $owned->admin_deleted_at === null && $owned->status === 'draft', 403);
             $row = DB::table('vehicle_collaboration_requests')->where('id', $id)
                 ->where('owner_tenant_id', TenantContext::requireId())
                 ->where('vehicle_id', $vehicle)->where('status', 'pending')
                 ->lockForUpdate()->firstOrFail();
+            if ($row->kind === 'transfer') $this->assertTransferable($owned);
             DB::table('vehicle_collaboration_requests')->where('id', $row->id)->update([
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addDays(7), 'updated_at' => now(),

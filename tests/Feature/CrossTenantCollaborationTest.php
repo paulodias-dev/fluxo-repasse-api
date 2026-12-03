@@ -300,6 +300,43 @@ final class CrossTenantCollaborationTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_transfer_preflight_and_acceptance_recheck_economic_rights_and_destination_permission(): void
+    {
+        [$owner, $jwt] = $this->account();
+        [$partner, $other] = $this->account();
+        [$restricted, $restrictedJwt] = $this->account(null, false);
+        $vehicle = $this->vehicle($jwt);
+        $base = "/api/v1/vehicles/$vehicle/collaboration";
+        $this->withToken($jwt)->getJson($base)->assertOk()->assertJsonPath('transfer_preflight.allowed', true);
+        $invite = $this->invite($jwt, $vehicle, $restricted->email, true, true, 'transfer');
+        $this->withToken($restrictedJwt)->postJson("/api/v1/connections/invitations/$invite/respond", ['accept' => true])->assertForbidden();
+        $next = $this->invite($jwt, $vehicle, $partner->email, true, true, 'transfer');
+        // A sale recorded after issuance must prevent the transfer from archiving a sold cycle.
+        DB::table('repasse_cases')->where('id', $vehicle)->update(['sold_on' => now()->toDateString()]);
+        $this->withToken($jwt)->getJson($base)->assertOk()->assertJsonPath('transfer_preflight.allowed', false)
+            ->assertJsonPath('transfer_preflight.reasons.0', 'vehicle_not_active');
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$next/respond", ['accept' => true])->assertUnprocessable();
+        $this->assertDatabaseCount('vehicle_ownership_transfers', 0);
+        $this->assertDatabaseHas('repasse_cases', ['id' => $vehicle, 'status' => 'draft']);
+    }
+
+    public function test_revocation_cancels_existing_pending_invitation_but_allows_new_consent(): void
+    {
+        [$owner, $jwt] = $this->account();
+        [$partner, $other] = $this->account();
+        $vehicle = $this->vehicle($jwt);
+        $invite = $this->invite($jwt, $vehicle, $partner->email, true, true);
+        $grant = $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond", ['accept' => true])->assertOk()->json('data.grant_id');
+        $pending = $this->invite($jwt, $vehicle, $partner->email, true, true);
+        $this->withToken($jwt)->deleteJson("/api/v1/vehicles/$vehicle/collaboration/grants/$grant")->assertOk();
+        $this->assertDatabaseHas('vehicle_collaboration_requests', ['id' => $pending, 'status' => 'revoked']);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$pending/respond", ['accept' => true])->assertUnprocessable();
+        $this->getJson("/api/v1/shared-vehicles/$grant")->assertNotFound();
+        $new = $this->invite($jwt, $vehicle, $partner->email, false, false);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$new/respond", ['accept' => true])->assertOk();
+        $this->getJson("/api/v1/shared-vehicles/$grant")->assertOk()->assertJsonPath('data.can_edit', false);
+    }
+
     public function test_transfer_preserves_original_audit_and_shares_history_only_if_authorized(): void
     {
         [$owner, $jwtOwner] = $this->account();
