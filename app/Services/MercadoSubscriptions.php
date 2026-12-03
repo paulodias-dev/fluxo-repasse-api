@@ -98,8 +98,8 @@ final class MercadoSubscriptions
             }
             $payment=self::call($env,'get','/v1/payments/'.rawurlencode((string)$pid));
             $amount=(int)round(((float)($payment['transaction_amount'] ?? 0))*100);
-            abort_unless((string)$payment['id'] === (string)$pid && $payment['currency_id']==='BRL'
-                && $amount === (int)($sub->contract_cents??$sub->monthly_cents) && (bool)$payment['live_mode'] === ($env === 'production'),422);
+            abort_unless((string)($payment['id']??'') === (string)$pid && ($payment['currency_id']??null)==='BRL'
+                && is_string($payment['status']??null) && $amount === (int)($sub->contract_cents??$sub->monthly_cents) && ($payment['live_mode']??null) === ($env === 'production'),422);
             $previous=DB::table('saas_charges')->where('environment',$env)->where('provider_id',(string)$pid)->lockForUpdate()->first();
             abort_if($previous && ($previous->subscription_id!==$sub->id || (int)$previous->tenant_id!==(int)$sub->tenant_id || ($previous->invoice_id!==null && $previous->invoice_id!==$invoiceId)),409,'Pagamento já vinculado a outro contrato ou cobrança.');
             $cycle=$previous?->cycle_started_at ? CarbonImmutable::parse($previous->cycle_started_at,'UTC') : null;
@@ -120,6 +120,13 @@ final class MercadoSubscriptions
                 'subscription_id'=>$sub->id,'tenant_id'=>$sub->tenant_id,'status'=>$payment['status'],
                 'amount_cents'=>$amount,'paid_until'=>$until,'cycle_started_at'=>$cycle?->toDateTimeString(),'provider_verified_at'=>now(),'created_at'=>now(),'updated_at'=>now()]],
                 ['environment','provider_id'],['status','paid_until','invoice_id','refunded_cents','cycle_started_at','provider_verified_at','updated_at']);
+            $untilText=$until?->toDateTimeString();
+            if(!$previous || $previous->status!==$payment['status'] || (int)$previous->refunded_cents!==$refunded || $previous->paid_until!==$untilText){
+                DB::table('saas_billing_audits')->insert(['actor_id'=>null,'event'=>'web_charge_reconciled','resource'=>'subscription','resource_id'=>$sub->id,
+                    'before_json'=>$previous?json_encode(['status'=>$previous->status,'refunded_cents'=>(int)$previous->refunded_cents,'paid_until'=>$previous->paid_until],JSON_THROW_ON_ERROR):null,
+                    'after_json'=>json_encode(['status'=>$payment['status'],'refunded_cents'=>$refunded,'paid_until'=>$untilText,'environment'=>$env],JSON_THROW_ON_ERROR),
+                    'reason'=>'Consulta autenticada da cobrança ao Mercado Pago','created_at'=>now()]);
+            }
             DB::table('saas_subscriptions')->where('id',$sub->id)->update([
                 'paid_until'=>DB::table('saas_charges')->where('subscription_id',$sub->id)->where('tenant_id',$sub->tenant_id)->where('environment',$env)->where('status','approved')->where('refunded_cents',0)->max('paid_until'),'updated_at'=>now(),
             ]);
