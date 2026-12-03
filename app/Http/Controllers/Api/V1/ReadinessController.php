@@ -14,7 +14,7 @@ final class ReadinessController extends Controller
         'users', 'roles', 'permissions', 'role_user', 'permission_role', 'auth_security_events', 'migrations',
         'workspace_memberships', 'workspace_profiles', 'workspace_membership_roles', 'workspace_member_invitations',
         'vehicle_catalog_brands', 'vehicle_catalog_models', 'vehicle_catalog_years', 'vehicle_catalog_prices',
-        'connection_reports', 'platform_operator_scopes', 'platform_scope_events', 'billing_webhook_daily_metrics',
+        'connection_reports', 'activation_milestones', 'platform_operator_scopes', 'platform_scope_events', 'billing_webhook_daily_metrics',
         'tenants', 'repasse_cases', 'repasse_case_financial_entries', 'repasse_case_financial_documents',
         'repasse_case_evidence', 'repasse_case_tasks', 'repasse_case_checklist', 'repasse_case_checklist_sets',
         'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
@@ -46,6 +46,9 @@ final class ReadinessController extends Controller
             }
             if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);
             if (! Schema::hasColumn('workspace_member_invitations', 'reactivation_version')) return $this->response(false);
+            foreach (['vehicle_access_grants','vehicle_collaboration_requests'] as $table) {
+                if (! Schema::hasColumn($table, 'scope_json')) return $this->response(false);
+            }
             return $this->response(true);
         } catch (Throwable) {
             // Não retornar exceção, nome do banco, hostname, SQL, variáveis de ambiente ou stack trace.
