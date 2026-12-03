@@ -77,7 +77,8 @@ final class PlatformBillingController
         $reason=$this->confirm($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
-            'available'=>'required|boolean']);
+            'available'=>'required|boolean','annual_cents'=>'sometimes|nullable|integer|min:1|max:999999999']);
+        abort_if((int)$v['monthly_cents']===0 && !empty($v['annual_cents']),422,'Plano gratuito não possui preço anual.');
         return DB::transaction(function()use($request,$v,$plan,$reason){
         $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
@@ -85,6 +86,7 @@ final class PlatformBillingController
             $row = DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->first();
             $before=(array)$row;
             abort_unless($row,404);
+            if((int)$v['monthly_cents']===0)$v['annual_cents']=null;
             abort_if($row->default_free && ($v['monthly_cents'] || ! $v['available']),422,'O plano inicial deve ser gratuito e disponível.');
             DB::table('saas_plans')->where('id',$plan)->update($v);
         }
@@ -211,7 +213,7 @@ final class PlatformBillingController
     public function ledger(int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
             'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }

@@ -34,6 +34,7 @@ final class CompanyPlan
                 $plan->photo_limit=$paid->photo_limit_snapshot;
             }
             $plan->monthly_cents=$paid->monthly_cents;
+            $plan->annual_cents=$paid->billing_period==='annual'?($paid->contract_cents??null):null;
             return $plan;
         }
         $id = DB::table('tenants')->where('id', $tenant)->value('saas_plan_id');

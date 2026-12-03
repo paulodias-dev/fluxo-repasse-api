@@ -98,11 +98,11 @@ final class MercadoSubscriptions
             $payment=self::call($env,'get','/v1/payments/'.rawurlencode((string)$pid));
             $amount=(int)round(((float)($payment['transaction_amount'] ?? 0))*100);
             abort_unless((string)$payment['id'] === (string)$pid && $payment['currency_id']==='BRL'
-                && $amount === (int)$sub->monthly_cents && (bool)$payment['live_mode'] === ($env === 'production'),422);
+                && $amount === (int)($sub->contract_cents??$sub->monthly_cents) && (bool)$payment['live_mode'] === ($env === 'production'),422);
             $until=null;
             if ($payment['status']==='approved' && (float)($payment['transaction_amount_refunded'] ?? 0) === 0.0) {
                 abort_unless(!empty($invoice['debit_date']),422);
-                $until=CarbonImmutable::parse($invoice['debit_date'])->utc()->addMonthNoOverflow();
+                $until=CarbonImmutable::parse($invoice['debit_date'])->utc()->addMonthsNoOverflow($sub->billing_period==='annual'?12:1);
             }
             $previous=DB::table('saas_charges')->where('environment',$env)->where('provider_id',(string)$pid)->first();
             abort_if($previous && $previous->subscription_id!==$sub->id,409);

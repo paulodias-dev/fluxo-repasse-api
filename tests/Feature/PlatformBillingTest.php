@@ -60,6 +60,23 @@ final class PlatformBillingTest extends TestCase
         $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name','Gratuito')->assertJsonPath('paid_subscription',null);
     }
 
+    public function test_annual_checkout_uses_contract_total_and_rejects_changed_price(): void
+    {
+        $tenant=$this->company();
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Anual','monthly_cents'=>2990,'annual_cents'=>29900]);
+        DB::table('saas_gateways')->where('environment','production')->update(['active'=>true,'token'=>Crypt::encryptString('fake'),'secret'=>Crypt::encryptString('secret'),'return_url'=>'https://example.invalid']);
+        $payload=['plan_id'=>$plan,'billing_period'=>'annual','expected_contract_cents'=>29900,'request_key'=>(string)Str::uuid()];
+        $this->postJson('/api/v1/billing/checkout',array_replace($payload,['expected_contract_cents'=>1]))->assertConflict();
+        Http::fake(['*/preapproval/search*'=>Http::response(['results'=>[]]),'*/preapproval'=>function($req){
+            $this->assertSame(12,$req['auto_recurring']['frequency']);
+            $this->assertEquals(299,$req['auto_recurring']['transaction_amount']);
+            return Http::response(['id'=>'annual-agreement','external_reference'=>$req['external_reference'],'init_point'=>'https://www.mercadopago.com.br/checkout']);
+        }]);
+        $id=$this->postJson('/api/v1/billing/checkout',$payload)->assertOk()->json('id');
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'tenant_id'=>$tenant->id,'billing_period'=>'annual','contract_cents'=>29900,'monthly_cents'=>2492]);
+        $this->postJson('/api/v1/billing/checkout',array_replace($payload,['billing_period'=>'monthly']))->assertConflict();
+    }
+
     public function test_checkout_pause_and_price_confirmation_do_not_create_subscription(): void
     {
         $this->company();$plan=DB::table('saas_plans')->insertGetId(['name'=>'Pago','monthly_cents'=>1990]);
