@@ -633,6 +633,8 @@ final class RepasseCaseController extends Controller
 
     public function attach(Request $request, int $case): JsonResponse
     {
+        // Check access before validating a supplied participant ID.
+        abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
         $this->rejectUnknown($request, ['party_id', 'description']);
         $data = $request->validate([
             'party_id' => ['required', 'integer', Rule::exists('parties', 'id')->where('tenant_id', \App\Support\TenantContext::requireId())],
@@ -649,7 +651,7 @@ final class RepasseCaseController extends Controller
             if ($current->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Dossiê arquivado.']);
             }
-            $party = TenantDB::table('parties')->where('id', $data['party_id'])->first();
+            $party = TenantDB::table('parties')->where('id', $data['party_id'])->lockForUpdate()->first();
             if (! $party || ! $party->is_active) {
                 throw ValidationException::withMessages(['party_id' => 'Cadastro deve estar ativo.']);
             }
@@ -670,6 +672,7 @@ final class RepasseCaseController extends Controller
 
     public function detach(Request $request, int $case, int $party): JsonResponse
     {
+        abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
         DB::transaction(function () use ($request, $case, $party): void {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'cases.manage');
             if ((int)$request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
@@ -717,14 +720,16 @@ final class RepasseCaseController extends Controller
     {
         $case = TenantDB::table('repasse_cases')->where('id', $id)->whereNull('admin_deleted_at')->first();
         if (! $case) abort(404);
-        $parties = TenantDB::table('repasse_case_parties as cp')
+        $canParties = request()->user('api')?->hasPermission('parties.manage') === true;
+        $partyEditable = $canParties && $case->status === 'draft' && !DB::table('vehicle_society_closeouts')->where('tenant_id',$case->tenant_id)->where('vehicle_id',$id)->whereIn('state',['pending','confirmed','reopening'])->exists();
+        $parties = $canParties ? TenantDB::table('repasse_case_parties as cp')
             ->join('parties as p', 'p.id', '=', 'cp.party_id')
             ->where('cp.repasse_case_id', $id)
-            ->select('cp.party_id', 'cp.description', 'p.name', 'p.type', 'p.is_active')
+            ->select('cp.party_id', 'cp.description', 'p.name', 'p.type', 'p.is_active', 'p.is_supplier')
             ->orderBy('cp.id')->get()->map(fn ($p) => [
                 'party_id' => $p->party_id, 'description' => $p->description,
-                'name' => $p->name, 'type' => $p->type, 'is_active' => (bool) $p->is_active,
-            ]);
+                'name' => $p->name, 'type' => $p->type, 'is_active' => (bool) $p->is_active, 'is_supplier' => (bool) $p->is_supplier,
+            ]) : [];
         $imageDocumentId = TenantDB::table('repasse_case_evidence')
             ->where('repasse_case_id', $id)
             ->whereNull('archived_at')
@@ -740,6 +745,7 @@ final class RepasseCaseController extends Controller
             'status' => $case->status, 'operational_status' => $case->operational_status ?? 'ready_for_sale',
             'created_at' => $case->created_at,
             'updated_at' => $case->updated_at, 'parties' => $parties,
+            'party_management' => ['visible'=>$canParties,'editable'=>$partyEditable],
             'plate' => $case->plate,
             'purpose' => $case->purpose,
             'chassis' => $case->chassis,

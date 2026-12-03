@@ -115,7 +115,8 @@ final class WorkspacePilotTest extends TestCase
         $this->patchJson('/api/v1/parties/'.$party.'/links/'.$link,['is_active'=>false])->assertOk();
         $this->getJson('/api/v1/parties/'.$party.'/events')->assertOk();
         $this->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties',['party_id'=>$originalParty])->assertUnprocessable();
-        $this->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties',['party_id'=>$party])->assertCreated();
+        $this->postJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties',['party_id'=>$party,'description'=>'Fornecedor de peças'])->assertCreated()
+            ->assertJsonPath('data.party_management.editable',true)->assertJsonPath('data.parties.0.is_supplier',true)->assertJsonPath('data.parties.0.description','Fornecedor de peças');
         $this->deleteJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/parties/'.$party)->assertOk();
         $this->patchJson('/api/v1/parties/'.$party.'/status',['is_active'=>false])->assertOk();
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$secondaryVehicle.'/finance/categories')->assertOk();
@@ -364,6 +365,12 @@ final class WorkspacePilotTest extends TestCase
         $secondary = $this->switchTo($token, $company);
         $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.roles.0', $role)->assertJsonPath('data.permissions', ['cases.manage']);
         $this->withToken($secondary)->getJson('/api/v1/repasse-cases')->assertOk();
+        $vehicle=$this->withToken($ownerToken)->postJson('/api/v1/repasse-cases',['title'=>'Ficha restrita','plate'=>'ABC1234'])->assertCreated()->json('data.id');
+        $party=$this->postJson('/api/v1/parties',['name'=>'Fornecedor restrito','type'=>'company','is_supplier'=>true])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/repasse-cases/'.$vehicle.'/parties',['party_id'=>$party])->assertCreated();
+        $this->withToken($secondary)->getJson('/api/v1/repasse-cases/'.$vehicle)->assertOk()->assertJsonPath('data.party_management.visible',false)->assertJsonCount(0,'data.parties');
+        $this->postJson('/api/v1/repasse-cases/'.$vehicle.'/parties',['party_id'=>999999])->assertForbidden();
+        $this->deleteJson('/api/v1/repasse-cases/'.$vehicle.'/parties/'.$party)->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/auth/workspaces/roles')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->assertDatabaseHas('users', ['id' => $recipient->id, 'tenant_id' => $recipientHome->id]);

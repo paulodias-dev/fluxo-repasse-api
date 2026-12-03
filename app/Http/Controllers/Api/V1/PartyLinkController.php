@@ -83,16 +83,19 @@ final class PartyLinkController extends Controller
 
         $changed = DB::transaction(function () use ($request, $party, $link, $data): bool {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
+            $candidate = TenantDB::table('party_links')->where('party_id',$party->id)->where('id',$link)->first();
+            if (!$candidate) abort(404);
+            // Same endpoint lock order as creation, then the relationship row.
+            $locked = Party::query()->whereIn('id',[$party->id,$candidate->related_party_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $row = TenantDB::table('party_links')->where('party_id', $party->id)
                 ->where('id', $link)->lockForUpdate()->first();
-            if (! $row) abort(404);
+            if (! $row || $locked->count() !== 2 || (int)$row->related_party_id !== (int)$candidate->related_party_id) abort(404);
             $description = array_key_exists('description', $data) ? trim($data['description']) : $row->description;
             if (mb_strlen($description) < 2) {
                 throw ValidationException::withMessages(['description' => 'Informe uma descrição válida.']);
             }
             $active = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : (bool) $row->is_active;
-            if ($active && (! $party->fresh()->is_active ||
-                ! Party::query()->whereKey($row->related_party_id)->value('is_active'))) {
+            if ($active && (! $locked->get($party->id)->is_active || ! $locked->get($row->related_party_id)->is_active)) {
                 throw ValidationException::withMessages(['is_active' => 'Cadastros inativos não podem ter vínculos ativados.']);
             }
             if ($description === $row->description && $active === (bool) $row->is_active) return false;
