@@ -684,12 +684,26 @@ paths:
       parameters:
         - {name: vehicle, in: path, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Acessos e convites}
+        '200':
+          description: Acessos e convites do titular e pré-validação de transferência (não garante aceite)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  grants: {type: array, items: {type: object}}
+                  outgoing: {type: array, items: {type: object}}
+                  transfer_preflight:
+                    type: object
+                    properties:
+                      allowed: {type: boolean}
+                      reasons: {type: array, items: {type: string, enum: [vehicle_not_active, plate_required, society_unresolved, legacy_partnership, settlement_unresolved, already_transferred]}}
+        '403': {description: Somente o titular da ficha pode consultar a gestão de colaboração}
   /vehicles/{vehicle}/collaboration/invite:
     post:
       tags: [Colaboração]
       summary: Convidar para compartilhar ou transferir um veículo
-      description: Inclui escolhas OBRIGATÓRIAS e confirmação expressa de histórico e privilégios.
+      description: Inclui escolhas OBRIGATÓRIAS e confirmação expressa de histórico e privilégios. Transferências bloqueadas por venda, placa inválida, sociedade, parceria legada, repasse ou ciclo já transferido; revalidação no aceite. Destinatário precisa de cases.manage no destino.
       parameters:
         - {name: vehicle, in: path, required: true, schema: {type: integer}}
       requestBody:
