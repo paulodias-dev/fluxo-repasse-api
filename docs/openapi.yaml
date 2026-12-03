@@ -87,6 +87,7 @@ paths:
   /platform/analytics/activation:
     get:
       summary: Coorte de autocadastro e marcos persistidos do espaço de origem
+      description: observed_milestones contém contagens de eventos únicos de produção, sem reconstrução retroativa. cohort mantém os fatos atuais; nenhum indicador concede entitlement.
       security: [{bearerAuth: []}]
       parameters:
         - {in: query, name: days, schema: {type: integer, enum: [7, 30, 90]}}
@@ -632,8 +633,19 @@ paths:
     post:
       tags: [Colaboração]
       summary: Aceitar ou recusar convite de veículo, com confirmação de e-mail
+      description: Para compartilhamento com escopos explícitos, o aceite exige scope_digest retornado no convite da caixa de entrada; a recusa não exige digest.
       parameters:
         - {name: invitation, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept]
+              properties:
+                accept: {type: boolean}
+                scope_digest: {type: string, minLength: 64, maxLength: 64}
       responses:
         '200': {description: Aceite/recusa efetuado; pode criar grant ou veículo transferido}
         '422': {description: Convite expirado, aceite inválido, destinatário inadequado ou duplicidade}
@@ -717,7 +729,13 @@ paths:
                 email: {type: string, format: email}
                 kind: {type: string, enum: [share, transfer]}
                 include_history: {type: boolean}
-                allow_write: {type: boolean}
+                allow_write: {type: boolean, description: Compatibilidade legada; quando scopes é enviado, a API deriva edição integral dos escopos.}
+                scopes:
+                  type: array
+                  maxItems: 5
+                  uniqueItems: true
+                  description: Somente share. Vazio restringe a identificação e chat. Escrita exige leitura correspondente.
+                  items: {type: string, enum: [documents_read, documents_write, finance_read, finance_write, profile_write]}
                 confirm_history: {type: boolean, enum: [true]}
                 confirm_permissions: {type: boolean, enum: [true]}
       responses:
@@ -727,6 +745,7 @@ paths:
     get:
       tags: [Colaboração]
       summary: Veículo 360 de terceiro com ACL individual
+      description: scopes informa as permissões efetivas; entries e photo_id só são retornados quando autorizados. can_edit continua compatibilidade de edição integral.
       parameters:
         - {name: grantId, in: path, required: true, schema: {type: integer}}
       responses:
@@ -734,7 +753,7 @@ paths:
         '404': {description: Sem acesso ou revogado}
     patch:
       tags: [Colaboração]
-      summary: Editar campos permitidos de veículo, somente com allow_write
+      summary: Editar campos permitidos de veículo com profile_write
       parameters:
         - {name: grantId, in: path, required: true, schema: {type: integer}}
       responses:

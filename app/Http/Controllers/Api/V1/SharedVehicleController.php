@@ -50,6 +50,7 @@ final class SharedVehicleController extends Controller
         $photo = Scopes::allows($grant,'documents_read') ? DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
             ->where('repasse_case_id', $grant->vehicle_id)
             ->where('document_type', 'foto_veiculo')->whereNull('archived_at')
+            ->when($grant->scope_json!==null&&!$grant->include_history,fn($q)=>$q->where('id','>',$grant->document_floor_id))
             ->orderByDesc('is_cover')->orderByDesc('id')->value('id') : null;
         $chat = DB::table('collab_conversations')->where('vehicle_id', $grant->vehicle_id)
             ->where('owner_tenant_id', $grant->owner_tenant_id)->value('id');
@@ -213,6 +214,8 @@ final class SharedVehicleController extends Controller
             ->where('repasse_case_id', $grant->vehicle_id)->where('id', $document)
             ->whereNull('archived_at')->firstOrFail();
         if (! $grant->include_history && (int) $file->id <= (int) $grant->document_floor_id) {
+            // The legacy cover exception is not inherited by explicit restricted grants.
+            abort_if($grant->scope_json!==null,404);
             $cover = DB::table('repasse_case_evidence')
                 ->where('tenant_id', $grant->owner_tenant_id)
                 ->where('repasse_case_id', $grant->vehicle_id)

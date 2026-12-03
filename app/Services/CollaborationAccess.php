@@ -52,7 +52,7 @@ final class CollaborationAccess
             ->where('v.status', 'draft')->whereNull('v.admin_deleted_at')
             ->select('g.*', 'v.title', 'v.status as vehicle_status')
             ->first();
-        abort_unless($grant, 404);
+        abort_unless($grant && VehicleGrantScopes::valid($grant), 404);
         if ($scope !== null) abort_unless(VehicleGrantScopes::allows($grant,$scope),403,'Permissão não concedida neste veículo.');
         elseif ($write && ! VehicleGrantScopes::full($grant)) abort(403);
 

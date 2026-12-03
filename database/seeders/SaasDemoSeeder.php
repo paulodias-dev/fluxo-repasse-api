@@ -131,6 +131,8 @@ final class SaasDemoSeeder extends Seeder
             // These explicit fictional grants are scoped only to the existing demo vehicle.
             if (!DB::table('vehicle_access_grants')->where('vehicle_id',$vehicle->id)->where('recipient_id',$partner->id)->exists()) {
                 DB::table('vehicle_access_grants')->insert(['owner_tenant_id'=>$a->id,'vehicle_id'=>$vehicle->id,'recipient_id'=>$partner->id,'include_history'=>true,'allow_write'=>false,'status'=>'active','created_at'=>$now,'updated_at'=>$now]);
+                // Only on a new fictional grant; a rerun never restores removed chat members.
+                app(\App\Services\CollaborationAccess::class)->vehicleGroup((int)$vehicle->id,(int)$a->id,(int)$owner->id,(int)$partner->id);
             }
             $grant=DB::table('vehicle_access_grants')->where('vehicle_id',$vehicle->id)->where('recipient_id',$partner->id)->where('status','active')->whereNull('revoked_at')->where('include_history',true)->first();
             if ($grant && !DB::table('repasse_case_partnerships')->where('tenant_id',$a->id)->where('repasse_case_id',$vehicle->id)->exists() && !DB::table('vehicle_society_agreements')->where('vehicle_id',$vehicle->id)->exists()) {

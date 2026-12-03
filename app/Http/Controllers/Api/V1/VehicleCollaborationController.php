@@ -54,6 +54,7 @@ final class VehicleCollaborationController extends Controller
                     ->whereColumn('photo.repasse_case_id', 'v.id')
                     ->whereColumn('photo.tenant_id', 'v.tenant_id')
                     ->whereNull('photo.archived_at')
+                    ->where(fn($q)=>$q->whereNull('g.scope_json')->orWhere('g.include_history',true)->orWhereColumn('photo.id','>','g.document_floor_id'))
                     ->where('photo.mime', 'like', 'image/%')
                     ->where(function ($inner): void {
                         $inner->where('photo.document_type', 'foto_veiculo')->orWhereNull('photo.document_type');
