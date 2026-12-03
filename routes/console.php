@@ -506,6 +506,20 @@ Artisan::command('repasse:platform:scopes {user : ID do operador global existent
     return Command::SUCCESS;
 })->purpose('Restringir permissões globais de um operador existente com auditoria e revogação');
 
+Artisan::command('repasse:billing:web-reconcile {--environment=test} {--limit=25}', function (): int {
+    $env=(string)$this->option('environment');
+    $limit=filter_var($this->option('limit'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>100]]);
+    if(!$limit || !in_array($env,['test','production'],true)){
+        $this->error('Ambiente ou limite inválido.');return Command::FAILURE;
+    }
+    try{$result=\App\Services\MercadoSubscriptions::reconcileKnown($env,$limit);}
+    catch(\Throwable){$this->line(json_encode(['status'=>'unavailable'],JSON_THROW_ON_ERROR));return Command::FAILURE;}
+    $this->line(json_encode($result,JSON_THROW_ON_ERROR));
+    return $result['failed']>0?Command::FAILURE:Command::SUCCESS;
+})->purpose('Reconsultar cobranças conhecidas sem criar pagamento ou modificar renovação');
+\Illuminate\Support\Facades\Schedule::command('repasse:billing:web-reconcile --environment='.(app()->environment('production')?'production':'test'))
+    ->everyFifteenMinutes()->withoutOverlapping(15)->when(fn()=>(bool)config('services.mercado_pago.reconcile_enabled'));
+
 Artisan::command('repasse:billing:native-reconcile', function (): int {
     $result=app(\App\Services\NativeStoreBilling::class)->reconcile();
     $this->line(json_encode($result, JSON_THROW_ON_ERROR));

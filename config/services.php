@@ -22,6 +22,9 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'mercado_pago' => [
+        'reconcile_enabled' => env('MERCADO_PAGO_RECONCILE_ENABLED', false),
+    ],
     'native_store' => [
         'sandbox_enabled'=>env('NATIVE_STORE_SANDBOX_ENABLED',false),
         'google_package'=>env('NATIVE_STORE_GOOGLE_PACKAGE',''),

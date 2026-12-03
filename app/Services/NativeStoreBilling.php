@@ -103,11 +103,11 @@ final class NativeStoreBilling
                 ->when($predecessor,fn($q)=>$q->where('id','!=',$predecessor->id));
             // A pending/conflicting attempt cannot revoke the incumbent paid contract.
             $incumbent=$existing && $existing->paid_until && $existing->paid_until>now()->toDateTimeString() && $existing->status!=='conflict';
-            $conflict=self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
+            $conflict=!$incumbent && (self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
                 $q->where('paid_until','>',now());
                 if(!$incumbent && !$existing) $q->orWhereIn('status',['pending','active','paused','conflict']);
                 elseif(!$incumbent) $q->orWhereIn('status',['pending','active','paused']);
-            })->exists();
+            })->exists());
             if($existing){
                 abort_unless($existing->channel===$channel&&$existing->store_product_id===$v['product']&&$existing->store_base_plan===$v['base_plan'],409,'Produto alterado; requer reconciliação.');
                 $id=$existing->id;
@@ -138,7 +138,7 @@ final class NativeStoreBilling
                     'after_json'=>json_encode(['status'=>$status,'paid_until'=>$until?->toDateTimeString(),'channel'=>$channel,'environment'=>'native_test'],JSON_THROW_ON_ERROR),
                     'reason'=>'Consulta direta ao provedor em sandbox','created_at'=>now()]);
             }
-            DB::table('tenants')->where('id',$tenant)->update(['store_checkout_until'=>null,'store_checkout_channel'=>null]);
+            DB::table('tenants')->where('id',$tenant)->where('store_checkout_channel',$channel)->update(['store_checkout_until'=>null,'store_checkout_channel'=>null]);
             return ['id'=>$id,'status'=>$status,'paid_until'=>$until?->toIso8601String(),'complete_purchase'=>!$conflict&&$until!==null,'environment'=>'native_test'];
         },3);
     }

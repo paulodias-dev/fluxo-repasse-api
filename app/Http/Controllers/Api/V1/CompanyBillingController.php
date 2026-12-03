@@ -26,10 +26,13 @@ final class CompanyBillingController
         $paid=CompanyPlan::paid($tenant)->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
         $latest=(clone $subs)->orderByDesc('created_at')->orderByDesc('id')->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
         $open=(clone $subs)->whereNotIn('status',['cancelled','expired','superseded'])->orderByDesc('created_at')->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
-        return response()->json(['plan'=>CompanyPlan::current(),'active_vehicles'=>CompanyPlan::vehicles(),
+        $display=$open??$paid??$latest;
+        $rightsState=$paid ? ($paid->status==='cancelled'?'paid_cancelled':'paid')
+            : (!$display?'no_subscription':($display->status==='conflict'?'conflict':(in_array($display->status,['cancelled','expired','superseded'],true)?'no_paid_rights':'awaiting_confirmation')));
+        return response()->json(['rights_state'=>$rightsState,'plan'=>CompanyPlan::current(),'active_vehicles'=>CompanyPlan::vehicles(),
             'vehicle_photos'=>$case ? CompanyPlan::photos($case) : null,
             'offers'=>DB::table('saas_plans')->where('available',true)->orderBy('monthly_cents')->get(),
-            'subscription'=>$open??$paid??$latest,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
+            'subscription'=>$display,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
             'checkout_available'=>$admin && (bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',$webEnvironments)->exists(),
             'native_purchase_available'=>$admin && \App\Services\NativeStoreBilling::enabled(),
             'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant),

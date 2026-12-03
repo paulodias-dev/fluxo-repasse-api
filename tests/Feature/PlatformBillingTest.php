@@ -86,6 +86,32 @@ final class PlatformBillingTest extends TestCase
         $this->getJson('/api/v1/billing/overview')->assertJsonPath('paid_subscription.billing_period','annual')->assertJsonPath('paid_subscription.contract_cents',29900);
     }
 
+    public function test_known_invoice_reconciliation_revokes_refunded_rights_and_preserves_cycle(): void
+    {
+        $tenant=$this->company();
+        $id=(string)Str::uuid();
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'QA pago','monthly_cents'=>1990]);
+        DB::table('saas_subscriptions')->insert(['tenant_id'=>$tenant->id,'id'=>$id,'plan_id'=>$plan,'monthly_cents'=>1990,'environment'=>'test','provider_id'=>'qa-reconcile','status'=>'authorized','created_at'=>now(),'updated_at'=>now()]);
+        DB::table('saas_gateways')->where('environment','test')->update(['token'=>Crypt::encryptString('fake'),'active'=>true]);
+        $debit=now()->subDay()->startOfDay()->utc();
+        $remoteDate=$debit->toIso8601String();
+        $refund=0;
+        Http::fake(['*/authorized_payments/qa-invoice'=>fn()=>Http::response(['preapproval_id'=>'qa-reconcile','payment'=>['id'=>77],'debit_date'=>$remoteDate]),
+            '*/v1/payments/77'=>function()use(&$refund){return Http::response(['id'=>77,'currency_id'=>'BRL','live_mode'=>false,'status'=>$refund?'refunded':'approved','transaction_amount'=>19.90,'transaction_amount_refunded'=>$refund]);}]);
+        // Use a mutable provider date so replay can be tested against the original cycle.
+        \App\Services\MercadoSubscriptions::reconcileInvoice('test','qa-invoice',$id);
+        $charge=DB::table('saas_charges')->where('subscription_id',$id)->first();
+        $this->assertSame($debit->toDateTimeString(),$charge->cycle_started_at);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('rights_state','paid');
+        $refund=19.90;
+        $result=\App\Services\MercadoSubscriptions::reconcileKnown('test',10);
+        $this->assertSame(1,$result['checked']);
+        $this->assertDatabaseHas('saas_charges',['id'=>$charge->id,'refunded_cents'=>1990,'paid_until'=>null,'cycle_started_at'=>$debit->toDateTimeString()]);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription',null)->assertJsonPath('plan.name','Gratuito');
+        $this->assertSame(0,\App\Services\MercadoSubscriptions::reconcileKnown('test',10)['selected']);
+        $this->assertDatabaseCount('saas_charges',1);
+    }
+
     public function test_google_replacement_preserves_old_contract_and_never_reactivates_old_token(): void
     {
         $tenant=$this->company();

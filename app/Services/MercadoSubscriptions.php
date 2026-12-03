@@ -62,7 +62,7 @@ final class MercadoSubscriptions
         if ($type === 'subscription_preapproval') {
             $remote=self::call($env,'get','/preapproval/'.$id);
             abort_unless(in_array($remote['status']??null,['pending','authorized','paused','cancelled'],true),422);
-            $q=DB::table('saas_subscriptions')->where('environment',$env)->where('provider_id',$id)->where('id',$remote['external_reference']??'');
+            $q=DB::table('saas_subscriptions')->where('environment',$env)->where('channel','mercado_pago')->where('provider_id',$id)->where('id',$remote['external_reference']??'');
             if($remote['status']!=='cancelled')$q->whereNotIn('status',['cancelled','expired']);
             $q->update(['status'=>$remote['status'],'updated_at'=>now(),...($remote['status']==='cancelled'?['cancelled_at'=>DB::raw('COALESCE(cancelled_at, CURRENT_TIMESTAMP)')]:[])]);
             return;
@@ -84,14 +84,14 @@ final class MercadoSubscriptions
         if (!$pid){abort_if($expectedSubscription!==null,422,'Cobrança não vinculada a pagamento.');return;}
         abort_unless(!empty($invoice['preapproval_id']),422);
         DB::transaction(function () use ($env,$invoice,$pid,$invoiceId,$expectedSubscription) {
-            $sub=DB::table('saas_subscriptions')->where('environment',$env)
+            $sub=DB::table('saas_subscriptions')->where('environment',$env)->where('channel','mercado_pago')
                 ->where('provider_id',$invoice['preapproval_id'])->lockForUpdate()->first();
             if($expectedSubscription!==null)abort_unless($sub && $sub->id===$expectedSubscription,404);
             if (! $sub) {
                 // A notificação pode chegar antes da resposta de criação.
                 $agreement=self::call($env,'get','/preapproval/'.rawurlencode($invoice['preapproval_id']));
                 $local=DB::table('saas_subscriptions')->where('id',$agreement['external_reference'] ?? '')
-                    ->where('environment',$env)->whereNull('provider_id')->exists();
+                    ->where('environment',$env)->where('channel','mercado_pago')->whereNull('provider_id')->exists();
                 abort_if($local,503,'Assinatura em processamento.');
                 return;
             }
@@ -99,22 +99,56 @@ final class MercadoSubscriptions
             $amount=(int)round(((float)($payment['transaction_amount'] ?? 0))*100);
             abort_unless((string)$payment['id'] === (string)$pid && $payment['currency_id']==='BRL'
                 && $amount === (int)($sub->contract_cents??$sub->monthly_cents) && (bool)$payment['live_mode'] === ($env === 'production'),422);
+            $previous=DB::table('saas_charges')->where('environment',$env)->where('provider_id',(string)$pid)->lockForUpdate()->first();
+            abort_if($previous && ($previous->subscription_id!==$sub->id || (int)$previous->tenant_id!==(int)$sub->tenant_id || ($previous->invoice_id!==null && $previous->invoice_id!==$invoiceId)),409,'Pagamento já vinculado a outro contrato ou cobrança.');
+            $cycle=$previous?->cycle_started_at ? CarbonImmutable::parse($previous->cycle_started_at,'UTC') : null;
             $until=null;
             if ($payment['status']==='approved' && (float)($payment['transaction_amount_refunded'] ?? 0) === 0.0) {
                 abort_unless(!empty($invoice['debit_date']),422);
-                $until=CarbonImmutable::parse($invoice['debit_date'])->utc()->addMonthsNoOverflow($sub->billing_period==='annual'?12:1);
+                $debit=CarbonImmutable::parse($invoice['debit_date'])->utc();
+                abort_if($debit->isFuture(),422,'Ciclo de cobrança futuro; aguarde confirmação do período.');
+                abort_if($cycle && !$cycle->equalTo($debit),409,'Data do ciclo divergente da cobrança já conciliada.');
+                $cycle=$debit;
+                $until=$cycle->addMonthsNoOverflow($sub->billing_period==='annual'?12:1);
+                // For pre-migration records, do not silently extend a previously recorded cycle.
+                abort_if($previous?->paid_until && !$previous->cycle_started_at && $until->toDateTimeString()!==$previous->paid_until,409,'Vigência histórica divergente; revisão necessária.');
             }
-            $previous=DB::table('saas_charges')->where('environment',$env)->where('provider_id',(string)$pid)->first();
-            abort_if($previous && $previous->subscription_id!==$sub->id,409);
             $refunded=(int)round(((float)($payment['transaction_amount_refunded']??0))*100);
             abort_unless($refunded>=0&&$refunded<=$amount,422);
             DB::table('saas_charges')->upsert([['environment'=>$env,'provider_id'=>(string)$pid,'invoice_id'=>$invoiceId,'refunded_cents'=>$refunded,
                 'subscription_id'=>$sub->id,'tenant_id'=>$sub->tenant_id,'status'=>$payment['status'],
-                'amount_cents'=>$amount,'paid_until'=>$until,'created_at'=>now(),'updated_at'=>now()]],
-                ['environment','provider_id'],['status','paid_until','invoice_id','refunded_cents','updated_at']);
+                'amount_cents'=>$amount,'paid_until'=>$until,'cycle_started_at'=>$cycle?->toDateTimeString(),'provider_verified_at'=>now(),'created_at'=>now(),'updated_at'=>now()]],
+                ['environment','provider_id'],['status','paid_until','invoice_id','refunded_cents','cycle_started_at','provider_verified_at','updated_at']);
             DB::table('saas_subscriptions')->where('id',$sub->id)->update([
-                'paid_until'=>DB::table('saas_charges')->where('subscription_id',$sub->id)->max('paid_until'),'updated_at'=>now(),
+                'paid_until'=>DB::table('saas_charges')->where('subscription_id',$sub->id)->where('tenant_id',$sub->tenant_id)->where('environment',$env)->where('status','approved')->where('refunded_cents',0)->max('paid_until'),'updated_at'=>now(),
             ]);
         });
+    }
+
+    /** Recheck known invoices only; no checkout, charge creation, cancellation or discovery. */
+    public static function reconcileKnown(string $env, int $limit = 25): array
+    {
+        abort_unless(in_array($env, ['production','test'], true) && $limit >= 1 && $limit <= 100, 422);
+        abort_unless(DB::table('saas_gateways')->where('environment',$env)->whereNotNull('token')->exists(),503);
+        $cutoff=now()->subMinutes(15);
+        $rows=DB::table('saas_charges as c')->join('saas_subscriptions as s','s.id','=','c.subscription_id')
+            ->where('c.environment',$env)->where('s.environment',$env)->where('s.channel','mercado_pago')
+            ->whereColumn('c.tenant_id','s.tenant_id')->whereNotNull('c.invoice_id')
+            ->where(fn($q)=>$q->where('c.paid_until','>',now())->orWhere('c.created_at','>=',now()->subDays(30)))
+            ->where(fn($q)=>$q->whereNull('c.reconcile_attempted_at')->orWhere('c.reconcile_attempted_at','<=',$cutoff))
+            ->orderByRaw('CASE WHEN c.reconcile_attempted_at IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('c.reconcile_attempted_at')->orderBy('c.id')->limit($limit)
+            ->get(['c.id','c.invoice_id','c.subscription_id']);
+        $result=['selected'=>$rows->count(),'checked'=>0,'failed'=>0,'skipped'=>0];
+        foreach($rows as $row){
+            // Atomic claim prevents concurrent scheduled/manual batches from repeatedly hitting the same invoice.
+            $claimed=DB::table('saas_charges')->where('id',$row->id)->where('environment',$env)
+                ->where(fn($q)=>$q->whereNull('reconcile_attempted_at')->orWhere('reconcile_attempted_at','<=',$cutoff))
+                ->update(['reconcile_attempted_at'=>now()]);
+            if(!$claimed){$result['skipped']++;continue;}
+            try{self::reconcileInvoice($env,$row->invoice_id,$row->subscription_id);$result['checked']++;}
+            catch(\Throwable){$result['failed']++;}
+        }
+        return $result;
     }
 }
