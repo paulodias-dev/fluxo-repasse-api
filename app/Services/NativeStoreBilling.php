@@ -146,7 +146,7 @@ final class NativeStoreBilling
         $result=['selected'=>0,'checked'=>0,'failed'=>0,'skipped'=>0];if(!self::enabled())return $result;
         $limit=max(1,min(100,$limit));$cutoff=now()->subMinutes(15);
         $eligible=DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext')
-            ->where(fn($q)=>$q->whereIn('status',['pending','active','paused','conflict','cancelled'])->orWhere('paid_until','>',now())->orWhere('created_at','>=',now()->subDays(30)))
+            ->where(fn($q)=>$q->whereIn('status',['pending','active','paused','conflict'])->orWhere('paid_until','>',now())->orWhere('created_at','>=',now()->subDays(30)))
             ->where(fn($q)=>$q->whereNull('native_reconcile_attempted_at')->orWhere('native_reconcile_attempted_at','<=',$cutoff));
         $rows=(clone $eligible)->orderByRaw('CASE WHEN native_reconcile_attempted_at IS NULL THEN 0 ELSE 1 END')->orderBy('native_reconcile_attempted_at')->orderBy('id')->limit($limit)->get();
         $result['selected']=$rows->count();
