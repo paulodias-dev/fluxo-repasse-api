@@ -142,7 +142,7 @@ final class CompanyBillingController
         $request->validate(['page'=>'sometimes|integer|min:1']);
         $q=DB::table('saas_subscriptions')->where('tenant_id',$tenant);
         $q->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments());
-        return response()->json($q->select('id','plan_id','plan_name_snapshot','monthly_cents','environment','billing_period','contract_cents','channel','status','paid_until','cancelled_at','created_at')->orderByDesc('created_at')->orderByDesc('id')->paginate(20))->header('Cache-Control','no-store, private');
+        return response()->json($q->select('id','plan_id','plan_name_snapshot','monthly_cents','environment','billing_period','contract_cents','channel','status','paid_until','cancelled_at','superseded_by_subscription_id','created_at')->orderByDesc('created_at')->orderByDesc('id')->paginate(20))->header('Cache-Control','no-store, private');
     }
 
     public function webhook(Request $request,string $environment)
