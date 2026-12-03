@@ -98,7 +98,7 @@ class NativeStoreVerifier
         abort_unless(openssl_verify($h.'.'.$p,self::rawToDer(self::decode($sig)),openssl_pkey_get_public($certs[0]),OPENSSL_ALGO_SHA256)===1,502,'Assinatura Apple inválida.');
         $data=json_decode(self::decode($p),true,16,JSON_THROW_ON_ERROR);abort_unless(is_array($data),502);return $data;
     }
-    private function apple(string $reference):array {
+    private function apple(string $reference,bool $resolved=false):array {
         $c=config('services.native_store');$now=time();
         $token=$this->signed(['alg'=>'ES256','kid'=>$c['apple_key_id'],'typ'=>'JWT'],['iss'=>$c['apple_issuer'],'iat'=>$now,'exp'=>$now+600,'aud'=>'appstoreconnect-v1','bid'=>$c['apple_bundle']],file_get_contents($c['apple_key_path']),true);
         $response=$this->client()->withToken($token)->get('https://api.storekit-sandbox.apple.com/inApps/v1/subscriptions/'.rawurlencode($reference));
@@ -111,13 +111,14 @@ class NativeStoreVerifier
         }
         // A current transaction ID can be older after renewal. Resolve its original ID via transaction endpoint.
         if(count($matches)===0){
+            abort_if($resolved,422,'Assinatura original Apple não encontrada.');
             $res=$this->client()->withToken($token)->get('https://api.storekit-sandbox.apple.com/inApps/v1/transactions/'.rawurlencode($reference));
             abort_unless($res->successful(),502,'Transação Apple não encontrada.');
             $tx=$this->appleClaims($res->json('signedTransactionInfo')??'');
             abort_unless(($tx['transactionId']??null)===$reference&&($tx['bundleId']??null)===$c['apple_bundle']&&($tx['environment']??null)==='Sandbox',422);
             $original=$tx['originalTransactionId']??null;
             abort_unless(is_string($original)&&$original!==$reference&&preg_match('/^[0-9]{1,32}$/D',$original),422);
-            return $this->apple($original);
+            return $this->apple($original,true);
         }
         abort_unless(count($matches)===1,422,'Assinatura Apple ambígua.');
         [$tx,$last]=$matches[0];

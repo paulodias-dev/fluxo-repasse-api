@@ -77,6 +77,37 @@ final class PlatformBillingTest extends TestCase
         $this->postJson('/api/v1/billing/checkout',array_replace($payload,['billing_period'=>'monthly']))->assertConflict();
     }
 
+    public function test_native_store_replay_ownership_and_revocation_in_sandbox(): void
+    {
+        $tenant=$this->company();
+        config()->set('services.native_store.sandbox_enabled',true);
+        $account=(string)Str::uuid();
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$account]);
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Sandbox nativo','monthly_cents'=>1990,'vehicle_limit'=>7,'google_monthly_sku'=>'qa.monthly','google_monthly_base_plan'=>'monthly']);
+        $reference='qa-purchase-token';
+        $verified=['account'=>$account,'product'=>'qa.monthly','base_plan'=>'monthly','reference'=>$reference,'key'=>hash('sha256','google:'.$reference),
+            'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>null];
+        $verifier=\Mockery::mock(\App\Services\NativeStoreVerifier::class);
+        $verifier->shouldReceive('verify')->with('google_play',$reference)->andReturnUsing(function()use(&$verified){return $verified;});
+        $this->app->instance(\App\Services\NativeStoreVerifier::class,$verifier);
+        $url='/api/v1/billing/native/verify';
+        $payload=['channel'=>'google_play','reference'=>$reference];
+        $id=$this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
+        $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.id',$id);
+        $this->assertDatabaseCount('saas_subscriptions',1);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.vehicle_limit',7)->assertJsonPath('paid_subscription.environment','native_test');
+        $this->assertNull(\App\Services\CompanyPlan::paid($tenant->id,true)->first());
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertConflict();
+        $verified['account']=(string)Str::uuid();
+        $this->postJson($url,$payload)->assertForbidden();
+        $verified['account']=$account;$verified['paid_until']=null;$verified['status']='expired';
+        $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',false);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription',null);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'status'=>'expired','paid_until'=>null]);
+        config()->set('services.native_store.sandbox_enabled',false);
+        $this->postJson($url,$payload)->assertStatus(503);
+    }
+
     public function test_checkout_pause_and_price_confirmation_do_not_create_subscription(): void
     {
         $this->company();$plan=DB::table('saas_plans')->insertGetId(['name'=>'Pago','monthly_cents'=>1990]);

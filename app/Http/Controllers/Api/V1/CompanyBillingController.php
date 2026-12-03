@@ -68,7 +68,7 @@ final class CompanyBillingController
             $id=(string)Str::uuid();
             DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'monthly_cents'=>$period==='annual'?(int)round($contract/12):$p->monthly_cents,'contract_cents'=>$contract,'billing_period'=>$period,
                 'environment'=>$g->environment,'checkout_request_key'=>$v['request_key']??null,'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
-            \App\Services\BillingAudit::record($request,'checkout_created','subscription',$id,null,['plan_id'=>$p->id,'monthly_cents'=>$p->monthly_cents,'environment'=>$g->environment],'Nova intenção de contratação');
+            \App\Services\BillingAudit::record($request,'checkout_created','subscription',$id,null,['plan_id'=>$p->id,'monthly_cents'=>$period==='annual'?(int)round($contract/12):$contract,'contract_cents'=>$contract,'billing_period'=>$period,'environment'=>$g->environment],'Nova intenção de contratação');
             return DB::table('saas_subscriptions')->find($id);
         });
         return DB::transaction(function () use ($sub,$user) {
