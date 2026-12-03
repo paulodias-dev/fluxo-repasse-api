@@ -11,16 +11,16 @@ final class CaseOperations
 {
     public function ensureExists(int $case): object
     {
-        return TenantDB::table('repasse_cases')->where('id', $case)->firstOrFail();
+        return TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->firstOrFail();
     }
 
     public function editable(int $case): object
     {
         $actor = request()->user('api');
         if ($actor instanceof \App\Models\User) {
-            WorkspacePilot::guardSecondaryWrite($actor);
+            WorkspacePilot::guardSecondaryWrite($actor, 'cases.manage');
         }
-        $row = TenantDB::table('repasse_cases')->where('id', $case)->lockForUpdate()->firstOrFail();
+        $row = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->firstOrFail();
         VehicleSociety::assertMutable((int)$row->tenant_id,$case);
         if ($row->status !== 'draft') {
             throw ValidationException::withMessages(['status' => 'Reabra o dossiê para alterar seus registros.']);

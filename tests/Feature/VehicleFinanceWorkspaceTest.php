@@ -523,8 +523,13 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         $this->withToken($token)->getJson("$base/report?from=2026-11-01&to=2026-11-30")
             ->assertOk()->assertJsonPath('data.summary.entries_total', 1);
         $this->withToken($token)->getJson("$base/report?include_voided=1")
-            ->assertOk()->assertJsonPath('data.summary.entries_total', 3)
-            ->assertJsonPath('data.summary.expense_realized_cents', 100001);
+            ->assertOk()->assertJsonPath('data.summary.entries_total', 2)
+            ->assertJsonPath('data.summary.matched_entries_total', 3)
+            ->assertJsonPath('data.summary.voided_entries_total', 1)
+            ->assertJsonPath('data.summary.expense_realized_cents', 0)
+            ->assertJsonPath('data.summary.expense_planned_cents', 20000)
+            ->assertJsonPath('data.scope.monetary_totals_exclude_voided', true)
+            ->assertJsonCount(2, 'data.by_category.data');
         $this->withToken($token)->getJson("$base/report?from=2026-12-31&to=2026-01-01")
             ->assertUnprocessable()->assertJsonValidationErrors('to');
 
@@ -535,6 +540,20 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertStringContainsString('100001', $csv);
         $this->assertStringContainsString('Duplicidade conferida', $csv);
+    }
+
+    public function test_administratively_removed_vehicle_is_not_visible_in_finance(): void
+    {
+        $token = $this->token();
+        $vehicle = $this->vehicle($token);
+        $entry = $this->entry($token, $vehicle);
+        DB::table('repasse_cases')->where('id',$vehicle)->update(['admin_deleted_at'=>now()]);
+        $base = "/api/v1/repasse-cases/$vehicle/finance";
+        foreach (['summary','report','export','entries',"entries/$entry","entries/$entry/events"] as $path) {
+            $this->withToken($token)->getJson("$base/$path")->assertNotFound();
+        }
+        $this->withToken($token)->postJson("$base/entries/$entry/void",['reason'=>'Teste de proteção'])->assertNotFound();
+        $this->assertDatabaseHas('repasse_case_financial_entries',['id'=>$entry,'voided_at'=>null]);
     }
 
     public function test_archived_vehicle_blocks_financial_mutations_but_allows_reports(): void

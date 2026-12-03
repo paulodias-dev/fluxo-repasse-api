@@ -71,7 +71,7 @@ final class VehicleFinanceController extends Controller
             ->selectSub(TenantDB::table('repasse_case_financial_documents as doc')
                 ->selectRaw('COUNT(*)')->whereColumn(
                     'doc.entry_id', 'repasse_case_financial_entries.id'
-                ), 'documents_count');
+                )->whereColumn('doc.repasse_case_id', 'repasse_case_financial_entries.repasse_case_id'), 'documents_count');
 
         return response()->json($query->orderByDesc('id')->paginate(30))
             ->header('Cache-Control', 'no-store, private');

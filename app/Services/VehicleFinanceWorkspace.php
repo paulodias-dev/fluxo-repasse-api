@@ -83,7 +83,7 @@ final class VehicleFinanceWorkspace
         $record = $this->entry($case, $entry);
         $documents = TenantDB::table('repasse_case_financial_documents as l')
             ->join('repasse_case_evidence as d', 'd.id', '=', 'l.evidence_id')
-            ->where('l.repasse_case_id', $case)->where('l.entry_id', $entry)
+            ->where('l.repasse_case_id', $case)->where('d.repasse_case_id', $case)->where('l.entry_id', $entry)
             ->select('d.id', 'd.original_name', 'd.mime', 'd.size_bytes', 'd.sha256',
                 'd.archived_at', 'd.created_at', 'l.linked_by', 'l.created_at as linked_at')
             ->orderBy('l.id')->get();
@@ -136,7 +136,11 @@ final class VehicleFinanceWorkspace
     public function report(int $case, array $filters): array
     {
         $this->rejectInvalidDateRange($filters);
-        $base = $this->filtered($case, $filters);
+        // Monetary totals never count reversed or replaced entries, even in audit mode.
+        $history = $this->filtered($case, $filters);
+        $matched = (clone $history)->count();
+        $voided = (clone $history)->whereNotNull('voided_at')->count();
+        $base = (clone $history)->whereNull('voided_at');
         $summary = (clone $base)->selectRaw("
             COUNT(*) AS entries_total,
             COALESCE(SUM(CASE WHEN kind = 'expense' AND status = 'realized'
@@ -150,6 +154,8 @@ final class VehicleFinanceWorkspace
         ")->first();
         $totals = [];
         foreach ((array) $summary as $key => $value) $totals[$key] = (int) $value;
+        $totals['matched_entries_total'] = $matched;
+        $totals['voided_entries_total'] = $voided;
 
         $categories = (clone $base)
             ->select('kind', 'status', 'category')
@@ -206,6 +212,7 @@ final class VehicleFinanceWorkspace
                 'status' => $filters['status'] ?? 'all',
                 'include_voided' => (bool) ($filters['include_voided'] ?? false),
                 'excludes_purchase_sale_profile' => true,
+                'monetary_totals_exclude_voided' => true,
             ],
         ];
     }
