@@ -77,9 +77,18 @@ final class PlatformBillingController
         $reason=$this->confirm($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
-            'available'=>'required|boolean','annual_cents'=>'sometimes|nullable|integer|min:1|max:999999999']);
+            'available'=>'required|boolean','annual_cents'=>'sometimes|nullable|integer|min:1|max:999999999',
+            'apple_monthly_sku'=>'sometimes|nullable|string|max:120|regex:/^[A-Za-z0-9._-]+$/D',
+            'apple_annual_sku'=>'sometimes|nullable|string|max:120|regex:/^[A-Za-z0-9._-]+$/D',
+            'google_monthly_sku'=>'sometimes|nullable|string|max:120|regex:/^[a-z0-9._-]+$/D',
+            'google_annual_sku'=>'sometimes|nullable|string|max:120|regex:/^[a-z0-9._-]+$/D',
+            'google_monthly_base_plan'=>'sometimes|nullable|string|max:100|regex:/^[a-z0-9-]+$/D',
+            'google_annual_base_plan'=>'sometimes|nullable|string|max:100|regex:/^[a-z0-9-]+$/D']);
         abort_if((int)$v['monthly_cents']===0 && !empty($v['annual_cents']),422,'Plano gratuito não possui preço anual.');
         return DB::transaction(function()use($request,$v,$plan,$reason){
+        DB::table('saas_commercial_settings')->where('id',1)->lockForUpdate()->firstOrFail();
+        $old=$plan===null?null:DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->firstOrFail();
+        \App\Services\NativeStoreBilling::validateMapping(array_replace((array)$old,$v),$plan);
         $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
         else {

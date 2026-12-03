@@ -15,7 +15,11 @@ return new class extends Migration {
             $t->string('google_monthly_base_plan',100)->nullable();
             $t->string('google_annual_base_plan',100)->nullable();
         });
-        Schema::table('tenants',fn(Blueprint $t)=>$t->uuid('store_account_token')->nullable()->unique());
+        Schema::table('tenants',function(Blueprint $t){
+            $t->uuid('store_account_token')->nullable()->unique();
+            $t->timestamp('store_checkout_until')->nullable();
+            $t->string('store_checkout_channel',24)->nullable();
+        });
         Schema::table('saas_subscriptions',function(Blueprint $t){
             $t->string('billing_period',12)->default('monthly');
             $t->unsignedBigInteger('contract_cents')->nullable();

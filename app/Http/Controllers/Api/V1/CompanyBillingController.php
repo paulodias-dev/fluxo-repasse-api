@@ -20,7 +20,7 @@ final class CompanyBillingController
         $tenant=TenantContext::requireId();
         $admin=$request->user('api')->roles()->where('roles.tenant_id',$tenant)->where('slug','tenant_admin')->exists() && (int)$request->user('api')->tenant_id===$tenant;
         $subs=DB::table('saas_subscriptions')->where('tenant_id',$tenant);
-        if(!app()->environment(['local','testing']))$subs->where('environment','production');
+        $subs->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments());
         $paid=CompanyPlan::paid($tenant)->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
         $latest=(clone $subs)->orderByDesc('created_at')->orderByDesc('id')->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
         $open=(clone $subs)->whereNotIn('status',['cancelled','expired'])->orderByDesc('created_at')->first(['id','plan_id','status','paid_until','monthly_cents','environment','billing_period','contract_cents','channel']);
@@ -29,7 +29,8 @@ final class CompanyBillingController
             'offers'=>DB::table('saas_plans')->where('available',true)->orderBy('monthly_cents')->get(),
             'subscription'=>$open??$paid??$latest,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
             'checkout_available'=>(bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->exists(),
-            'native_purchase_available'=>false])->header('Cache-Control','no-store, private');
+            'native_purchase_available'=>$admin && \App\Services\NativeStoreBilling::enabled(),
+            'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant)])->header('Cache-Control','no-store, private');
     }
 
     public function checkout(Request $request)
@@ -41,6 +42,7 @@ final class CompanyBillingController
             $tenant=TenantContext::requireId();
             $period=$v['billing_period']??'monthly';
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
+            abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Já existe uma contratação de loja em andamento.');
             if(isset($v['request_key'])){
                 $prior=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('checkout_request_key',$v['request_key'])->whereIn('environment',app()->environment(['local','testing'])?['test','production']:['production'])->first();
                 if($prior){abort_unless($prior->billing_period===$period&&(!isset($v['expected_contract_cents'])||(int)($prior->contract_cents??$prior->monthly_cents)===(int)$v['expected_contract_cents'])&&(int)$prior->plan_id===(int)$v['plan_id']&&(!isset($v['expected_monthly_cents'])||(int)$prior->monthly_cents===(int)$v['expected_monthly_cents']),409,'Intenção de contratação já utilizada.');return $prior;}
@@ -128,7 +130,7 @@ final class CompanyBillingController
         $tenant=TenantContext::requireId();
         $request->validate(['page'=>'sometimes|integer|min:1']);
         $q=DB::table('saas_subscriptions')->where('tenant_id',$tenant);
-        if(!app()->environment(['local','testing']))$q->where('environment','production');
+        $q->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments());
         return response()->json($q->select('id','plan_id','plan_name_snapshot','monthly_cents','environment','billing_period','contract_cents','channel','status','paid_until','cancelled_at','created_at')->orderByDesc('created_at')->orderByDesc('id')->paginate(20))->header('Cache-Control','no-store, private');
     }
 

@@ -19,7 +19,10 @@ final class CompanyPlan
         return DB::table('saas_subscriptions')->where('tenant_id',$tenant)
             ->where(function($q) use($productionOnly) {
                 $q->where('environment','production');
-                if(!$productionOnly && app()->environment(['local','testing'])) $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
+                if(!$productionOnly && app()->environment(['local','testing'])) {
+                    $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
+                    if (NativeStoreBilling::enabled()) $q->orWhere('environment','native_test');
+                }
             })->where('paid_until','>',now())->orderByDesc('created_at')->orderByDesc('id');
     }
 

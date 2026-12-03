@@ -505,3 +505,10 @@ Artisan::command('repasse:platform:scopes {user : ID do operador global existent
     $this->info('Política registrada. Novo login necessário.');
     return Command::SUCCESS;
 })->purpose('Restringir permissões globais de um operador existente com auditoria e revogação');
+
+Artisan::command('repasse:billing:native-reconcile', function (): int {
+    $result=app(\App\Services\NativeStoreBilling::class)->reconcile();
+    $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+    return $result['failed']>0?Command::FAILURE:Command::SUCCESS;
+})->purpose('Consultar contratos sandbox diretamente nas lojas, sem inventar cobranças');
+\Illuminate\Support\Facades\Schedule::command('repasse:billing:native-reconcile')->everyFifteenMinutes()->withoutOverlapping(15)->when(fn()=>\App\Services\NativeStoreBilling::enabled());

@@ -12,6 +12,9 @@ Route::post('v1/billing/notifications/{environment}', [Company::class,'webhook']
 Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->group(function () {
     Route::get('billing/overview',[Company::class,'overview'])->name('api.v1.billing.overview');
     Route::get('billing/history',[Company::class,'history'])->name('api.v1.billing.history');
+    Route::get('billing/native/catalog',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'catalog'])->middleware('throttle:repasse-admin-read');
+    Route::post('billing/native/prepare',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'prepare'])->middleware('throttle:repasse-admin-write');
+    Route::post('billing/native/verify',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'verify'])->middleware('throttle:repasse-admin-write');
     Route::post('billing/checkout',[Company::class,'checkout'])->middleware('throttle:repasse-admin-write');
     Route::post('billing/subscriptions/{subscription}/cancel',[Company::class,'cancel'])->middleware('throttle:repasse-admin-write');
     Route::prefix('platform')->middleware([PlatformOperator::class,'throttle:repasse-admin-write'])->group(function () {
