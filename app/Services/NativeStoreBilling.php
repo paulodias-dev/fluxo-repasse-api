@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+final class NativeStoreBilling
+{
+    public function __construct(private readonly NativeStoreVerifier $verifier) {}
+    public static function enabled():bool {
+        return app()->environment(['local','testing'])&&(bool)config('services.native_store.sandbox_enabled');
+    }
+    public static function visibleEnvironments():array {
+        return app()->environment(['local','testing'])?(self::enabled()?['production','test','native_test']:['production','test']):['production'];
+    }
+    public static function reservationActive(int $tenant):bool {
+        return self::enabled()&&DB::table('tenants')->where('id',$tenant)->where('store_checkout_until','>',now())->exists();
+    }
+    public static function hasOpen(int $tenant):bool {
+        return self::enabled()&&DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')->where(fn($q)=>$q->where('paid_until','>',now())->orWhereIn('status',['pending','active','paused','conflict']))->exists();
+    }
+    public static function validateMapping(array $v,?int $id):void {
+        foreach(['apple','google'] as $prefix){
+            $m=$v[$prefix.'_monthly_sku']??null;$a=$v[$prefix.'_annual_sku']??null;
+            if($m&&$a&&$m===$a)throw ValidationException::withMessages([$prefix.'_annual_sku'=>'Use um produto distinto por periodicidade.']);
+            foreach([$m,$a] as $sku)if($sku&&DB::table('saas_plans')->when($id,fn($q)=>$q->where('id','!=',$id))->where(fn($q)=>$q->where($prefix.'_monthly_sku',$sku)->orWhere($prefix.'_annual_sku',$sku))->exists())throw ValidationException::withMessages([$prefix.'_monthly_sku'=>'Produto já associado a outro plano.']);
+            foreach([$m,$a] as $sku)if($sku&&DB::table('saas_subscriptions')->where('channel',$prefix==='google'?'google_play':'apple')->where('store_product_id',$sku)->when($id,fn($q)=>$q->where('plan_id','!=',$id))->exists())throw ValidationException::withMessages([$prefix.'_monthly_sku'=>'Produto pertence ao histórico de outro plano.']);
+            if(($m||$a)&&empty($v['monthly_cents']))throw ValidationException::withMessages(['monthly_cents'=>'Produto nativo exige plano pago.']);
+            if($a&&empty($v['annual_cents']))throw ValidationException::withMessages(['annual_cents'=>'Defina o valor anual para o produto.']);
+        }
+        foreach(['monthly','annual'] as $period)if((bool)($v['google_'.$period.'_sku']??null)!==(bool)($v['google_'.$period.'_base_plan']??null))throw ValidationException::withMessages(['google_'.$period.'_base_plan'=>'Informe produto e plano-base em conjunto.']);
+    }
+    private static function prefix(string $channel):string{return $channel==='google_play'?'google':'apple';}
+    public static function offers(string $channel):array {
+        $prefix=self::prefix($channel);$out=[];
+        foreach(DB::table('saas_plans')->where('available',true)->where('monthly_cents','>',0)->get() as $p)foreach(['monthly','annual'] as $period){
+            $sku=$p->{$prefix.'_'.$period.'_sku'};$base=$prefix==='google'?$p->{'google_'.$period.'_base_plan'}:null;
+            $price=$period==='annual'?$p->annual_cents:$p->monthly_cents;
+            if($sku&&$price&&($prefix!=='google'||$base))$out[]=['plan_id'=>$p->id,'name'=>$p->name,'period'=>$period,'product_id'=>$sku,'base_plan'=>$base,'vehicle_limit'=>$p->vehicle_limit,'photo_limit'=>$p->photo_limit];
+        }
+        return $out;
+    }
+    private static function webConflict(int $tenant):bool {
+        return DB::table('saas_subscriptions')->where('tenant_id',$tenant)->whereIn('environment',['production','test'])
+            ->where(fn($q)=>$q->where('paid_until','>',now())->orWhereNotIn('status',['cancelled','expired']))->exists();
+    }
+    public function prepare(Request $request,int $tenant,string $channel,string $sku):array {
+        abort_unless(self::enabled()&&NativeStoreVerifier::configured($channel),503);
+        return DB::transaction(function()use($request,$tenant,$channel,$sku){
+            self::lockManager($request,$tenant);
+            $row=DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
+            abort_unless(DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'),503);
+            abort_if(self::webConflict($tenant)||self::hasOpen($tenant)||self::reservationActive($tenant),409,'Já existe contratação ou período pago. Consulte seu histórico.');
+            abort_unless(collect(self::offers($channel))->contains('product_id',$sku),422,'Produto indisponível.');
+            $account=$row->store_account_token??(string)Str::uuid();
+            DB::table('tenants')->where('id',$tenant)->update(['store_account_token'=>$account,'store_checkout_until'=>now()->addMinutes(30),'store_checkout_channel'=>$channel]);
+            return ['account_token'=>$account,'product_id'=>$sku,'environment'=>'native_test'];
+        },3);
+    }
+    private static function lockManager(Request $request,int $tenant): User {
+        $actor=AccountPrivacy::lockCurrentIdentity($request);
+        abort_unless((int)$actor->tenant_id===$tenant&&$actor->roles()->where('roles.tenant_id',$tenant)->where('slug','tenant_admin')->exists(),403);
+        return $actor;
+    }
+    public function sync(int $tenant,string $channel,string $reference,?Request $request=null):array {
+        abort_unless(self::enabled(),503);
+        return DB::transaction(function()use($tenant,$channel,$reference,$request){
+            $actor=$request?self::lockManager($request,$tenant):null;
+            $row=DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
+            abort_unless($row->store_account_token,422,'Compra sem vínculo anterior com este espaço.');
+            $v=$this->verifier->verify($channel,$reference);
+            abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($v['account'])),403,'Compra pertence a outro espaço.');
+            $existing=DB::table('saas_subscriptions')->where('environment','native_test')->where('provider_id',$v['key'])->lockForUpdate()->first();
+            abort_if($existing&&(int)$existing->tenant_id!==$tenant,403);
+            if(!empty($v['linked_reference'])){
+                // Replacement/upgrade across tokens is intentionally blocked in this pilot.
+                abort(409,'Troca de plano pela loja requer reconciliação específica.');
+            }
+            if($existing){
+                abort_unless($existing->channel===$channel&&$existing->store_product_id===$v['product']&&$existing->store_base_plan===$v['base_plan'],409,'Produto alterado; requer reconciliação.');
+                $id=$existing->id;
+                // Reconciliation may revoke or shorten rights; no monotonic extension from stale callbacks.
+                $conflict=self::webConflict($tenant)||DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')->where('id','!=',$id)->where('paid_until','>',now())->exists();
+            }else{
+                $offer=collect(self::offers($channel))->first(fn($o)=>$o['product_id']===$v['product']&&$o['base_plan']===$v['base_plan']);
+                abort_unless($offer,422,'Produto sem mapeamento vigente.');
+                $p=DB::table('saas_plans')->where('id',$offer['plan_id'])->firstOrFail();
+                $period=$offer['period'];$total=$period==='annual'?$p->annual_cents:$p->monthly_cents;
+                $id=(string)Str::uuid();
+                $conflict=self::webConflict($tenant)||self::hasOpen($tenant);
+                DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'channel'=>$channel,'environment'=>'native_test','provider_id'=>$v['key'],
+                    'store_product_id'=>$v['product'],'store_base_plan'=>$v['base_plan'],'store_reference_ciphertext'=>Crypt::encryptString($v['reference']),
+                    'billing_period'=>$period,'contract_cents'=>$total,'monthly_cents'=>$period==='annual'?(int)round($total/12):$total,
+                    'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
+            }
+            if(!$conflict&&$v['paid_until']&&$channel==='google_play'&&!$v['acknowledged'])$this->verifier->acknowledgeGoogle($v['reference'],$v['product']);
+            $status=$conflict?'conflict':$v['status'];$until=$conflict?null:$v['paid_until'];
+            DB::table('saas_subscriptions')->where('id',$id)->update(['status'=>$status,'paid_until'=>$until,'store_verified_at'=>now(),'updated_at'=>now()]);
+            if(!$existing||$existing->status!==$status||($existing->paid_until??null)!==($until?->toDateTimeString())){
+                DB::table('saas_billing_audits')->insert(['actor_id'=>$actor?->id,'event'=>'native_store_synced','resource'=>'subscription','resource_id'=>$id,
+                    'before_json'=>$existing?json_encode(['status'=>$existing->status,'paid_until'=>$existing->paid_until],JSON_THROW_ON_ERROR):null,
+                    'after_json'=>json_encode(['status'=>$status,'paid_until'=>$until?->toDateTimeString(),'channel'=>$channel,'environment'=>'native_test'],JSON_THROW_ON_ERROR),
+                    'reason'=>'Consulta direta ao provedor em sandbox','created_at'=>now()]);
+            }
+            DB::table('tenants')->where('id',$tenant)->update(['store_checkout_until'=>null,'store_checkout_channel'=>null]);
+            return ['id'=>$id,'status'=>$status,'paid_until'=>$until?->toIso8601String(),'complete_purchase'=>!$conflict&&$until!==null,'environment'=>'native_test'];
+        },3);
+    }
+    public function reconcile():array {
+        $result=['checked'=>0,'failed'=>0];if(!self::enabled())return $result;
+        DB::table('saas_subscriptions')->where('environment','native_test')->whereNotNull('store_reference_ciphertext')->orderBy('id')->chunkById(50,function($rows)use(&$result){
+            foreach($rows as $row){try{$this->sync((int)$row->tenant_id,$row->channel,Crypt::decryptString($row->store_reference_ciphertext));$result['checked']++;}catch(\Throwable){$result['failed']++;}}
+        },'id');
+        return $result;
+    }
+}

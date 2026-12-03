@@ -22,6 +22,16 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'native_store' => [
+        'sandbox_enabled'=>env('NATIVE_STORE_SANDBOX_ENABLED',false),
+        'google_package'=>env('NATIVE_STORE_GOOGLE_PACKAGE',''),
+        'google_credentials_path'=>env('NATIVE_STORE_GOOGLE_CREDENTIALS_PATH',''),
+        'apple_bundle'=>env('NATIVE_STORE_APPLE_BUNDLE',''),
+        'apple_issuer'=>env('NATIVE_STORE_APPLE_ISSUER',''),
+        'apple_key_id'=>env('NATIVE_STORE_APPLE_KEY_ID',''),
+        'apple_key_path'=>env('NATIVE_STORE_APPLE_KEY_PATH',''),
+        'apple_root_path'=>env('NATIVE_STORE_APPLE_ROOT_PATH',''),
+    ],
     'fcm' => [
         'enabled' => env('FCM_ENABLED', false),
         'project_id' => env('FCM_PROJECT_ID', ''),

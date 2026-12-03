@@ -77,14 +77,25 @@ final class PlatformBillingController
         $reason=$this->confirm($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
-            'available'=>'required|boolean']);
+            'available'=>'required|boolean','annual_cents'=>'sometimes|nullable|integer|min:1|max:999999999',
+            'apple_monthly_sku'=>'sometimes|nullable|string|max:120|regex:/^[A-Za-z0-9._-]+$/D',
+            'apple_annual_sku'=>'sometimes|nullable|string|max:120|regex:/^[A-Za-z0-9._-]+$/D',
+            'google_monthly_sku'=>'sometimes|nullable|string|max:120|regex:/^[a-z0-9._-]+$/D',
+            'google_annual_sku'=>'sometimes|nullable|string|max:120|regex:/^[a-z0-9._-]+$/D',
+            'google_monthly_base_plan'=>'sometimes|nullable|string|max:100|regex:/^[a-z0-9-]+$/D',
+            'google_annual_base_plan'=>'sometimes|nullable|string|max:100|regex:/^[a-z0-9-]+$/D']);
+        abort_if((int)$v['monthly_cents']===0 && !empty($v['annual_cents']),422,'Plano gratuito não possui preço anual.');
         return DB::transaction(function()use($request,$v,$plan,$reason){
+        DB::table('saas_commercial_settings')->where('id',1)->lockForUpdate()->firstOrFail();
+        $old=$plan===null?null:DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->firstOrFail();
+        \App\Services\NativeStoreBilling::validateMapping(array_replace((array)$old,$v),$plan);
         $before=null;
         if ($plan === null) $plan = DB::table('saas_plans')->insertGetId($v);
         else {
             $row = DB::table('saas_plans')->where('id',$plan)->lockForUpdate()->first();
             $before=(array)$row;
             abort_unless($row,404);
+            if((int)$v['monthly_cents']===0)$v['annual_cents']=null;
             abort_if($row->default_free && ($v['monthly_cents'] || ! $v['available']),422,'O plano inicial deve ser gratuito e disponível.');
             DB::table('saas_plans')->where('id',$plan)->update($v);
         }
@@ -197,7 +208,7 @@ final class PlatformBillingController
     public function reconcile(Request $request,int $company,string $subscription)
     {
         $reason=$this->confirm($request);$v=$request->validate(['invoice_id'=>'required|string|max:128']);
-        $sub=DB::table('saas_subscriptions')->where('tenant_id',$company)->where('id',$subscription)->firstOrFail();
+        $sub=DB::table('saas_subscriptions')->where('tenant_id',$company)->where('id',$subscription)->where('channel','mercado_pago')->whereIn('environment',['test','production'])->firstOrFail();
         $after=DB::transaction(function()use($request,$sub,$v,$subscription,$reason){
             $before=DB::table('saas_subscriptions')->where('id',$subscription)->lockForUpdate()->first(['status','paid_until']);
             MercadoSubscriptions::reconcileInvoice($sub->environment,$v['invoice_id'],$subscription);
@@ -211,7 +222,7 @@ final class PlatformBillingController
     public function ledger(int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments())->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
             'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }

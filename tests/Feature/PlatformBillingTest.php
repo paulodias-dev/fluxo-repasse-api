@@ -60,6 +60,63 @@ final class PlatformBillingTest extends TestCase
         $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.name','Gratuito')->assertJsonPath('paid_subscription',null);
     }
 
+    public function test_annual_checkout_uses_contract_total_and_rejects_changed_price(): void
+    {
+        $tenant=$this->company();
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Anual','monthly_cents'=>2990,'annual_cents'=>29900]);
+        DB::table('saas_gateways')->where('environment','production')->update(['active'=>true,'token'=>Crypt::encryptString('fake'),'secret'=>Crypt::encryptString('secret'),'return_url'=>'https://example.invalid']);
+        $payload=['plan_id'=>$plan,'billing_period'=>'annual','expected_contract_cents'=>29900,'request_key'=>(string)Str::uuid()];
+        $this->postJson('/api/v1/billing/checkout',array_replace($payload,['expected_contract_cents'=>1]))->assertConflict();
+        Http::fake(['*/preapproval/search*'=>Http::response(['results'=>[]]),'*/preapproval'=>function($req){
+            $this->assertSame(12,$req['auto_recurring']['frequency']);
+            $this->assertEquals(299,$req['auto_recurring']['transaction_amount']);
+            return Http::response(['id'=>'annual-agreement','external_reference'=>$req['external_reference'],'init_point'=>'https://www.mercadopago.com.br/checkout']);
+        }]);
+        $id=$this->postJson('/api/v1/billing/checkout',$payload)->assertOk()->json('id');
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'tenant_id'=>$tenant->id,'billing_period'=>'annual','contract_cents'=>29900,'monthly_cents'=>2492]);
+        $this->postJson('/api/v1/billing/checkout',array_replace($payload,['billing_period'=>'monthly']))->assertConflict();
+        $debit=\Carbon\CarbonImmutable::now()->startOfDay();
+        Http::fake(['*/authorized_payments/annual-invoice'=>Http::response(['preapproval_id'=>'annual-agreement','payment'=>['id'=>77],'debit_date'=>$debit->toIso8601String()]),
+            '*/v1/payments/77'=>Http::response(['id'=>77,'currency_id'=>'BRL','live_mode'=>true,'status'=>'approved','transaction_amount'=>299])]);
+        \App\Services\MercadoSubscriptions::reconcileInvoice('production','annual-invoice',$id);
+        $until=DB::table('saas_subscriptions')->where('id',$id)->value('paid_until');
+        $this->assertSame($debit->utc()->addMonthsNoOverflow(12)->toDateTimeString(),$until);
+        \App\Services\MercadoSubscriptions::reconcileInvoice('production','annual-invoice',$id);
+        $this->assertSame($until,DB::table('saas_subscriptions')->where('id',$id)->value('paid_until'));
+        $this->getJson('/api/v1/billing/overview')->assertJsonPath('paid_subscription.billing_period','annual')->assertJsonPath('paid_subscription.contract_cents',29900);
+    }
+
+    public function test_native_store_replay_ownership_and_revocation_in_sandbox(): void
+    {
+        $tenant=$this->company();
+        config()->set('services.native_store.sandbox_enabled',true);
+        $account=(string)Str::uuid();
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$account]);
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Sandbox nativo','monthly_cents'=>1990,'vehicle_limit'=>7,'google_monthly_sku'=>'qa.monthly','google_monthly_base_plan'=>'monthly']);
+        $reference='qa-purchase-token';
+        $verified=['account'=>$account,'product'=>'qa.monthly','base_plan'=>'monthly','reference'=>$reference,'key'=>hash('sha256','google:'.$reference),
+            'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>null];
+        $verifier=\Mockery::mock(\App\Services\NativeStoreVerifier::class);
+        $verifier->shouldReceive('verify')->with('google_play',$reference)->andReturnUsing(function()use(&$verified){return $verified;});
+        $this->app->instance(\App\Services\NativeStoreVerifier::class,$verifier);
+        $url='/api/v1/billing/native/verify';
+        $payload=['channel'=>'google_play','reference'=>$reference];
+        $id=$this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
+        $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.id',$id);
+        $this->assertDatabaseCount('saas_subscriptions',1);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.vehicle_limit',7)->assertJsonPath('paid_subscription.environment','native_test');
+        $this->assertNull(\App\Services\CompanyPlan::paid($tenant->id,true)->first());
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertConflict();
+        $verified['account']=(string)Str::uuid();
+        $this->postJson($url,$payload)->assertForbidden();
+        $verified['account']=$account;$verified['paid_until']=null;$verified['status']='expired';
+        $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',false);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription',null);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'status'=>'expired','paid_until'=>null]);
+        config()->set('services.native_store.sandbox_enabled',false);
+        $this->postJson($url,$payload)->assertStatus(503);
+    }
+
     public function test_checkout_pause_and_price_confirmation_do_not_create_subscription(): void
     {
         $this->company();$plan=DB::table('saas_plans')->insertGetId(['name'=>'Pago','monthly_cents'=>1990]);

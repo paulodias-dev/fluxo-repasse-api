@@ -5521,11 +5521,60 @@ paths:
   /societies/{vehicle}/closeout: {"post":{"summary":"Propor acerto final externo com snapshot","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expected_sha256":{"type":"string"},"reason":{"type":"string","minLength":5,"maxLength":500},"request_key":{"type":"string","format":"uuid"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["expected_sha256","reason","request_key","external_settlement_acknowledged"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout/{closeout}/respond: {"post":{"summary":"Confirmar ou recusar acerto externo","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}},{"name":"closeout","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"accept":{"type":"boolean"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["accept"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout/{closeout}/reopen: {"post":{"summary":"Solicitar ou responder reabertura consensual","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}},{"name":"closeout","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"accept":{"type":"boolean"},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["accept"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
+  /billing/native/catalog:
+    get:
+      summary: Catálogo sandbox do canal autorizado
+      security: [{BearerAuth: []}]
+      parameters:
+        - {in: query, name: channel, required: true, schema: {type: string, enum: [apple, google_play]}}
+      responses:
+        '200': {description: Produtos mapeados e possibilidade de iniciar compra}
+        '403': {description: Espaço ou perfil não autorizado}
+  /billing/native/prepare:
+    post:
+      summary: Reservar contratação sandbox e emitir identificador opaco do espaço
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, product_id]
+              properties:
+                channel: {type: string, enum: [apple, google_play]}
+                product_id: {type: string, maxLength: 120}
+      responses:
+        '200': {description: Reserva confirmada em ambiente native_test}
+        '409': {description: Contratação ou reserva conflitante}
+        '503': {description: Sandbox indisponível}
+  /billing/native/verify:
+    post:
+      summary: Validar ou restaurar compra consultando diretamente a loja sandbox
+      description: Não aceita claims do cliente nem concede direitos em produção. complete_purchase somente após confirmação de vigência e ausência de conflito.
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, reference]
+              properties:
+                channel: {type: string, enum: [apple, google_play]}
+                reference: {type: string, maxLength: 4096, writeOnly: true}
+      responses:
+        '200': {description: Resultado validado, sem token de compra}
+        '403': {description: Titularidade ou perfil inválido}
+        '409': {description: Produto alterado ou troca não suportada}
+        '422': {description: Compra inválida ou sem vínculo}
+        '502': {description: Provedor não confirmou}
+        '503': {description: Sandbox desabilitado}
   /billing/history: {"get":{"summary":"Histórico de assinaturas do espaço atual","security":[{"BearerAuth":[]}],"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"}}}}
   /platform/billing/audit: {"get":{"summary":"Auditoria comercial sanitizada","security":[{"BearerAuth":[]}],"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"}}}}
   /platform/billing/settings: {"get":{"summary":"Consultar disponibilidade de novas adesões","security":[{"BearerAuth":[]}],"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"}}},"put":{"summary":"Alterar disponibilidade sem revogar direitos pagos","security":[{"BearerAuth":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"checkout_enabled":{"type":"boolean"},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["checkout_enabled","password","reason"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"}}}}
   /platform/companies/{company}/billing/{subscription}/reconcile: {"post":{"summary":"Reconciliar cobrança vinculada à assinatura","security":[{"BearerAuth":[]}],"parameters":[{"name":"company","in":"path","required":true,"schema":{"type":"integer"}},{"name":"subscription","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"invoice_id":{"type":"string","maxLength":128},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["invoice_id","password","reason"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"}}}}
-  /billing/checkout: {"post":{"summary":"Iniciar contratação","security":[{"BearerAuth":[]}],"parameters":[],"responses":{"200":{"description":"Operação concluída"},"409":{"description":"Intenção, preço ou vigência conflitante"},"503":{"description":"Contratação indisponível"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"plan_id":{"type":"integer"},"request_key":{"type":"string","format":"uuid"},"expected_monthly_cents":{"type":"integer"},"resume":{"type":"boolean"}},"required":["plan_id"]}}}}}}
+  /billing/checkout: {"post":{"summary":"Iniciar contratação","security":[{"BearerAuth":[]}],"parameters":[],"responses":{"200":{"description":"Operação concluída"},"409":{"description":"Intenção, preço ou vigência conflitante"},"503":{"description":"Contratação indisponível"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"plan_id":{"type":"integer"},"request_key":{"type":"string","format":"uuid"},"expected_monthly_cents":{"type":"integer"},"billing_period":{"type":"string","enum":["monthly","annual"]},"expected_contract_cents":{"type":"integer","description":"Preço total do ciclo; obrigatório para anual"},"resume":{"type":"boolean"}},"required":["plan_id"]}}}}}}
   /billing/subscriptions/{subscription}/cancel: {"post":{"summary":"Cancelar renovação mantendo vigência paga","security":[{"BearerAuth":[]}],"parameters":[{"name":"subscription","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"fallback_free":{"type":"boolean"}}}}}}}}
   /billing/notifications/{environment}: {"post":{"summary":"Receber notificação assinada","security":[],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"type":"string"}}}}}}}}
   /platform/analytics/overview:
