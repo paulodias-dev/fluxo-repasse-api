@@ -38,3 +38,6 @@ Os números da auditoria inicial acima são históricos. O inventário corrente 
 ## Macro 17 — integridade e inventário corrente
 - [MACRO-17-INTEGRIDADE.md](MACRO-17-INTEGRIDADE.md)
 - [MVP-INVENTORY-2026-12-03.json](MVP-INVENTORY-2026-12-03.json) — revalidação estrutural dos candidatos nas quatro branches de PR; não certifica aceite funcional.
+
+## Macro 18 — contratação por espaço e reconciliação
+- [MACRO-18-COMERCIAL-ESPACOS.md](MACRO-18-COMERCIAL-ESPACOS.md): autoridade de contratação do contexto assinado, substituição Google sandbox, evidência e gates restantes.

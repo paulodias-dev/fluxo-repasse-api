@@ -89,20 +89,25 @@ final class NativeStoreBilling
                     ->where('provider_id',hash('sha256','google:'.$v['linked_reference']))->lockForUpdate()->first();
                 abort_unless($predecessor && (int)$predecessor->tenant_id===$tenant,409,'Assinatura anterior não vinculada a este espaço.');
                 abort_if($predecessor->superseded_by_subscription_id!==null && $predecessor->superseded_by_subscription_id!==($existing->id??null),409,'Contrato anterior já substituído.');
-                // Pending purchase is not a completed replacement. Preserve previous rights.
-                if(!$v['paid_until'] && !$existing) return ['id'=>null,'status'=>$v['status'],'paid_until'=>null,'complete_purchase'=>false,'environment'=>'native_test'];
+                // Pending replacement is recorded without retiring previous rights. Reconciliation can retry it.
                 if($v['paid_until'] && !$predecessor->superseded_by_subscription_id){
                     $old=$this->verifier->verify('google_play',$v['linked_reference']);
                     abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($old['account'])) &&
                         $old['key']===$predecessor->provider_id && $old['product']===$predecessor->store_product_id &&
                         $old['base_plan']===$predecessor->store_base_plan,409,'Vínculo anterior divergente.');
-                    abort_if($old['paid_until']!==null,409,'O contrato anterior ainda possui vigência confirmada.');
+                    abort_unless($old['paid_until']===null && $old['status']==='expired',409,'O término do contrato anterior ainda não foi confirmado.');
                 }
             }
             $other=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')
                 ->when($existing,fn($q)=>$q->where('id','!=',$existing->id))
                 ->when($predecessor,fn($q)=>$q->where('id','!=',$predecessor->id));
-            $conflict=self::webConflict($tenant)||(clone $other)->where(fn($q)=>$q->where('paid_until','>',now())->orWhereIn('status',['pending','active','paused','conflict']))->exists();
+            // A pending/conflicting attempt cannot revoke the incumbent paid contract.
+            $incumbent=$existing && $existing->paid_until && $existing->paid_until>now()->toDateTimeString() && $existing->status!=='conflict';
+            $conflict=self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
+                $q->where('paid_until','>',now());
+                if(!$incumbent && !$existing) $q->orWhereIn('status',['pending','active','paused','conflict']);
+                elseif(!$incumbent) $q->orWhereIn('status',['pending','active','paused']);
+            })->exists();
             if($existing){
                 abort_unless($existing->channel===$channel&&$existing->store_product_id===$v['product']&&$existing->store_base_plan===$v['base_plan'],409,'Produto alterado; requer reconciliação.');
                 $id=$existing->id;
@@ -125,7 +130,7 @@ final class NativeStoreBilling
                 DB::table('saas_subscriptions')->where('id',$predecessor->id)->update(['status'=>'superseded','paid_until'=>null,'superseded_by_subscription_id'=>$id,'store_verified_at'=>now(),'updated_at'=>now()]);
                 DB::table('saas_billing_audits')->insert(['actor_id'=>$actor?->id,'event'=>'native_store_replaced','resource'=>'subscription','resource_id'=>$predecessor->id,'before_json'=>json_encode(['status'=>$predecessor->status,'paid_until'=>$predecessor->paid_until],JSON_THROW_ON_ERROR),'after_json'=>json_encode(['status'=>'superseded','replacement_id'=>$id],JSON_THROW_ON_ERROR),'reason'=>'Substituição confirmada pelo Google Play sandbox','created_at'=>now()]);
             }
-            $status=$conflict?'conflict':$v['status'];$until=$conflict?null:$v['paid_until'];
+            $status=$conflict && $v['paid_until']?'conflict':$v['status'];$until=$conflict?null:$v['paid_until'];
             DB::table('saas_subscriptions')->where('id',$id)->update(['status'=>$status,'paid_until'=>$until,'store_verified_at'=>now(),'updated_at'=>now()]);
             if(!$existing||$existing->status!==$status||($existing->paid_until??null)!==($until?->toDateTimeString())){
                 DB::table('saas_billing_audits')->insert(['actor_id'=>$actor?->id,'event'=>'native_store_synced','resource'=>'subscription','resource_id'=>$id,

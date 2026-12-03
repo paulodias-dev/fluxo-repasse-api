@@ -115,6 +115,7 @@ final class PlatformBillingTest extends TestCase
         $this->postJson($url,['channel'=>'google_play','reference'=>$old])->assertOk()->assertJsonPath('data.status','superseded')->assertJsonPath('data.complete_purchase',false);
         $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription.id',$newId);
         $this->assertDatabaseCount('saas_subscriptions',2);
+        $this->assertSame(0,app(\App\Services\MvpIntegrity::class)->inspect()['checks']['invalid_native_replacement']);
     }
 
     public function test_native_store_replay_ownership_and_revocation_in_sandbox(): void
