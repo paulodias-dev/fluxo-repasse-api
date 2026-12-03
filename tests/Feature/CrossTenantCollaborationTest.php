@@ -105,7 +105,10 @@ final class CrossTenantCollaborationTest extends TestCase
         ])->assertCreated()->json('data.id');
         $path="/api/v1/connections/invitations/$invite/respond";
         $this->withToken($other)->postJson($path,['accept'=>true])->assertUnprocessable();
-        $digest=\App\Services\VehicleGrantScopes::digest(DB::table('vehicle_collaboration_requests')->find($invite));
+        $inbox=$this->getJson('/api/v1/connections/invitations')->assertOk();
+        $digest=$inbox->json('incoming.0.scope_digest');
+        $this->assertIsString($digest);
+        $this->postJson($path,['accept'=>true,'scope_digest'=>str_repeat('0',64)])->assertUnprocessable();
         $grant=$this->postJson($path,['accept'=>true,'scope_digest'=>$digest])->assertOk()->json('data.grant_id');
         $shared="/api/v1/shared-vehicles/$grant";
         $this->getJson($shared)->assertOk()->assertJsonPath('data.can_edit',false)->assertJsonPath('data.scopes',['finance_read','finance_write'])->assertJsonPath('data.photo_id',null);
@@ -113,10 +116,22 @@ final class CrossTenantCollaborationTest extends TestCase
         $this->getJson("$shared/documents")->assertForbidden();
         $this->getJson("$shared/documents/999")->assertForbidden();
         $this->postJson("$shared/documents",[])->assertForbidden();
+        $entry=['kind'=>'expense','status'=>'planned','category'=>'Oficina','description'=>'Revisão autorizada','amount_cents'=>1234,'effective_on'=>'2026-12-03','request_key'=>(string)Str::uuid()];
+        $this->postJson("$shared/finance",$entry)->assertCreated();
+        $this->postJson("$shared/finance",$entry)->assertOk();
+        $this->getJson($shared)->assertOk()->assertJsonCount(1,'data.entries');
         $this->withToken($token)->postJson("/api/v1/vehicles/$case/collaboration/invite",[
             'email'=>$partner->email,'kind'=>'share','include_history'=>true,'allow_write'=>false,
             'scopes'=>['documents_write'],'confirm_history'=>true,'confirm_permissions'=>true,
         ])->assertUnprocessable();
+        $restricted=$this->postJson("/api/v1/vehicles/$case/collaboration/invite",[
+            'email'=>$partner->email,'kind'=>'share','include_history'=>false,'allow_write'=>false,'scopes'=>['documents_read'],'confirm_history'=>true,'confirm_permissions'=>true,
+        ])->assertCreated()->json('data.id');
+        $digest=$this->withToken($other)->getJson('/api/v1/connections/invitations')->assertOk()->json('incoming.0.scope_digest');
+        $this->postJson("/api/v1/connections/invitations/$restricted/respond",['accept'=>true,'scope_digest'=>$digest])->assertOk()->assertJsonPath('data.grant_id',$grant);
+        $this->getJson($shared)->assertOk()->assertJsonCount(0,'data.entries');
+        $this->getJson("$shared/documents")->assertOk();
+        $this->postJson("$shared/finance",$entry)->assertForbidden();
     }
 
     public function test_invitation_cannot_be_accepted_after_recipient_address_changes(): void

@@ -126,6 +126,8 @@ final class SharedVehicleController extends Controller
             'paid_by_user_id' => ['required_if:status,realized', 'nullable', 'integer', 'min:1'],
             'request_key' => ['required', 'uuid'],
         ]);
+        $data['description']=trim($data['description']);$data['category']=trim($data['category']);
+        if(mb_strlen($data['description'])<2||mb_strlen($data['category'])<2)throw ValidationException::withMessages(['description'=>'Informe descrição e categoria válidas.']);
         $actor = $this->access->actor($request);
         if ($data['status'] === 'planned' && ! empty($data['paid_by_user_id'])) {
             throw ValidationException::withMessages(['paid_by_user_id' => 'Despesa/receita prevista não possui pagador realizado.']);
@@ -180,6 +182,7 @@ final class SharedVehicleController extends Controller
                     JSON_THROW_ON_ERROR), 'created_at' => now(),
             ]);
             $this->event($grant, $request, 'collaborator_finance_created');
+            if($data['kind']==='expense')\App\Services\ActivationMilestones::record((int)$grant->owner_tenant_id,'expense_created');
 
             return [$id, true];
         }, 3);

@@ -43,7 +43,7 @@ final class PlatformActivationController extends Controller
             }
             $metrics[$source] = ['registered' => $count,
                 'vehicle_recorded' => $exists('repasse_cases', fn ($sub) => $sub->whereNull('fact.admin_deleted_at')),
-                'expense_recorded' => $exists('repasse_case_financial_entries', fn ($sub) => $sub->where('fact.kind', 'expense')->whereNull('fact.voided_at')),
+                'expense_recorded' => $exists('repasse_case_financial_entries', fn ($sub) => $sub->where('fact.kind', 'expense')->whereNull('fact.voided_at')->whereExists(fn($v)=>$v->selectRaw('1')->from('repasse_cases as vehicle')->whereColumn('vehicle.id','fact.repasse_case_id')->whereColumn('vehicle.tenant_id','fact.tenant_id')->whereNull('vehicle.admin_deleted_at'))),
                 'checkout_created' => $exists('saas_subscriptions', fn ($sub) => $sub->where('fact.environment', 'production')),
                 'payment_approved' => $exists('saas_charges', fn ($sub) => $sub->where('fact.environment', 'production')->where('fact.status', 'approved')->whereColumn('fact.refunded_cents', '<', 'fact.amount_cents'))];
         }
