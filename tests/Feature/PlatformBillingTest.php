@@ -171,6 +171,10 @@ final class PlatformBillingTest extends TestCase
         $id=$this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
         $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.id',$id);
         $this->assertDatabaseCount('saas_subscriptions',1);
+        $service=app(\App\Services\NativeStoreBilling::class);
+        $this->assertSame(1,$service->reconcile(1)['checked']);
+        $this->assertSame(0,$service->reconcile(1)['selected']);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'native_reconcile_outcome'=>'verified']);
         $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('plan.vehicle_limit',7)->assertJsonPath('paid_subscription.environment','native_test');
         $this->assertNull(\App\Services\CompanyPlan::paid($tenant->id,true)->first());
         $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertConflict();
