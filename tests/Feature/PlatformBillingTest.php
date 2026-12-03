@@ -86,6 +86,38 @@ final class PlatformBillingTest extends TestCase
         $this->getJson('/api/v1/billing/overview')->assertJsonPath('paid_subscription.billing_period','annual')->assertJsonPath('paid_subscription.contract_cents',29900);
     }
 
+    public function test_google_replacement_preserves_old_contract_and_never_reactivates_old_token(): void
+    {
+        $tenant=$this->company();
+        config()->set('services.native_store.sandbox_enabled',true);
+        $account=(string)Str::uuid();
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$account]);
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'QA Google','monthly_cents'=>1990,'annual_cents'=>19900,'google_monthly_sku'=>'qa.monthly','google_monthly_base_plan'=>'monthly','google_annual_sku'=>'qa.annual','google_annual_base_plan'=>'annual']);
+        $old='qa-old-token-123';$new='qa-new-token-456';
+        $claims=fn($ref,$product,$period,$link)=>['account'=>$account,'product'=>$product,'base_plan'=>$period,'reference'=>$ref,'key'=>hash('sha256','google:'.$ref),'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>$link];
+        $oldClaims=$claims($old,'qa.monthly','monthly',null);$newClaims=$claims($new,'qa.annual','annual',$old);
+        $verifier=\Mockery::mock(\App\Services\NativeStoreVerifier::class);
+        $verifier->shouldReceive('verify')->with('google_play',$old)->andReturnUsing(function()use(&$oldClaims){return $oldClaims;});
+        $verifier->shouldReceive('verify')->with('google_play',$new)->andReturnUsing(function()use(&$newClaims){return $newClaims;});
+        $this->app->instance(\App\Services\NativeStoreVerifier::class,$verifier);
+        $url='/api/v1/billing/native/verify';
+        $oldId=$this->postJson($url,['channel'=>'google_play','reference'=>$old])->assertOk()->json('data.id');
+        $payload=['channel'=>'google_play','reference'=>$new];
+        $this->postJson($url,$payload)->assertConflict();
+        $this->assertDatabaseCount('saas_subscriptions',1);
+        $oldClaims['paid_until']=null;$oldClaims['status']='expired';
+        $newId=$this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
+        $this->assertNotSame($newId,$oldId);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$oldId,'status'=>'superseded','superseded_by_subscription_id'=>$newId,'paid_until'=>null,'contract_cents'=>1990]);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$newId,'billing_period'=>'annual','contract_cents'=>19900]);
+        $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.id',$newId);
+        $oldClaims['paid_until']=\Carbon\CarbonImmutable::now()->addDays(20);$oldClaims['status']='active';
+        $this->postJson($url,['channel'=>'google_play','reference'=>$old])->assertOk()->assertJsonPath('data.status','superseded')->assertJsonPath('data.complete_purchase',false);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('paid_subscription.id',$newId);
+        $this->assertDatabaseCount('saas_subscriptions',2);
+        $this->assertSame(0,app(\App\Services\MvpIntegrity::class)->inspect()['checks']['invalid_native_replacement']);
+    }
+
     public function test_native_store_replay_ownership_and_revocation_in_sandbox(): void
     {
         $tenant=$this->company();

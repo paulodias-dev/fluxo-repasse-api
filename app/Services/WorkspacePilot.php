@@ -46,6 +46,8 @@ final class WorkspacePilot
             'api.v1.cases.finance.categories.store', 'api.v1.cases.finance.categories.update', 'api.v1.cases.finance.export',
             'api.v1.cases.evidence', 'api.v1.cases.evidence.store', 'api.v1.cases.evidence.download',
             'api.v1.billing.overview', 'api.v1.billing.history',
+            'api.v1.billing.checkout', 'api.v1.billing.cancel',
+            'api.v1.billing.native.catalog', 'api.v1.billing.native.prepare', 'api.v1.billing.native.verify',
             'api.v1.operations.vehicles', 'api.v1.operations.dashboard', 'api.v1.operations.expense_categories', 'api.v1.operations.native_bi', 'api.v1.operations.native_bi.export',
             'api.v1.cases.partnerships.index',
             'api.v1.cases.events',

@@ -38,7 +38,7 @@ final class ReadinessController extends Controller
             }
 
             // Tables can exist while an additive commercial migration is still pending.
-            foreach (['billing_period','channel','contract_cents','store_verified_at'] as $column) {
+            foreach (['billing_period','channel','contract_cents','store_verified_at','superseded_by_subscription_id'] as $column) {
                 if (! Schema::hasColumn('saas_subscriptions', $column)) return $this->response(false);
             }
             if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);

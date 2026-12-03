@@ -68,7 +68,8 @@ class NativeStoreVerifier
         $product=$item['productId']??null;$basePlan=$item['offerDetails']['basePlanId']??null;
         abort_unless(is_string($account)&&is_string($product)&&is_string($basePlan)&&!empty($item['expiryTime']),422,'Compra sem vínculo ou produto verificável.');
         $until=CarbonImmutable::parse($item['expiryTime'])->utc();
-        $active=in_array($state,['SUBSCRIPTION_STATE_ACTIVE','SUBSCRIPTION_STATE_CANCELED','SUBSCRIPTION_STATE_IN_GRACE_PERIOD'],true)&&$until->isFuture();
+        $replaced=isset($d['canceledStateContext']['replacementCancellation']);
+        $active=!$replaced&&in_array($state,['SUBSCRIPTION_STATE_ACTIVE','SUBSCRIPTION_STATE_CANCELED','SUBSCRIPTION_STATE_IN_GRACE_PERIOD'],true)&&$until->isFuture();
         return ['account'=>$account,'product'=>$product,'base_plan'=>$basePlan,'reference'=>$reference,'key'=>hash('sha256','google:'.$reference),'paid_until'=>$active?$until:null,
             'status'=>$active?($state==='SUBSCRIPTION_STATE_CANCELED'?'cancelled':'active'):($state==='SUBSCRIPTION_STATE_PENDING'?'pending':(in_array($state,['SUBSCRIPTION_STATE_ON_HOLD','SUBSCRIPTION_STATE_PAUSED'],true)?'paused':'expired')),
             'acknowledged'=>($d['acknowledgementState']??null)==='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED','linked_reference'=>$d['linkedPurchaseToken']??null];

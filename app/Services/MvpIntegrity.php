@@ -41,6 +41,8 @@ final class MvpIntegrity
             'invalid_society_shares'=>DB::query()->fromSub($badSocieties,'bad')->count(),
             'overlapping_production_rights'=>DB::query()->fromSub($overlap,'overlap')->count(),
             'billing_charge_mismatch'=>$badCharges,
+            'invalid_native_replacement'=>DB::table('saas_subscriptions as a')->leftJoin('saas_subscriptions as b','b.id','=','a.superseded_by_subscription_id')
+                ->whereNotNull('a.superseded_by_subscription_id')->where(fn($q)=>$q->whereNull('b.id')->orWhereColumn('a.id','b.id')->orWhereColumn('a.tenant_id','!=','b.tenant_id')->orWhereColumn('a.environment','!=','b.environment')->orWhere('a.channel','!=','google_play')->orWhere('b.channel','!=','google_play')->orWhere('a.status','!=','superseded')->orWhereNotNull('a.paid_until'))->count(),
             'native_contract_in_production'=>DB::table('saas_subscriptions')->where('environment','production')->whereIn('channel',['apple','google_play'])->count(),
             'revoked_fcm_tokens_retained'=>DB::table('fcm_devices')->whereNotNull('revoked_at')->whereNotNull('token_ciphertext')->count(),
         ];

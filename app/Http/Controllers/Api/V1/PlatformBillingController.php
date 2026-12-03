@@ -222,7 +222,7 @@ final class PlatformBillingController
     public function ledger(int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments())->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments())->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at','superseded_by_subscription_id')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
             'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }

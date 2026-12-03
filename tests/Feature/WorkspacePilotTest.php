@@ -51,6 +51,30 @@ final class WorkspacePilotTest extends TestCase
             ->assertOk()->assertJsonPath('workspace_id', $workspace)->json('access_token');
     }
 
+    public function test_secondary_owner_manages_only_current_workspace_sandbox_billing(): void
+    {
+        [$primary,$owner]=$this->actor('commercial-owner');
+        $token=$this->login($owner);
+        $workspace=$this->workspace($token,'company','Comercial QA');
+        $secondary=$this->switchTo($token,$workspace);
+        $this->withToken($secondary)->getJson('/api/v1/billing/overview')->assertOk()
+            ->assertJsonPath('workspace_id',$workspace)->assertJsonPath('can_manage_subscription',true)->assertJsonPath('web_checkout_test_only',true);
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Comercial QA','monthly_cents'=>2990]);
+        DB::table('saas_gateways')->where('environment','production')->update(['active'=>true,'token'=>\Illuminate\Support\Facades\Crypt::encryptString('fake'),'secret'=>\Illuminate\Support\Facades\Crypt::encryptString('fake'),'return_url'=>'https://example.invalid']);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertStatus(503);
+        DB::table('saas_gateways')->where('environment','test')->update(['active'=>true,'token'=>\Illuminate\Support\Facades\Crypt::encryptString('fake'),'secret'=>\Illuminate\Support\Facades\Crypt::encryptString('fake'),'return_url'=>'https://example.invalid']);
+        \Illuminate\Support\Facades\Http::fake(['*/preapproval/search*'=>\Illuminate\Support\Facades\Http::response(['results'=>[]]),'*/preapproval'=>fn($r)=>\Illuminate\Support\Facades\Http::response(['id'=>'secondary-sandbox','external_reference'=>$r['external_reference'],'init_point'=>'https://sandbox.mercadopago.com.br/checkout'])]);
+        $payload=['plan_id'=>$plan,'request_key'=>(string)Str::uuid(),'expected_contract_cents'=>2990];
+        $this->postJson('/api/v1/billing/checkout',$payload+['tenant_id'=>$primary->id])->assertUnprocessable();
+        $id=$this->postJson('/api/v1/billing/checkout',$payload)->assertOk()->json('id');
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'tenant_id'=>$workspace,'environment'=>'test']);
+        $this->getJson('/api/v1/billing/history')->assertOk()->assertJsonPath('data.0.id',$id);
+        $primaryJwt=$this->switchTo($secondary,(int)$primary->id);
+        $this->withToken($primaryJwt)->getJson('/api/v1/billing/history')->assertOk()->assertJsonCount(0,'data');
+        $this->postJson('/api/v1/billing/subscriptions/'.$id.'/cancel')->assertNotFound();
+        $this->withToken($secondary)->postJson('/api/v1/billing/checkout',$payload)->assertUnauthorized();
+    }
+
     public function test_distinct_spaces_and_jwt_context_isolate_vehicle_records_and_refresh(): void
     {
         [$a, $owner] = $this->actor('pilot-owner');
@@ -104,7 +128,10 @@ final class WorkspacePilotTest extends TestCase
         $draft = ['title' => 'Preparação', 'status' => 'draft', 'items' => [['label' => 'Revisar veículo', 'group_name' => 'Preparação', 'assigned_to' => $owner->id]]];
         $set = $this->postJson($sets, $draft)->assertCreated()->json('data.id');
         $item = $this->getJson($sets.'/'.$set)->assertOk()->assertJsonPath('data.items.0.assignee_name', $owner->name)->json('data.items.0.id');
-        $this->patchJson($sets.'/'.$set.'/items/'.$item, ['checked' => true])->assertOk();
+        $this->patchJson($sets.'/'.$set.'/items/'.$item, ['checked' => true])->assertUnprocessable();
+        $this->putJson($sets.'/'.$set, array_replace($draft,['status'=>'active']))->assertOk();
+        $item=$this->getJson($sets.'/'.$set)->assertOk()->json('data.items.0.id');
+        $this->patchJson($sets.'/'.$set.'/items/'.$item, ['checked'=>true])->assertOk();
         $this->getJson('/api/v1/repasse-cases/'.$originalVehicle.'/checklists')->assertNotFound();
         $this->getJson('/api/v1/operations/tasks/'.$task)->assertOk();
         $reportUrl = '/api/v1/operations/native-bi?from='.now()->toDateString().'&to='.now()->toDateString();

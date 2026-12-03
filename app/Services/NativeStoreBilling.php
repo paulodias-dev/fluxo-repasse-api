@@ -63,8 +63,8 @@ final class NativeStoreBilling
         },3);
     }
     private static function lockManager(Request $request,int $tenant): User {
-        $actor=AccountPrivacy::lockCurrentIdentity($request);
-        abort_unless((int)$actor->tenant_id===$tenant&&$actor->roles()->where('roles.tenant_id',$tenant)->where('slug','tenant_admin')->exists(),403);
+        $actor=WorkspaceBillingAuthority::lock($request);
+        abort_unless($tenant===\App\Support\TenantContext::requireId(),403);
         return $actor;
     }
     public function sync(int $tenant,string $channel,string $reference,?Request $request=null):array {
@@ -73,33 +73,64 @@ final class NativeStoreBilling
             $actor=$request?self::lockManager($request,$tenant):null;
             $row=DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             abort_unless($row->store_account_token,422,'Compra sem vínculo anterior com este espaço.');
+            // A replaced Google token must never resurrect rights, even if the provider is temporarily unavailable.
+            if($channel==='google_play'){
+                $retired=DB::table('saas_subscriptions')->where('environment','native_test')->where('provider_id',hash('sha256','google:'.$reference))->whereNotNull('superseded_by_subscription_id')->lockForUpdate()->first();
+                if($retired){abort_unless((int)$retired->tenant_id===$tenant,403);return ['id'=>$retired->id,'status'=>'superseded','paid_until'=>null,'complete_purchase'=>false,'environment'=>'native_test'];}
+            }
             $v=$this->verifier->verify($channel,$reference);
             abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($v['account'])),403,'Compra pertence a outro espaço.');
             $existing=DB::table('saas_subscriptions')->where('environment','native_test')->where('provider_id',$v['key'])->lockForUpdate()->first();
             abort_if($existing&&(int)$existing->tenant_id!==$tenant,403);
+            $predecessor=null;
             if(!empty($v['linked_reference'])){
-                // Replacement/upgrade across tokens is intentionally blocked in this pilot.
-                abort(409,'Troca de plano pela loja requer reconciliação específica.');
+                abort_unless($channel==='google_play' && is_string($v['linked_reference']) && $v['linked_reference']!==$reference,422);
+                $predecessor=DB::table('saas_subscriptions')->where('environment','native_test')->where('channel','google_play')
+                    ->where('provider_id',hash('sha256','google:'.$v['linked_reference']))->lockForUpdate()->first();
+                abort_unless($predecessor && (int)$predecessor->tenant_id===$tenant,409,'Assinatura anterior não vinculada a este espaço.');
+                abort_if($predecessor->superseded_by_subscription_id!==null && $predecessor->superseded_by_subscription_id!==($existing->id??null),409,'Contrato anterior já substituído.');
+                // Pending replacement is recorded without retiring previous rights. Reconciliation can retry it.
+                if($v['paid_until'] && !$predecessor->superseded_by_subscription_id){
+                    $old=$this->verifier->verify('google_play',$v['linked_reference']);
+                    abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($old['account'])) &&
+                        $old['key']===$predecessor->provider_id && $old['product']===$predecessor->store_product_id &&
+                        $old['base_plan']===$predecessor->store_base_plan,409,'Vínculo anterior divergente.');
+                    abort_unless($old['paid_until']===null && $old['status']==='expired',409,'O término do contrato anterior ainda não foi confirmado.');
+                }
             }
+            $other=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')
+                ->when($existing,fn($q)=>$q->where('id','!=',$existing->id))
+                ->when($predecessor,fn($q)=>$q->where('id','!=',$predecessor->id));
+            // A pending/conflicting attempt cannot revoke the incumbent paid contract.
+            $incumbent=$existing && $existing->paid_until && $existing->paid_until>now()->toDateTimeString() && $existing->status!=='conflict';
+            $conflict=self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
+                $q->where('paid_until','>',now());
+                if(!$incumbent && !$existing) $q->orWhereIn('status',['pending','active','paused','conflict']);
+                elseif(!$incumbent) $q->orWhereIn('status',['pending','active','paused']);
+            })->exists();
             if($existing){
                 abort_unless($existing->channel===$channel&&$existing->store_product_id===$v['product']&&$existing->store_base_plan===$v['base_plan'],409,'Produto alterado; requer reconciliação.');
                 $id=$existing->id;
                 // Reconciliation may revoke or shorten rights; no monotonic extension from stale callbacks.
-                $conflict=self::webConflict($tenant)||DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')->where('id','!=',$id)->where('paid_until','>',now())->exists();
+
             }else{
                 $offer=collect(self::offers($channel))->first(fn($o)=>$o['product_id']===$v['product']&&$o['base_plan']===$v['base_plan']);
                 abort_unless($offer,422,'Produto sem mapeamento vigente.');
                 $p=DB::table('saas_plans')->where('id',$offer['plan_id'])->firstOrFail();
                 $period=$offer['period'];$total=$period==='annual'?$p->annual_cents:$p->monthly_cents;
                 $id=(string)Str::uuid();
-                $conflict=self::webConflict($tenant)||self::hasOpen($tenant);
+
                 DB::table('saas_subscriptions')->insert(['id'=>$id,'tenant_id'=>$tenant,'plan_id'=>$p->id,'channel'=>$channel,'environment'=>'native_test','provider_id'=>$v['key'],
                     'store_product_id'=>$v['product'],'store_base_plan'=>$v['base_plan'],'store_reference_ciphertext'=>Crypt::encryptString($v['reference']),
                     'billing_period'=>$period,'contract_cents'=>$total,'monthly_cents'=>$period==='annual'?(int)round($total/12):$total,
                     'plan_name_snapshot'=>$p->name,'vehicle_limit_snapshot'=>$p->vehicle_limit,'photo_limit_snapshot'=>$p->photo_limit,'snapshot_at'=>now(),'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
             }
             if(!$conflict&&$v['paid_until']&&$channel==='google_play'&&!$v['acknowledged'])$this->verifier->acknowledgeGoogle($v['reference'],$v['product']);
-            $status=$conflict?'conflict':$v['status'];$until=$conflict?null:$v['paid_until'];
+            if($predecessor && !$predecessor->superseded_by_subscription_id && !$conflict && $v['paid_until']){
+                DB::table('saas_subscriptions')->where('id',$predecessor->id)->update(['status'=>'superseded','paid_until'=>null,'superseded_by_subscription_id'=>$id,'store_verified_at'=>now(),'updated_at'=>now()]);
+                DB::table('saas_billing_audits')->insert(['actor_id'=>$actor?->id,'event'=>'native_store_replaced','resource'=>'subscription','resource_id'=>$predecessor->id,'before_json'=>json_encode(['status'=>$predecessor->status,'paid_until'=>$predecessor->paid_until],JSON_THROW_ON_ERROR),'after_json'=>json_encode(['status'=>'superseded','replacement_id'=>$id],JSON_THROW_ON_ERROR),'reason'=>'Substituição confirmada pelo Google Play sandbox','created_at'=>now()]);
+            }
+            $status=$conflict && $v['paid_until']?'conflict':$v['status'];$until=$conflict?null:$v['paid_until'];
             DB::table('saas_subscriptions')->where('id',$id)->update(['status'=>$status,'paid_until'=>$until,'store_verified_at'=>now(),'updated_at'=>now()]);
             if(!$existing||$existing->status!==$status||($existing->paid_until??null)!==($until?->toDateTimeString())){
                 DB::table('saas_billing_audits')->insert(['actor_id'=>$actor?->id,'event'=>'native_store_synced','resource'=>'subscription','resource_id'=>$id,
@@ -113,7 +144,7 @@ final class NativeStoreBilling
     }
     public function reconcile():array {
         $result=['checked'=>0,'failed'=>0];if(!self::enabled())return $result;
-        DB::table('saas_subscriptions')->where('environment','native_test')->whereNotNull('store_reference_ciphertext')->orderBy('id')->chunkById(50,function($rows)use(&$result){
+        DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext')->orderBy('id')->chunkById(50,function($rows)use(&$result){
             foreach($rows as $row){try{$this->sync((int)$row->tenant_id,$row->channel,Crypt::decryptString($row->store_reference_ciphertext));$result['checked']++;}catch(\Throwable){$result['failed']++;}}
         },'id');
         return $result;
