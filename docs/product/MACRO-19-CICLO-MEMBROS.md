@@ -1,0 +1,5 @@
+# Macro 19 — ciclo de retorno de membros no piloto
+
+TNT-003 / IAM-004: novo convite explícito após revogação de vínculo secundário de origem pilot_invitation, somente com identidade ativa e consentimento autenticado. Cada novo convite recebe ID próprio; reenvio pendente preserva prazo e ID. Retorno depende da versão revogada, incrementa a versão novamente, mantém o ID do vínculo e substitui o papel antigo pelo colaborador básico. JWT antigo permanece inválido. Não reativa carteira pessoal, vínculo primário ou operador global. Eventos e histórico econômico preservados; nenhum acesso novo a colaboração legada. Admin recebe contagem agregada de vínculos revogados, não uma ação de reativação.
+
+Migração antes dos clientes. Não habilitar piloto em produção. Rollback da aplicação exige verificar compatibilidade do schema; rollback da migration é bloqueado quando houver histórico incompatível. Executar WorkspacePilotTest, ReadinessTest, WorkspaceMembershipTest, MySQL concorrente, lint/build Web/Admin e Flutter analyze/test. Testes escritos, não executados. Não certifica produção ou percentual do MVP.

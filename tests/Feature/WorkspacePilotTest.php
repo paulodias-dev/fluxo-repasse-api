@@ -188,6 +188,20 @@ final class WorkspacePilotTest extends TestCase
             ->assertJsonPath('data.tenant_id', $recipientHome->id);
         $this->assertDatabaseHas('workspace_memberships', ['id' => $memberId, 'state' => 'revoked']);
         $this->assertSame(1, User::query()->where('email', $recipient->email)->count());
+        $version = (int) DB::table('workspace_memberships')->where('id', $memberId)->value('context_version');
+        $this->withToken($ownerToken)->postJson('/api/v1/auth/workspaces/invitations', ['email' => $recipient->email])->assertAccepted();
+        $this->assertDatabaseHas('workspace_memberships', ['id' => $memberId, 'state' => 'revoked']);
+        $reinvite = $this->withToken($newPrimary)->getJson('/api/v1/auth/workspaces/invitations')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.rejoining', true)->json('data.0.id');
+        $this->assertNotSame($invite, $reinvite);
+        $this->postJson('/api/v1/auth/workspaces/invitations/'.$invite.'/accept')->assertNotFound();
+        $this->postJson('/api/v1/auth/workspaces/invitations/'.$reinvite.'/accept')->assertOk();
+        $this->assertDatabaseHas('workspace_memberships', ['id' => $memberId, 'state' => 'active', 'context_version' => $version + 1, 'revoked_at' => null]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $newSecondary = $this->switchTo($newPrimary, $company);
+        $this->withToken($newSecondary)->getJson('/api/v1/auth/me')->assertOk()
+            ->assertJsonPath('data.roles', ['tenant_user']);
+
     }
 
     public function test_manager_cancels_pending_invitation_without_disclosing_account_or_granting_access(): void
@@ -209,8 +223,10 @@ final class WorkspacePilotTest extends TestCase
         $this->postJson($path.'/'.$invite.'/accept')->assertNotFound();
         $this->assertDatabaseMissing('workspace_memberships', ['tenant_id' => $company, 'user_id' => $recipient->id]);
         $this->withToken($token)->postJson($path, ['email' => $recipient->email])->assertAccepted();
-        $this->withToken($recipientToken)->getJson($path)->assertOk()->assertJsonCount(1, 'data');
-        $this->postJson($path.'/'.$invite.'/accept')->assertOk();
+        $newInvite = $this->withToken($recipientToken)->getJson($path)->assertOk()->assertJsonCount(1, 'data')->json('data.0.id');
+        $this->assertNotSame($invite, $newInvite);
+        $this->postJson($path.'/'.$invite.'/accept')->assertNotFound();
+        $this->postJson($path.'/'.$newInvite.'/accept')->assertOk();
         $result = app(\App\Services\WorkspaceMembershipRegistry::class)->inspect();
         $this->assertTrue($result['registry_consistent_with_secondary']);
         $this->assertFalse($result['production_switching_ready']);

@@ -26,6 +26,7 @@ final class WorkspaceMembershipController extends Controller
                 'primary_workspace_available' => WorkspacePilot::allowsSession($user, (int) $user->tenant_id, null),
                 'custom_workspace_roles_enabled' => true,
                 'cancel_workspace_invitations_enabled' => true,
+                'workspace_reactivation_enabled' => true,
                 'can_manage_members' => $this->pilot->canManage($user, $current),
                 'can_manage_roles' => $this->pilot->canManage($user, $current) && $user->hasPermission('roles.manage')]);
         }
