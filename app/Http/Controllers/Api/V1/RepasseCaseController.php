@@ -635,12 +635,17 @@ final class RepasseCaseController extends Controller
     {
         $this->rejectUnknown($request, ['party_id', 'description']);
         $data = $request->validate([
-            'party_id' => ['required', 'integer', Rule::exists('parties', 'id')],
+            'party_id' => ['required', 'integer', Rule::exists('parties', 'id')->where('tenant_id', \App\Support\TenantContext::requireId())],
             'description' => ['nullable', 'string', 'max:180'],
         ]);
         DB::transaction(function () use ($request, $case, $data): void {
-            $current = TenantDB::table('repasse_cases')->where('id', $case)->lockForUpdate()->first();
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'cases.manage');
+            if ((int)$request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
+                abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
+            }
+            $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
             if (! $current) abort(404);
+            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id, $case);
             if ($current->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Dossiê arquivado.']);
             }
@@ -666,8 +671,13 @@ final class RepasseCaseController extends Controller
     public function detach(Request $request, int $case, int $party): JsonResponse
     {
         DB::transaction(function () use ($request, $case, $party): void {
-            $current = TenantDB::table('repasse_cases')->where('id', $case)->lockForUpdate()->first();
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'cases.manage');
+            if ((int)$request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
+                abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
+            }
+            $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
             if (! $current) abort(404);
+            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id, $case);
             if ($current->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Dossiê arquivado.']);
             }

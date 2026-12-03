@@ -63,6 +63,7 @@ final class PartyController extends Controller
     public function store(StorePartyRequest $request): JsonResponse
     {
         $party = DB::transaction(function () use ($request): Party {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
             $party = Party::query()->create($request->validated());
             $this->record($party, $request, 'party_created');
 
@@ -76,6 +77,7 @@ final class PartyController extends Controller
     public function update(UpdatePartyRequest $request, Party $party): JsonResponse
     {
         $changed = DB::transaction(function () use ($request, $party): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
             $current = Party::query()->whereKey($party->id)->lockForUpdate()->firstOrFail();
             $current->fill($request->validated());
 
@@ -99,6 +101,7 @@ final class PartyController extends Controller
         $active = (bool) $data['is_active'];
 
         $changed = DB::transaction(function () use ($request, $party, $active): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'parties.manage');
             $current = Party::query()->whereKey($party->id)->lockForUpdate()->firstOrFail();
 
             if ($current->is_active === $active) {
