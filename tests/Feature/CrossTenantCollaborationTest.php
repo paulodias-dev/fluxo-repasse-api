@@ -174,6 +174,36 @@ final class CrossTenantCollaborationTest extends TestCase
         $this->assertSame([1=>-34,2=>-33,3=>-33], \App\Services\VehicleSociety::allocate(-100,[1=>1,2=>1,3=>1]));
     }
 
+    public function test_society_disputed_reversal_can_be_resolved_without_erasing_audit_or_balance(): void
+    {
+        [$owner,$jwt]=$this->account();[$partner,$other]=$this->account();[$outsider,$outside]=$this->account();
+        $case=$this->vehicle($jwt);$base="/api/v1/societies/$case";
+        $invite=$this->invite($jwt,$case,$partner->email,true,true);
+        $this->withToken($other)->postJson("/api/v1/connections/invitations/$invite/respond",['accept'=>true])->assertOk();
+        $agreement=$this->withToken($jwt)->postJson("$base/agreements",['mode'=>'equal','request_key'=>(string)Str::uuid(),'members'=>[['user_id'=>$owner->id],['user_id'=>$partner->id]]])->assertCreated()->json('data.agreement_id');
+        $this->withToken($other)->postJson("$base/agreements/$agreement/respond",['accept'=>true])->assertOk();
+        $input=['member_id'=>$partner->id,'kind'=>'contribution','amount_cents'=>12345,'effective_on'=>now()->toDateString(),'reason'=>'Aporte declarado','request_key'=>(string)Str::uuid()];
+        $id=$this->withToken($jwt)->postJson("$base/movements",$input)->assertCreated()->json('data.movement_id');
+        $resolve="$base/movements/$id/resolve";
+        $cancel=['action'=>'cancel_pending','reason'=>'Declaração incorreta'];
+        $this->withToken($outside)->postJson($resolve,$cancel)->assertNotFound();
+        $this->withToken($other)->postJson($resolve,$cancel)->assertForbidden();
+        $this->withToken($jwt)->postJson($resolve,$cancel)->assertOk();
+        $this->withToken($other)->postJson("$base/movements/$id/respond",['accept'=>true])->assertConflict();
+        $input['request_key']=(string)Str::uuid();
+        $id=$this->withToken($jwt)->postJson("$base/movements",$input)->assertCreated()->json('data.movement_id');
+        $resolve="$base/movements/$id/resolve";
+        $this->withToken($other)->postJson("$base/movements/$id/respond",['accept'=>true])->assertOk();
+        $this->withToken($jwt)->postJson("$base/movements/$id/reverse",['reason'=>'Solicitar revisão'])->assertOk();
+        $decline=['action'=>'decline_reversal','reason'=>'Valor confirmado correto'];
+        $this->withToken($jwt)->postJson($resolve,$decline)->assertForbidden();
+        $this->withToken($other)->postJson($resolve,$decline)->assertOk();
+        $this->getJson($base)->assertOk()->assertJsonPath('data.balances.0.capital_balance_cents',12345)->assertJsonPath('data.movements.data.0.reversal_requested_by',null)->assertJsonPath('data.movements.data.0.resolution_events.0.event','decline_reversal');
+        $this->withToken($jwt)->postJson("$base/movements/$id/reverse",['reason'=>'Nova revisão'])->assertOk();
+        $this->postJson($resolve,['action'=>'withdraw_reversal','reason'=>'Retirar solicitação'])->assertOk();
+        $this->withToken($outside)->getJson($base)->assertNotFound();
+    }
+
     public function test_final_society_closeout_requires_full_cash_and_unanimous_consent(): void
     {
         [$owner,$jwt]=$this->account();[$partner,$other]=$this->account();[$outsider,$outside]=$this->account();
@@ -202,7 +232,8 @@ final class CrossTenantCollaborationTest extends TestCase
         $this->withToken($jwt)->postJson("/api/v1/repasse-cases/$case/finance/cash/$cashId/reverse",['reason'=>'Revisar acerto'])->assertUnprocessable();
         $this->withToken($jwt)->postJson("$base/closeout/$id/reopen",['accept'=>true,'reason'=>'Revisar acerto externo'])->assertOk();
         $this->withToken($other)->postJson("$base/closeout/$id/reopen",['accept'=>true])->assertOk();
-        $this->withToken($jwt)->getJson($base)->assertJsonPath('data.closeout.state','reversed');
+        $this->withToken($jwt)->getJson($base)->assertJsonPath('data.closeout.state','reversed')->assertJsonPath('data.closeout_history.data.0.id',$id);
+        $this->withToken($other)->getJson($base)->assertJsonCount(1,'data.closeout_history.data.0.lines');
         $this->withToken($jwt)->postJson("/api/v1/repasse-cases/$case/finance/cash/$cashId/reverse",['reason'=>'Revisar acerto'])->assertOk();
     }
 

@@ -28,9 +28,18 @@ final class SocietyCloseout {
         return ['agreement_id'=>(int)$a->id,'vehicle_id'=>(int)$v->id,'purchase_cents'=>(int)$v->purchase_amount_cents,'sale_cents'=>(int)$v->sale_amount_cents,'result_cents'=>$result,'lines'=>$lines];
     }
     public static function hash(array $snapshot):string{return hash('sha256',json_encode($snapshot,JSON_THROW_ON_ERROR));}
-    public static function visible(object $v,int $user,bool $owner):?array {
+    private static function visibleQuery(object $v,int $user,bool $owner) {
         $q=self::rows($v);if(!$owner)$q->whereExists(function($q)use($v,$user){$q->selectRaw('1')->from('vehicle_society_closeout_members as m')->where('m.tenant_id',$v->tenant_id)->where('m.user_id',$user)->whereColumn('m.closeout_id','vehicle_society_closeouts.id');});
-        $row=$q->orderByDesc('id')->first();if(!$row)return null;
+        return $q;
+    }
+    public static function visible(object $v,int $user,bool $owner):?array {
+        $row=self::visibleQuery($v,$user,$owner)->orderByDesc('id')->first();
+        return $row?self::format($row,$user,$owner):null;
+    }
+    public static function history(object $v,int $user,bool $owner) {
+        return self::visibleQuery($v,$user,$owner)->whereIn('state',['declined','cancelled','reversed'])->orderByDesc('id')->paginate(15,['*'],'closeout_page')->through(fn($row)=>self::format($row,$user,$owner));
+    }
+    private static function format(object $row,int $user,bool $owner):array {
         $snapshot=json_decode($row->snapshot_json,true,512,JSON_THROW_ON_ERROR);
         $lines=$owner?$snapshot['lines']:array_values(array_filter($snapshot['lines'],fn($l)=>(int)$l['user_id']===$user));
         $members=self::members($row)->select('user_id','decision','decided_at','reopen_accepted_at');if(!$owner)$members->where('user_id',$user);

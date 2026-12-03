@@ -142,11 +142,25 @@ final class NativeStoreBilling
             return ['id'=>$id,'status'=>$status,'paid_until'=>$until?->toIso8601String(),'complete_purchase'=>!$conflict&&$until!==null,'environment'=>'native_test'];
         },3);
     }
-    public function reconcile():array {
-        $result=['checked'=>0,'failed'=>0];if(!self::enabled())return $result;
-        DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext')->orderBy('id')->chunkById(50,function($rows)use(&$result){
-            foreach($rows as $row){try{$this->sync((int)$row->tenant_id,$row->channel,Crypt::decryptString($row->store_reference_ciphertext));$result['checked']++;}catch(\Throwable){$result['failed']++;}}
-        },'id');
+    public function reconcile(int $limit=25):array {
+        $result=['selected'=>0,'checked'=>0,'failed'=>0,'skipped'=>0];if(!self::enabled())return $result;
+        $limit=max(1,min(100,$limit));$cutoff=now()->subMinutes(15);
+        $eligible=DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext')
+            ->where(fn($q)=>$q->whereIn('status',['pending','active','paused','conflict','cancelled'])->orWhere('paid_until','>',now())->orWhere('created_at','>=',now()->subDays(30)))
+            ->where(fn($q)=>$q->whereNull('native_reconcile_attempted_at')->orWhere('native_reconcile_attempted_at','<=',$cutoff));
+        $rows=(clone $eligible)->orderByRaw('CASE WHEN native_reconcile_attempted_at IS NULL THEN 0 ELSE 1 END')->orderBy('native_reconcile_attempted_at')->orderBy('id')->limit($limit)->get();
+        $result['selected']=$rows->count();
+        foreach($rows as $row){
+            $claimedAt=now()->toDateTimeString();
+            // Atomic lease: overlapping scheduler/CLI invocations cannot claim the same row.
+            $claimed=(clone $eligible)->where('id',$row->id)->update(['native_reconcile_attempted_at'=>$claimedAt,'native_reconcile_outcome'=>'claimed']);
+            if(!$claimed){$result['skipped']++;continue;}
+            try{
+                $this->sync((int)$row->tenant_id,$row->channel,Crypt::decryptString($row->store_reference_ciphertext));
+                $outcome='verified';$result['checked']++;
+            }catch(\Throwable){$outcome='failed';$result['failed']++;}
+            DB::table('saas_subscriptions')->where('id',$row->id)->where('environment','native_test')->where('native_reconcile_attempted_at',$claimedAt)->update(['native_reconcile_outcome'=>$outcome]);
+        }
         return $result;
     }
 }
