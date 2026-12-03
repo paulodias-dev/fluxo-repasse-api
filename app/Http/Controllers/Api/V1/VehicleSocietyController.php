@@ -22,7 +22,7 @@ final class VehicleSocietyController extends Controller
     private function member(object $u,object $v):bool{
         return DB::table('vehicle_society_members as m')->join('vehicle_society_agreements as a',function($j){$j->on('a.id','=','m.agreement_id')->on('a.tenant_id','=','m.tenant_id');})
             ->where('a.vehicle_id',$v->id)->where('a.tenant_id',$v->tenant_id)->where('m.user_id',$u->id)
-            ->whereIn('a.state',['pending','active','superseded'])->exists();
+            ->whereIn('a.state',['pending','active','superseded','declined','cancelled'])->exists();
     }
     private function eligible(object $v,int $id):bool{
         if($id===(int)$v->created_by)return true;
@@ -34,7 +34,7 @@ final class VehicleSocietyController extends Controller
         $u=$this->actor($r);
         $rows=DB::table('vehicle_society_members as m')->join('vehicle_society_agreements as a',function($j){$j->on('a.id','=','m.agreement_id')->on('a.tenant_id','=','m.tenant_id');})
             ->join('repasse_cases as v',function($j){$j->on('v.id','=','a.vehicle_id')->on('v.tenant_id','=','a.tenant_id');})
-            ->where('m.user_id',$u->id)->whereNull('v.admin_deleted_at')->whereIn('a.state',['pending','active','superseded'])
+            ->where('m.user_id',$u->id)->whereNull('v.admin_deleted_at')->whereIn('a.state',['pending','active','superseded','declined','cancelled'])
             ->select('v.id','v.title')->distinct()->orderByDesc('v.id')->paginate(30);
         return $this->reply($rows->toArray());
     }
@@ -193,7 +193,8 @@ final class VehicleSocietyController extends Controller
                 $requester=(int)$row->reversal_requested_by===(int)$u->id;
                 abort_unless($d['action']==='withdraw_reversal'?$requester:!$requester,403);
                 // Preserve the original reason even for requests created before this audit table.
-                $this->resolutionEvent($v,$row,(object)['id'=>$row->reversal_requested_by],'reversal_proposal_preserved',(string)$row->reversal_reason);
+                $last=DB::table('vehicle_society_resolution_events')->where('tenant_id',$v->tenant_id)->where('vehicle_id',$v->id)->where('movement_id',$movement)->orderByDesc('id')->first();
+                if(!$last||$last->event!=='reversal_requested')$this->resolutionEvent($v,$row,(object)['id'=>$row->reversal_requested_by],'reversal_proposal_preserved',(string)$row->reversal_reason);
                 Society::movements($v)->where('id',$movement)->update(['reversal_requested_by'=>null,'reversal_requested_at'=>null,'reversal_reason'=>null,'updated_at'=>now()]);
             }
             $this->resolutionEvent($v,$row,$u,$d['action'],$reason);

@@ -5,3 +5,5 @@ SOC-003/SOC-005: titular cancela declaração pendente; solicitante pode retirar
 BIL-003: conciliação native_test limitada a 1–100 contratos por execução (25 padrão), ordenação por tentativa mais antiga, lease atômico de 15 minutos, resultado mínimo sem referência de compra. Não modifica direitos se consulta falha. Sandbox continua local/testing. Não libera notificações de loja ou produção.
 
 Migrations aditivas precedem clientes. Rollback de auditoria com eventos é bloqueado. Requisitos de homologação e cobertura estrutural não equivalem a aceite funcional. Testes de integração escritos, não certificados.
+
+COL-002: paginação de lançamentos e documentos compartilhados (100 por página), com autorização e pisos históricos aplicados antes da contagem; consumidores antigos continuam recebendo arrays na primeira página. SOC-005: versões recusadas/canceladas podem ser consultadas pelos próprios participantes sem liberar acesso operacional. Admin expõe conciliação nativa agregada somente no sandbox habilitado.

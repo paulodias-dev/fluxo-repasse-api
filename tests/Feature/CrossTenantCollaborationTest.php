@@ -119,7 +119,9 @@ final class CrossTenantCollaborationTest extends TestCase
         $entry=['kind'=>'expense','status'=>'planned','category'=>'Oficina','description'=>'Revisão autorizada','amount_cents'=>1234,'effective_on'=>'2026-12-03','request_key'=>(string)Str::uuid()];
         $this->postJson("$shared/finance",$entry)->assertCreated();
         $this->postJson("$shared/finance",$entry)->assertOk();
-        $this->getJson($shared)->assertOk()->assertJsonCount(1,'data.entries');
+        $this->getJson($shared)->assertOk()->assertJsonCount(1,'data.entries')->assertJsonPath('data.entries_pagination.total',1);
+        $this->getJson($shared.'?entries_page=2')->assertOk()->assertJsonCount(0,'data.entries')->assertJsonPath('data.entries_pagination.current_page',2);
+        $this->getJson($shared.'?entries_page=0')->assertUnprocessable();
         $this->withToken($token)->postJson("/api/v1/vehicles/$case/collaboration/invite",[
             'email'=>$partner->email,'kind'=>'share','include_history'=>true,'allow_write'=>false,
             'scopes'=>['documents_write'],'confirm_history'=>true,'confirm_permissions'=>true,
