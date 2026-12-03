@@ -96,6 +96,29 @@ final class CrossTenantCollaborationTest extends TestCase
         ])->assertCreated()->json('data.id');
     }
 
+    public function test_granular_access_requires_exact_consent_and_denies_ungranted_operations(): void
+    {
+        [$owner,$token]=$this->account();[$partner,$other]=$this->account();$case=$this->vehicle($token);
+        $invite=$this->withToken($token)->postJson("/api/v1/vehicles/$case/collaboration/invite",[
+            'email'=>$partner->email,'kind'=>'share','include_history'=>true,'allow_write'=>false,
+            'scopes'=>['finance_read','finance_write'],'confirm_history'=>true,'confirm_permissions'=>true,
+        ])->assertCreated()->json('data.id');
+        $path="/api/v1/connections/invitations/$invite/respond";
+        $this->withToken($other)->postJson($path,['accept'=>true])->assertUnprocessable();
+        $digest=\App\Services\VehicleGrantScopes::digest(DB::table('vehicle_collaboration_requests')->find($invite));
+        $grant=$this->postJson($path,['accept'=>true,'scope_digest'=>$digest])->assertOk()->json('data.grant_id');
+        $shared="/api/v1/shared-vehicles/$grant";
+        $this->getJson($shared)->assertOk()->assertJsonPath('data.can_edit',false)->assertJsonPath('data.scopes',['finance_read','finance_write'])->assertJsonPath('data.photo_id',null);
+        $this->patchJson($shared,['title'=>'Não autorizado'])->assertForbidden();
+        $this->getJson("$shared/documents")->assertForbidden();
+        $this->getJson("$shared/documents/999")->assertForbidden();
+        $this->postJson("$shared/documents",[])->assertForbidden();
+        $this->withToken($token)->postJson("/api/v1/vehicles/$case/collaboration/invite",[
+            'email'=>$partner->email,'kind'=>'share','include_history'=>true,'allow_write'=>false,
+            'scopes'=>['documents_write'],'confirm_history'=>true,'confirm_permissions'=>true,
+        ])->assertUnprocessable();
+    }
+
     public function test_invitation_cannot_be_accepted_after_recipient_address_changes(): void
     {
         [$owner,$token]=$this->account();[$partner,$other]=$this->account();$case=$this->vehicle($token);

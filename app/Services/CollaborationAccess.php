@@ -38,7 +38,7 @@ final class CollaborationAccess
         return TenantDB::table('repasse_cases')->where('id', $id)->whereNull('admin_deleted_at')->firstOrFail();
     }
 
-    public function grant(Request $request, int $grantId, bool $write = false): object
+    public function grant(Request $request, int $grantId, bool $write = false, ?string $scope = null): object
     {
         $actor = $this->actor($request);
         $grant = DB::table('vehicle_access_grants as g')
@@ -53,7 +53,8 @@ final class CollaborationAccess
             ->select('g.*', 'v.title', 'v.status as vehicle_status')
             ->first();
         abort_unless($grant, 404);
-        if ($write && ! $grant->allow_write) abort(403);
+        if ($scope !== null) abort_unless(VehicleGrantScopes::allows($grant,$scope),403,'Permissão não concedida neste veículo.');
+        elseif ($write && ! VehicleGrantScopes::full($grant)) abort(403);
 
         return $grant;
     }

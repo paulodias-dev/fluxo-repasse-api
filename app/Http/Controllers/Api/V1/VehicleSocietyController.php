@@ -26,7 +26,8 @@ final class VehicleSocietyController extends Controller
     }
     private function eligible(object $v,int $id):bool{
         if($id===(int)$v->created_by)return true;
-        return DB::table('vehicle_access_grants as g')->join('users as u','u.id','=','g.recipient_id')->where('g.owner_tenant_id',$v->tenant_id)->where('g.vehicle_id',$v->id)->where('g.recipient_id',$id)->where('g.status','active')->whereNull('g.revoked_at')->where('g.include_history',true)->where('u.is_active',true)->whereNull('u.privacy_closed_at')->whereNotNull('u.email_verified_at')->exists();
+        $grant=DB::table('vehicle_access_grants as g')->join('users as u','u.id','=','g.recipient_id')->where('g.owner_tenant_id',$v->tenant_id)->where('g.vehicle_id',$v->id)->where('g.recipient_id',$id)->where('g.status','active')->whereNull('g.revoked_at')->where('g.include_history',true)->where('u.is_active',true)->whereNull('u.privacy_closed_at')->whereNotNull('u.email_verified_at')->select('g.*')->first();
+        return $grant && \App\Services\VehicleGrantScopes::allows($grant,'finance_read');
     }
     public function directory(Request $r):JsonResponse{
         $r->validate(['page'=>['sometimes','integer','min:1']]);
@@ -47,7 +48,7 @@ final class VehicleSocietyController extends Controller
             return ['id'=>(int)$a->id,'version'=>(int)$a->version,'state'=>$a->state,'mode'=>$a->mode,
                 'members'=>Society::members($a)->orderBy('user_id')->get(['user_id','share_bps','agreed_capital_cents','decision','decided_at'])];
         };
-        $eligible=$owner?DB::table('vehicle_access_grants as g')->join('users as u','u.id','=','g.recipient_id')->where('g.owner_tenant_id',$v->tenant_id)->where('g.vehicle_id',$v->id)->where('g.status','active')->whereNull('g.revoked_at')->where('g.include_history',true)->where('u.is_active',true)->whereNull('u.privacy_closed_at')->whereNotNull('u.email_verified_at')->get(['u.id','u.name']):[];
+        $eligible=$owner?DB::table('vehicle_access_grants as g')->join('users as u','u.id','=','g.recipient_id')->where('g.owner_tenant_id',$v->tenant_id)->where('g.vehicle_id',$v->id)->where('g.status','active')->whereNull('g.revoked_at')->where('g.include_history',true)->where('u.is_active',true)->whereNull('u.privacy_closed_at')->whereNotNull('u.email_verified_at')->get(['u.id','u.name','g.allow_write','g.scope_json'])->filter(fn($g)=>\App\Services\VehicleGrantScopes::allows($g,'finance_read'))->map(fn($g)=>['id'=>$g->id,'name'=>$g->name])->values():[];
         $result=$active?Society::recognizedResult($v):null;
         $activeMember=$active&&Society::members($active)->where('user_id',$u->id)->exists();
         $members=$active?Society::members($active)->pluck('share_bps','user_id')->map(fn($v)=>(int)$v)->all():[];
