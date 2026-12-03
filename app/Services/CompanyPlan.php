@@ -23,7 +23,7 @@ final class CompanyPlan
                     $q->orWhereIn('environment',DB::table('saas_gateways')->select('environment')->where('active',true)->where('environment','test'));
                     if (NativeStoreBilling::enabled()) $q->orWhere('environment','native_test');
                 }
-            })->where('paid_until','>',now())->orderByDesc('created_at')->orderByDesc('id');
+            })->where('paid_until','>',now())->whereNotIn('status',['superseded','conflict'])->orderByDesc('created_at')->orderByDesc('id');
     }
 
     public static function forTenant(int $tenant,bool $productionOnly=false): ?object

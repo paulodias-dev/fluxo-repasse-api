@@ -63,8 +63,8 @@ final class NativeStoreBilling
         },3);
     }
     private static function lockManager(Request $request,int $tenant): User {
-        $actor=AccountPrivacy::lockCurrentIdentity($request);
-        abort_unless((int)$actor->tenant_id===$tenant&&$actor->roles()->where('roles.tenant_id',$tenant)->where('slug','tenant_admin')->exists(),403);
+        $actor=WorkspaceBillingAuthority::lock($request);
+        abort_unless($tenant===\App\Support\TenantContext::requireId(),403);
         return $actor;
     }
     public function sync(int $tenant,string $channel,string $reference,?Request $request=null):array {
