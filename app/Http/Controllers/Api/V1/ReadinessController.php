@@ -42,6 +42,7 @@ final class ReadinessController extends Controller
                 if (! Schema::hasColumn('saas_subscriptions', $column)) return $this->response(false);
             }
             if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);
+            if (! Schema::hasColumn('workspace_member_invitations', 'reactivation_version')) return $this->response(false);
             return $this->response(true);
         } catch (Throwable) {
             // Não retornar exceção, nome do banco, hostname, SQL, variáveis de ambiente ou stack trace.
