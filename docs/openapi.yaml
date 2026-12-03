@@ -1635,13 +1635,30 @@ paths:
     get:
       tags: [Autenticação]
       summary: Listar convites pendentes destinados à própria identidade (piloto)
+      description: Cada ciclo tem ID próprio; rejoining identifica convite de retorno após revogação.
       security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: Convites pendentes }
+        '200':
+          description: Convites pendentes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        tenant_id: { type: integer }
+                        workspace_name: { type: string }
+                        expires_at: { type: string }
+                        rejoining: { type: boolean }
         '404': { description: Piloto indisponível }
     post:
       tags: [Autenticação]
-      summary: Solicitar convite por e-mail para identidade existente ou futura (piloto)
+      summary: Solicitar convite por e-mail para identidade existente, futura ou vínculo secundário revogado (piloto)
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -1664,9 +1681,9 @@ paths:
       parameters:
         - { name: invitation, in: path, required: true, schema: { type: integer } }
       responses:
-        '200': { description: Vínculo aceito; selecionar espaço separadamente }
+        '200': { description: Vínculo aceito ou reativado com papel colaborador; selecionar espaço separadamente }
         '404': { description: Convite ou piloto indisponível }
-        '409': { description: Vínculo existente }
+        '409': { description: Vínculo incompatível com a versão do convite }
   /auth/workspaces/invitations/{invitation}/decline:
     post:
       tags: [Autenticação]
