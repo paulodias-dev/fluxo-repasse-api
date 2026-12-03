@@ -1,0 +1,3 @@
+# Macro 23 — participantes no Veículo 360
+
+API aplica parties.manage antes de validar IDs na associação/desassociação; detalhes não expõem participantes sem permissão. party_management.visible/editable informa capacidade efetiva, considerando situação e acerto societário. is_supplier distingue fornecedor. Locks de cadastro impedem associação concorrente com desativação; atualização de vínculo usa a mesma ordem de locks da criação. React e Flutter exibem associação/desassociação com descrição, pesquisa paginada e contexto autenticado; sem criar sociedade, pagamento ou transferência. Regressões escritas para RBAC. Sem migration, sem rollout de produção. Testes/builds pendentes.

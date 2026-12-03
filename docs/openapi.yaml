@@ -2198,6 +2198,7 @@ paths:
     patch:
       tags: [Central operacional]
       summary: Atualizar ficha existente sem duplicação
+      description: A ficha retorna party_management (visible e editable) e participantes somente com parties.manage; is_supplier identifica fornecedor sem conceder direitos societários.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
