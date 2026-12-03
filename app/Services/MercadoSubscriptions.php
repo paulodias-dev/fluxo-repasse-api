@@ -76,13 +76,14 @@ final class MercadoSubscriptions
         self::reconcileInvoice($env,(string)$invoiceId);
     }
 
-    public static function reconcileInvoice(string $env,string $invoiceId,?string $expectedSubscription=null):void
+    public static function reconcileInvoice(string $env,string $invoiceId,?string $expectedSubscription=null,?string $expectedPayment=null):void
     {
         abort_unless(preg_match('/^[a-zA-Z0-9-]{1,128}$/D',$invoiceId),422);
         $invoice=self::call($env,'get','/authorized_payments/'.rawurlencode($invoiceId));
         $pid=$invoice['payment']['id'] ?? null;
         if (!$pid){abort_if($expectedSubscription!==null,422,'Cobrança não vinculada a pagamento.');return;}
         abort_unless(!empty($invoice['preapproval_id']),422);
+        abort_if($expectedPayment!==null && (string)$pid!==$expectedPayment,409,'Cobrança mudou de pagamento; revisão necessária.');
         DB::transaction(function () use ($env,$invoice,$pid,$invoiceId,$expectedSubscription) {
             $sub=DB::table('saas_subscriptions')->where('environment',$env)->where('channel','mercado_pago')
                 ->where('provider_id',$invoice['preapproval_id'])->lockForUpdate()->first();
@@ -107,7 +108,7 @@ final class MercadoSubscriptions
                 abort_unless(!empty($invoice['debit_date']),422);
                 $debit=CarbonImmutable::parse($invoice['debit_date'])->utc();
                 abort_if($debit->isFuture(),422,'Ciclo de cobrança futuro; aguarde confirmação do período.');
-                abort_if($cycle && !$cycle->equalTo($debit),409,'Data do ciclo divergente da cobrança já conciliada.');
+                abort_if($cycle && $cycle->toDateTimeString()!==$debit->toDateTimeString(),409,'Data do ciclo divergente da cobrança já conciliada.');
                 $cycle=$debit;
                 $until=$cycle->addMonthsNoOverflow($sub->billing_period==='annual'?12:1);
                 // For pre-migration records, do not silently extend a previously recorded cycle.
@@ -138,7 +139,7 @@ final class MercadoSubscriptions
             ->where(fn($q)=>$q->whereNull('c.reconcile_attempted_at')->orWhere('c.reconcile_attempted_at','<=',$cutoff))
             ->orderByRaw('CASE WHEN c.reconcile_attempted_at IS NULL THEN 0 ELSE 1 END')
             ->orderBy('c.reconcile_attempted_at')->orderBy('c.id')->limit($limit)
-            ->get(['c.id','c.invoice_id','c.subscription_id']);
+            ->get(['c.id','c.invoice_id','c.subscription_id','c.provider_id']);
         $result=['selected'=>$rows->count(),'checked'=>0,'failed'=>0,'skipped'=>0];
         foreach($rows as $row){
             // Atomic claim prevents concurrent scheduled/manual batches from repeatedly hitting the same invoice.
@@ -146,7 +147,7 @@ final class MercadoSubscriptions
                 ->where(fn($q)=>$q->whereNull('reconcile_attempted_at')->orWhere('reconcile_attempted_at','<=',$cutoff))
                 ->update(['reconcile_attempted_at'=>now()]);
             if(!$claimed){$result['skipped']++;continue;}
-            try{self::reconcileInvoice($env,$row->invoice_id,$row->subscription_id);$result['checked']++;}
+            try{self::reconcileInvoice($env,$row->invoice_id,$row->subscription_id,$row->provider_id);$result['checked']++;}
             catch(\Throwable){$result['failed']++;}
         }
         return $result;
