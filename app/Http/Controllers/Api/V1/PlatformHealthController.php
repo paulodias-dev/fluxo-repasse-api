@@ -86,7 +86,7 @@ final class PlatformHealthController extends Controller
         $native=$this->check(function():array {
             if(!\App\Services\NativeStoreBilling::enabled())return ['status'=>'not_monitored','enabled'=>false];
             $q=DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext');
-            return ['status'=>'observed','enabled'=>true,'contracts'=>(clone $q)->count(),'failed'=>(clone $q)->where('native_reconcile_outcome','failed')->count(),'claimed'=>(clone $q)->where('native_reconcile_outcome','claimed')->where('native_reconcile_attempted_at','>',now()->subMinutes(15))->count(),'last_attempt'=>(clone $q)->max('native_reconcile_attempted_at')];
+            return ['status'=>'observed','enabled'=>true,'contracts'=>(clone $q)->count(),'unresolved_intents'=>DB::table('tenants')->whereNotNull('store_checkout_snapshot')->count(),'expired_intents'=>DB::table('tenants')->whereNotNull('store_checkout_snapshot')->where(fn($q)=>$q->whereNull('store_checkout_until')->orWhere('store_checkout_until','<=',now()))->count(),'failed'=>(clone $q)->where('native_reconcile_outcome','failed')->count(),'claimed'=>(clone $q)->where('native_reconcile_outcome','claimed')->where('native_reconcile_attempted_at','>',now()->subMinutes(15))->count(),'last_attempt'=>(clone $q)->max('native_reconcile_attempted_at')];
         });
         $integrity = $this->check(fn (): array => app(\App\Services\MvpIntegrity::class)->inspect());
         $alerts = [];

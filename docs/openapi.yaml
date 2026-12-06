@@ -5623,7 +5623,8 @@ paths:
         '403': {description: Espaço ou perfil não autorizado}
   /billing/native/prepare:
     post:
-      summary: Reservar contratação sandbox e emitir identificador opaco do espaço
+      summary: Reservar oferta nativa sandbox e fixar condições comerciais
+      description: A reserva expira em 30 minutos; a intenção permanece até confirmação pelo provedor. offer_digest e expected_contract_cents vinculam a oferta exibida. Nenhuma compra real é autorizada.
       security: [{BearerAuth: []}]
       requestBody:
         required: true
@@ -5635,10 +5636,14 @@ paths:
               properties:
                 channel: {type: string, enum: [apple, google_play]}
                 product_id: {type: string, maxLength: 120}
+                expected_contract_cents: {type: integer, minimum: 1}
+                offer_digest: {type: string, minLength: 64, maxLength: 64}
       responses:
-        '200': {description: Reserva confirmada em ambiente native_test}
-        '409': {description: Contratação ou reserva conflitante}
+        '200': {description: Intenção registrada com condições de referência}
+        '403': {description: Acesso não autorizado}
+        '409': {description: Condições alteradas ou intenção não conciliada}
         '503': {description: Sandbox indisponível}
+
   /billing/native/verify:
     post:
       summary: Validar ou restaurar compra consultando diretamente a loja sandbox

@@ -21,6 +21,9 @@ final class NativeStoreBilling
     public static function reservationActive(int $tenant):bool {
         return self::enabled()&&DB::table('tenants')->where('id',$tenant)->where('store_checkout_until','>',now())->exists();
     }
+    public static function unresolvedIntent(int $tenant):bool {
+        return self::enabled()&&DB::table('tenants')->where('id',$tenant)->whereNotNull('store_checkout_snapshot')->exists();
+    }
     public static function hasOpen(int $tenant):bool {
         return self::enabled()&&DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('environment','native_test')->where(fn($q)=>$q->where('paid_until','>',now())->orWhereIn('status',['pending','active','paused','conflict']))->exists();
     }
@@ -29,7 +32,22 @@ final class NativeStoreBilling
             $m=$v[$prefix.'_monthly_sku']??null;$a=$v[$prefix.'_annual_sku']??null;
             if($m&&$a&&$m===$a)throw ValidationException::withMessages([$prefix.'_annual_sku'=>'Use um produto distinto por periodicidade.']);
             foreach([$m,$a] as $sku)if($sku&&DB::table('saas_plans')->when($id,fn($q)=>$q->where('id','!=',$id))->where(fn($q)=>$q->where($prefix.'_monthly_sku',$sku)->orWhere($prefix.'_annual_sku',$sku))->exists())throw ValidationException::withMessages([$prefix.'_monthly_sku'=>'Produto já associado a outro plano.']);
-            foreach([$m,$a] as $sku)if($sku&&DB::table('saas_subscriptions')->where('channel',$prefix==='google'?'google_play':'apple')->where('store_product_id',$sku)->when($id,fn($q)=>$q->where('plan_id','!=',$id))->exists())throw ValidationException::withMessages([$prefix.'_monthly_sku'=>'Produto pertence ao histórico de outro plano.']);
+            foreach(['monthly','annual'] as $period){
+                $sku=$v[$prefix.'_'.$period.'_sku']??null;
+                if(!$sku)continue;
+                $base=$prefix==='google'?($v['google_'.$period.'_base_plan']??null):null;
+                $channel=$prefix==='google'?'google_play':'apple';
+                $historical=DB::table('saas_subscriptions')->where('channel',$channel)->where('store_product_id',$sku)
+                    ->where(fn($q)=>$q->where('plan_id','!=',$id??0)->orWhere('billing_period','!=',$period)
+                        ->orWhere(fn($r)=>$base===null?$r->whereNotNull('store_base_plan'):$r->whereNull('store_base_plan')->orWhere('store_base_plan','!=',$base)))->exists();
+                if($historical)throw ValidationException::withMessages([$prefix.'_'.$period.'_sku'=>'Produto pertence a outro contrato histórico, ciclo ou plano-base.']);
+                // Pending intentions also own the product mapping until provider verification.
+                $pending=DB::table('tenants')->whereNotNull('store_checkout_snapshot')
+                    ->where('store_checkout_snapshot->channel',$channel)->where('store_checkout_snapshot->product_id',$sku)
+                    ->where(fn($q)=>$q->where('store_checkout_snapshot->plan_id','!=',$id??0)->orWhere('store_checkout_snapshot->period','!=',$period)
+                        ->when($base!==null,fn($r)=>$r->orWhere('store_checkout_snapshot->base_plan','!=',$base)))->exists();
+                if($pending)throw ValidationException::withMessages([$prefix.'_'.$period.'_sku'=>'Produto vinculado a uma intenção de compra pendente.']);
+            }
             if(($m||$a)&&empty($v['monthly_cents']))throw ValidationException::withMessages(['monthly_cents'=>'Produto nativo exige plano pago.']);
             if($a&&empty($v['annual_cents']))throw ValidationException::withMessages(['annual_cents'=>'Defina o valor anual para o produto.']);
         }
@@ -41,7 +59,11 @@ final class NativeStoreBilling
         foreach(DB::table('saas_plans')->where('available',true)->where('monthly_cents','>',0)->get() as $p)foreach(['monthly','annual'] as $period){
             $sku=$p->{$prefix.'_'.$period.'_sku'};$base=$prefix==='google'?$p->{'google_'.$period.'_base_plan'}:null;
             $price=$period==='annual'?$p->annual_cents:$p->monthly_cents;
-            if($sku&&$price&&($prefix!=='google'||$base))$out[]=['plan_id'=>$p->id,'name'=>$p->name,'period'=>$period,'product_id'=>$sku,'base_plan'=>$base,'contract_cents'=>(int)$price,'vehicle_limit'=>$p->vehicle_limit,'photo_limit'=>$p->photo_limit];
+            if($sku&&$price&&($prefix!=='google'||$base)){
+                $offer=['plan_id'=>(int)$p->id,'name'=>$p->name,'period'=>$period,'product_id'=>$sku,'base_plan'=>$base,'contract_cents'=>(int)$price,'vehicle_limit'=>$p->vehicle_limit===null?null:(int)$p->vehicle_limit,'photo_limit'=>$p->photo_limit===null?null:(int)$p->photo_limit];
+                $offer['offer_digest']=hash('sha256',json_encode($offer,JSON_THROW_ON_ERROR));
+                $out[]=$offer;
+            }
         }
         return $out;
     }
@@ -49,9 +71,9 @@ final class NativeStoreBilling
         return DB::table('saas_subscriptions')->where('tenant_id',$tenant)->whereIn('environment',['production','test'])
             ->where(fn($q)=>$q->where('paid_until','>',now())->orWhereNotIn('status',['cancelled','expired']))->exists();
     }
-    public function prepare(Request $request,int $tenant,string $channel,string $sku,?int $expectedCents=null):array {
+    public function prepare(Request $request,int $tenant,string $channel,string $sku,?int $expectedCents=null,?string $digest=null):array {
         abort_unless(self::enabled()&&NativeStoreVerifier::configured($channel),503);
-        return DB::transaction(function()use($request,$tenant,$channel,$sku,$expectedCents){
+        return DB::transaction(function()use($request,$tenant,$channel,$sku,$expectedCents,$digest){
             self::lockManager($request,$tenant);
             $row=DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             abort_unless(DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'),503);
@@ -62,6 +84,7 @@ final class NativeStoreBilling
             $offer=collect(self::offers($channel))->firstWhere('product_id',$sku);
             abort_unless($offer,422,'Produto indisponível.');
             abort_if($expectedCents!==null&&$expectedCents!==$offer['contract_cents'],409,'Condições alteradas. Atualize o catálogo.');
+            abort_if($digest!==null&&!hash_equals($offer['offer_digest'],$digest),409,'Condições alteradas. Atualize o catálogo.');
             $snapshot=['channel'=>$channel]+$offer;
             // An expired local lease does not prove that the store did not charge.
             // Only retry the identical offer until a verified purchase resolves it.
@@ -69,8 +92,16 @@ final class NativeStoreBilling
             abort_if($prior!==null&&$prior!==$snapshot,409,'Existe uma intenção anterior não conciliada. Restaure compras ou consulte suporte.');
             $account=$row->store_account_token??(string)Str::uuid();
             DB::table('tenants')->where('id',$tenant)->update(['store_account_token'=>$account,'store_checkout_until'=>now()->addMinutes(30),'store_checkout_channel'=>$channel,'store_checkout_snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR)]);
-            return ['account_token'=>$account,'product_id'=>$sku,'environment'=>'native_test','contract_cents'=>$offer['contract_cents'],'period'=>$offer['period'],'base_plan'=>$offer['base_plan']];
+            return ['account_token'=>$account,'product_id'=>$sku,'environment'=>'native_test','contract_cents'=>$offer['contract_cents'],'period'=>$offer['period'],'base_plan'=>$offer['base_plan'],'offer_digest'=>$offer['offer_digest']];
         },3);
+    }
+    public static function catalogFor(int $tenant,string $channel):array {
+        $row=DB::table('tenants')->where('id',$tenant)->firstOrFail();
+        $prior=self::checkoutSnapshot($row);$offers=self::offers($channel);
+        if($prior!==null)$offers=array_values(array_filter($offers,fn($offer)=>$prior===['channel'=>$channel]+$offer));
+        $reserved=self::reservationActive($tenant);
+        return ['offers'=>$offers,'checkout_state'=>$reserved?'reserved':($prior!==null?(count($offers)?'retry_same_offer':'restore_required'):'idle'),
+            'can_prepare'=>!$reserved&&count($offers)>0&&!self::hasOpen($tenant)&&!self::webConflict($tenant)&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))];
     }
     private static function checkoutSnapshot(object $tenant):?array {
         if(($tenant->store_checkout_snapshot??null)===null)return null;

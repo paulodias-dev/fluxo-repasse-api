@@ -163,6 +163,12 @@ final class PlatformBillingTest extends TestCase
         $snapshot=collect(\App\Services\NativeStoreBilling::offers('google_play'))->firstWhere('product_id','qa.monthly');
         DB::table('tenants')->where('id',$tenant->id)->update(['store_checkout_snapshot'=>json_encode(['channel'=>'google_play']+$snapshot,JSON_THROW_ON_ERROR),'store_checkout_channel'=>'google_play','store_checkout_until'=>now()->addMinutes(30)]);
         DB::table('saas_plans')->where('id',$plan)->update(['monthly_cents'=>9990,'vehicle_limit'=>99]);
+        $this->assertTrue(\App\Services\NativeStoreBilling::unresolvedIntent($tenant->id));
+        $this->assertSame('reserved',\App\Services\NativeStoreBilling::catalogFor($tenant->id,'google_play')['checkout_state']);
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_checkout_until'=>now()->subMinute()]);
+        $this->assertSame('restore_required',\App\Services\NativeStoreBilling::catalogFor($tenant->id,'google_play')['checkout_state']);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('native_checkout_pending',true)->assertJsonPath('native_checkout_restore_required',true);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertConflict();
         $reference='qa-purchase-token';
         $verified=['account'=>$account,'product'=>'qa.monthly','base_plan'=>'monthly','reference'=>$reference,'key'=>hash('sha256','google:'.$reference),
             'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>null];
