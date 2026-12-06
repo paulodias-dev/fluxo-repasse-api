@@ -71,6 +71,7 @@ final class SaasDemoSeeder extends Seeder
                 if ($admin->wasRecentlyCreated) {
                     $createdUsers = true;
                 }
+                if ((int) $admin->tenant_id !== (int) $tenant->id) throw new \RuntimeException('Conta DEMO já vinculada a outro espaço.');
                 $admin->roles()->syncWithoutDetaching([$adminRole->id]);
 
                 $user = User::query()->firstOrCreate(
@@ -86,6 +87,7 @@ final class SaasDemoSeeder extends Seeder
                 if ($user->wasRecentlyCreated) {
                     $createdUsers = true;
                 }
+                if ((int) $user->tenant_id !== (int) $tenant->id) throw new \RuntimeException('Conta DEMO já vinculada a outro espaço.');
                 $user->roles()->syncWithoutDetaching([$userRole->id]);
 
                 $this->populateTenant((int) $tenant->id, $company['label'], $admin, $user);

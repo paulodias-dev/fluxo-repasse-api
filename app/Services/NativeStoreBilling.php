@@ -45,7 +45,7 @@ final class NativeStoreBilling
                 $pending=DB::table('tenants')->whereNotNull('store_checkout_snapshot')
                     ->where('store_checkout_snapshot->channel',$channel)->where('store_checkout_snapshot->product_id',$sku)
                     ->where(fn($q)=>$q->where('store_checkout_snapshot->plan_id','!=',$id??0)->orWhere('store_checkout_snapshot->period','!=',$period)
-                        ->when($base!==null,fn($r)=>$r->orWhere('store_checkout_snapshot->base_plan','!=',$base)))->exists();
+                        ->when($base!==null,fn($r)=>$r->orWhereNull('store_checkout_snapshot->base_plan')->orWhere('store_checkout_snapshot->base_plan','!=',$base),fn($r)=>$r->orWhereNotNull('store_checkout_snapshot->base_plan')))->exists();
                 if($pending)throw ValidationException::withMessages([$prefix.'_'.$period.'_sku'=>'Produto vinculado a uma intenção de compra pendente.']);
                 $archived=DB::table('native_checkout_recoveries')->where('status','archived')->where('channel',$channel)->where('product_id',$sku)
                     ->where(fn($q)=>$q->where('plan_id','!=',$id??0)->orWhere('period','!=',$period)
@@ -94,7 +94,7 @@ final class NativeStoreBilling
             // Only retry the identical offer until a verified purchase resolves it.
             abort_if(NativeCheckoutRecovery::pending($row)!==null,409,'Recuperação solicitada. Restaure compras ou aguarde a revisão.');
             $prior=self::checkoutSnapshot($row);
-            abort_if($prior!==null&&$prior!==$snapshot,409,'Existe uma intenção anterior não conciliada. Restaure compras ou consulte suporte.');
+            abort_if($prior!==null&&!self::sameSnapshot($prior,$snapshot),409,'Existe uma intenção anterior não conciliada. Restaure compras ou consulte suporte.');
             $account=$row->store_account_token??(string)Str::uuid();
             DB::table('tenants')->where('id',$tenant)->update(['store_account_token'=>$account,'store_checkout_until'=>now()->addMinutes(30),'store_checkout_channel'=>$channel,'store_checkout_snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR)]);
             return ['account_token'=>$account,'product_id'=>$sku,'environment'=>'native_test','contract_cents'=>$offer['contract_cents'],'period'=>$offer['period'],'base_plan'=>$offer['base_plan'],'offer_digest'=>$offer['offer_digest']];
@@ -103,11 +103,16 @@ final class NativeStoreBilling
     public static function catalogFor(int $tenant,string $channel):array {
         $row=DB::table('tenants')->where('id',$tenant)->firstOrFail();
         $prior=self::checkoutSnapshot($row);$offers=self::offers($channel);
-        if($prior!==null)$offers=array_values(array_filter($offers,fn($offer)=>$prior===['channel'=>$channel]+$offer));
+        if($prior!==null)$offers=array_values(array_filter($offers,fn($offer)=>self::sameSnapshot($prior,['channel'=>$channel]+$offer)));
         $reserved=self::reservationActive($tenant);
         $recovery=NativeCheckoutRecovery::current($tenant);
         return ['offers'=>$offers,'checkout_state'=>$reserved?'reserved':($prior!==null?(count($offers)?'retry_same_offer':'restore_required'):'idle'),
             'recovery'=>$recovery,'can_prepare'=>$recovery===null&&!$reserved&&count($offers)>0&&!self::hasOpen($tenant)&&!self::webConflict($tenant)&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))];
+    }
+    // MySQL JSON normalizes object key order. Preserve strict values and digest, not serialization order.
+    public static function sameSnapshot(array $left,array $right):bool {
+        ksort($left,SORT_STRING);ksort($right,SORT_STRING);
+        return $left===$right;
     }
     public static function checkoutSnapshot(object $tenant):?array {
         if(($tenant->store_checkout_snapshot??null)===null)return null;

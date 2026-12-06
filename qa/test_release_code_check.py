@@ -16,7 +16,23 @@ class ReleaseContractTest(unittest.TestCase):
 
     def test_lock_requires_both_store_packages(self):
         self.assertFalse(module.native_lock_ok("  in_app_purchase:\n    version: 3.0"))
-        self.assertTrue(module.native_lock_ok("  in_app_purchase:\n    version: 3.0\n  in_app_purchase_android:\n    version: 0.5"))
+        sample = "packages:\n" + "".join(
+            f"  {name}:\n    description:\n      sha256: {'a'*64}\n    source: hosted\n    version: 3.0.0\n"
+            for name in module.NATIVE_PACKAGES)
+        self.assertTrue(module.native_lock_ok(sample))
+        self.assertFalse(module.native_lock_ok(sample.replace("a"*64, "bad", 1)))
+        self.assertFalse(module.native_lock_ok(sample.replace("in_app_purchase_storekit", "unknown_package")))
+
+    def test_qa_environment_drops_inherited_credentials(self):
+        env = module.isolated_api_env({"PATH": "/bin", "APP_KEY": "production",
+                                      "JWT_SECRET": "production", "DB_PASSWORD": "secret",
+                                      "NATIVE_STORE_SANDBOX_ENABLED": "true", "AWS_SECRET_ACCESS_KEY": "secret"})
+        self.assertNotIn("DB_PASSWORD", env)
+        self.assertNotIn("AWS_SECRET_ACCESS_KEY", env)
+        self.assertNotEqual(env["APP_KEY"], "production")
+        self.assertNotEqual(env["JWT_SECRET"], "production")
+        self.assertEqual(env["DB_DATABASE"], ":memory:")
+        self.assertEqual(env["NATIVE_STORE_SANDBOX_ENABLED"], "false")
 
     def test_missing_repository_never_ready(self):
         with tempfile.TemporaryDirectory() as root:
