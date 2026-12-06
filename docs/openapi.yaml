@@ -5612,6 +5612,53 @@ paths:
   /societies/{vehicle}/closeout: {"post":{"summary":"Propor acerto final externo com snapshot","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expected_sha256":{"type":"string"},"reason":{"type":"string","minLength":5,"maxLength":500},"request_key":{"type":"string","format":"uuid"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["expected_sha256","reason","request_key","external_settlement_acknowledged"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout/{closeout}/respond: {"post":{"summary":"Confirmar ou recusar acerto externo","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}},{"name":"closeout","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"accept":{"type":"boolean"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["accept"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout/{closeout}/reopen: {"post":{"summary":"Solicitar ou responder reabertura consensual","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}},{"name":"closeout","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"accept":{"type":"boolean"},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["accept"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
+  /billing/native/notifications/apple:
+    post:
+      summary: Receber evento Apple V2 exclusivamente sandbox
+      description: Autenticado por assinatura JWS e cadeia Apple; grava sinal idempotente para consulta ao provedor.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedPayload]
+              properties:
+                signedPayload: {type: string, maxLength: 50000, writeOnly: true}
+      responses:
+        '204': {description: Evento registrado ou repetido}
+        '401': {description: Assinatura inválida}
+        '422': {description: Payload inválido}
+        '503': {description: Sandbox indisponível}
+  /billing/native/notifications/google-play:
+    post:
+      summary: Receber evento autenticado Pub/Sub Google Play
+      description: JWT OIDC de serviço, emissor, audience, subject, email e assinatura de push configurados. Consulta posterior ao provedor, sem confiança no estado do evento.
+      security: []
+      parameters:
+        - {in: header, name: Authorization, required: true, schema: {type: string, format: password}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, subscription]
+              properties:
+                subscription: {type: string}
+                message:
+                  type: object
+                  required: [messageId, data]
+                  properties:
+                    messageId: {type: string}
+                    data: {type: string, format: byte, writeOnly: true}
+      responses:
+        '204': {description: Evento registrado ou repetido}
+        '401': {description: JWT inválido}
+        '403': {description: Assinatura Pub/Sub divergente}
+        '422': {description: Payload inválido}
+        '503': {description: Sandbox indisponível}
   /billing/native/catalog:
     get:
       summary: Catálogo sandbox do canal autorizado

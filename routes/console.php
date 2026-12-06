@@ -544,3 +544,10 @@ Artisan::command('repasse:mvp:integrity {--strict : Retornar falha quando houver
     }
     return $this->option('strict') && $result['violations']>0?Command::FAILURE:Command::SUCCESS;
 })->purpose('Diagnóstico agregado de integridade dos dados do MVP sem reparação automática');
+
+Artisan::command('repasse:billing:native-events {--limit=25}',function():int {
+    $result=app(\App\Services\NativeStoreEvents::class)->drain((int)$this->option('limit'));
+    $this->line(json_encode($result,JSON_THROW_ON_ERROR));
+    return $result['dead']>0?Command::FAILURE:Command::SUCCESS;
+});
+\Illuminate\Support\Facades\Schedule::command('repasse:billing:native-events')->everyMinute()->withoutOverlapping(10)->when(fn()=>\App\Services\NativeStoreNotificationAuth::enabled());

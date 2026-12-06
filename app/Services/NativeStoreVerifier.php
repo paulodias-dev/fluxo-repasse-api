@@ -93,11 +93,30 @@ class NativeStoreVerifier
             $certs[]="-----BEGIN CERTIFICATE-----\n".chunk_split($cert,64,"\n")."-----END CERTIFICATE-----\n";
         }
         $root=file_get_contents(config('services.native_store.apple_root_path'));
-        abort_unless(openssl_x509_fingerprint($certs[2],'sha256')===openssl_x509_fingerprint($root,'sha256'),502,'Raiz Apple inválida.');
+        $fingerprint=openssl_x509_fingerprint($certs[2],'sha256');
+        abort_unless(is_string($fingerprint)&&$fingerprint===openssl_x509_fingerprint($root,'sha256'),502,'Raiz Apple inválida.');
+        $leaf=openssl_x509_parse($certs[0]);$intermediate=openssl_x509_parse($certs[1]);
+        abort_unless(isset($leaf['extensions']['1.2.840.113635.100.6.11.1'],$intermediate['extensions']['1.2.840.113635.100.6.2.1'])&&str_contains($intermediate['extensions']['basicConstraints']??'','CA:TRUE'),502,'Certificado Apple sem finalidade de assinatura.');
         foreach($certs as $cert){$info=openssl_x509_parse($cert);abort_unless($info&&$info['validFrom_time_t']<=time()&&$info['validTo_time_t']>=time(),502,'Certificado Apple vencido.');}
         abort_unless(openssl_x509_verify($certs[0],openssl_pkey_get_public($certs[1]))===1&&openssl_x509_verify($certs[1],openssl_pkey_get_public($root))===1,502,'Cadeia Apple inválida.');
         abort_unless(openssl_verify($h.'.'.$p,self::rawToDer(self::decode($sig)),openssl_pkey_get_public($certs[0]),OPENSSL_ALGO_SHA256)===1,502,'Assinatura Apple inválida.');
         $data=json_decode(self::decode($p),true,16,JSON_THROW_ON_ERROR);abort_unless(is_array($data),502);return $data;
+    }
+    public function decodeNotification(string $signed): array {
+        $data=$this->appleClaims($signed);
+        $id=$data['notificationUUID']??null;
+        abort_unless(is_string($id)&&preg_match('/^[a-fA-F0-9-]{36}$/D',$id)&&($data['version']??null)==='2.0',422);
+        $body=$data['data']??null;
+        // TEST or non-transaction messages never confer rights.
+        if(($data['notificationType']??null)==='TEST')return ['id'=>strtolower($id),'reference'=>null];
+        abort_unless(is_array($body)&&($body['bundleId']??null)===config('services.native_store.apple_bundle')&&($body['environment']??null)==='Sandbox',422);
+        if(!isset($body['signedTransactionInfo']))return ['id'=>strtolower($id),'reference'=>null];
+        $tx=$this->appleClaims($body['signedTransactionInfo']);
+        abort_unless(($tx['bundleId']??null)===config('services.native_store.apple_bundle')&&($tx['environment']??null)==='Sandbox',422);
+        if(($tx['type']??null)!=='Auto-Renewable Subscription')return ['id'=>strtolower($id),'reference'=>null];
+        $reference=$tx['originalTransactionId']??null;
+        abort_unless(is_string($reference)&&preg_match('/^[0-9]{1,32}$/D',$reference),422);
+        return ['id'=>strtolower($id),'reference'=>$reference];
     }
     private function apple(string $reference,bool $resolved=false):array {
         $c=config('services.native_store');$now=time();
