@@ -47,6 +47,10 @@ final class NativeStoreBilling
                     ->where(fn($q)=>$q->where('store_checkout_snapshot->plan_id','!=',$id??0)->orWhere('store_checkout_snapshot->period','!=',$period)
                         ->when($base!==null,fn($r)=>$r->orWhere('store_checkout_snapshot->base_plan','!=',$base)))->exists();
                 if($pending)throw ValidationException::withMessages([$prefix.'_'.$period.'_sku'=>'Produto vinculado a uma intenção de compra pendente.']);
+                $archived=DB::table('native_checkout_recoveries')->where('status','archived')->where('channel',$channel)->where('product_id',$sku)
+                    ->where(fn($q)=>$q->where('plan_id','!=',$id??0)->orWhere('period','!=',$period)
+                        ->orWhere(fn($r)=>$base===null?$r->whereNotNull('base_plan'):$r->whereNull('base_plan')->orWhere('base_plan','!=',$base)))->exists();
+                if($archived)throw ValidationException::withMessages([$prefix.'_'.$period.'_sku'=>'Produto pertence a uma intenção arquivada. Preserve o contrato histórico.']);
             }
             if(($m||$a)&&empty($v['monthly_cents']))throw ValidationException::withMessages(['monthly_cents'=>'Produto nativo exige plano pago.']);
             if($a&&empty($v['annual_cents']))throw ValidationException::withMessages(['annual_cents'=>'Defina o valor anual para o produto.']);
@@ -88,6 +92,7 @@ final class NativeStoreBilling
             $snapshot=['channel'=>$channel]+$offer;
             // An expired local lease does not prove that the store did not charge.
             // Only retry the identical offer until a verified purchase resolves it.
+            abort_if(NativeCheckoutRecovery::pending($row)!==null,409,'Recuperação solicitada. Restaure compras ou aguarde a revisão.');
             $prior=self::checkoutSnapshot($row);
             abort_if($prior!==null&&$prior!==$snapshot,409,'Existe uma intenção anterior não conciliada. Restaure compras ou consulte suporte.');
             $account=$row->store_account_token??(string)Str::uuid();
@@ -100,10 +105,11 @@ final class NativeStoreBilling
         $prior=self::checkoutSnapshot($row);$offers=self::offers($channel);
         if($prior!==null)$offers=array_values(array_filter($offers,fn($offer)=>$prior===['channel'=>$channel]+$offer));
         $reserved=self::reservationActive($tenant);
+        $recovery=NativeCheckoutRecovery::current($tenant);
         return ['offers'=>$offers,'checkout_state'=>$reserved?'reserved':($prior!==null?(count($offers)?'retry_same_offer':'restore_required'):'idle'),
-            'can_prepare'=>!$reserved&&count($offers)>0&&!self::hasOpen($tenant)&&!self::webConflict($tenant)&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))];
+            'recovery'=>$recovery,'can_prepare'=>$recovery===null&&!$reserved&&count($offers)>0&&!self::hasOpen($tenant)&&!self::webConflict($tenant)&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))];
     }
-    private static function checkoutSnapshot(object $tenant):?array {
+    public static function checkoutSnapshot(object $tenant):?array {
         if(($tenant->store_checkout_snapshot??null)===null)return null;
         $data=json_decode($tenant->store_checkout_snapshot,true,16,JSON_THROW_ON_ERROR);
         abort_unless(is_array($data)&&isset($data['channel'],$data['product_id'],$data['plan_id'],$data['period'],$data['contract_cents'],$data['name'])&&array_key_exists('base_plan',$data)&&array_key_exists('vehicle_limit',$data)&&array_key_exists('photo_limit',$data),409,'Intenção de loja inválida. Procure suporte.');
@@ -119,14 +125,16 @@ final class NativeStoreBilling
         return DB::transaction(function()use($tenant,$channel,$reference,$request){
             $actor=$request?self::lockManager($request,$tenant):null;
             $row=DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
-            abort_unless($row->store_account_token,422,'Compra sem vínculo anterior com este espaço.');
+            abort_unless($row->store_account_token || DB::table('native_checkout_recoveries')->where('tenant_id',$tenant)->where('status','archived')->exists(),422,'Compra sem vínculo anterior com este espaço.');
             // A replaced Google token must never resurrect rights, even if the provider is temporarily unavailable.
             if($channel==='google_play'){
                 $retired=DB::table('saas_subscriptions')->where('environment','native_test')->where('provider_id',hash('sha256','google:'.$reference))->whereNotNull('superseded_by_subscription_id')->lockForUpdate()->first();
                 if($retired){abort_unless((int)$retired->tenant_id===$tenant,403);return ['id'=>$retired->id,'status'=>'superseded','paid_until'=>null,'complete_purchase'=>false,'environment'=>'native_test'];}
             }
             $v=$this->verifier->verify($channel,$reference);
-            abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($v['account'])),403,'Compra pertence a outro espaço.');
+            $currentAccount=$row->store_account_token && hash_equals(strtolower($row->store_account_token),strtolower($v['account']));
+            $archived=$currentAccount?null:NativeCheckoutRecovery::archived($tenant,$v['account']);
+            abort_unless($currentAccount||$archived,403,'Compra pertence a outro espaço.');
             $existing=DB::table('saas_subscriptions')->where('environment','native_test')->where('provider_id',$v['key'])->lockForUpdate()->first();
             abort_if($existing&&(int)$existing->tenant_id!==$tenant,403);
             $predecessor=null;
@@ -139,7 +147,7 @@ final class NativeStoreBilling
                 // Pending replacement is recorded without retiring previous rights. Reconciliation can retry it.
                 if($v['paid_until'] && !$predecessor->superseded_by_subscription_id){
                     $old=$this->verifier->verify('google_play',$v['linked_reference']);
-                    abort_unless(hash_equals(strtolower($row->store_account_token),strtolower($old['account'])) &&
+                    abort_unless(( ($row->store_account_token && hash_equals(strtolower($row->store_account_token),strtolower($old['account']))) || NativeCheckoutRecovery::archived($tenant,$old['account'])!==null ) &&
                         $old['key']===$predecessor->provider_id && $old['product']===$predecessor->store_product_id &&
                         $old['base_plan']===$predecessor->store_base_plan,409,'Vínculo anterior divergente.');
                     abort_unless($old['paid_until']===null && $old['status']==='expired',409,'O término do contrato anterior ainda não foi confirmado.');
@@ -150,7 +158,7 @@ final class NativeStoreBilling
                 ->when($predecessor,fn($q)=>$q->where('id','!=',$predecessor->id));
             // A pending/conflicting attempt cannot revoke the incumbent paid contract.
             $incumbent=$existing && $existing->paid_until && $existing->paid_until>now()->toDateTimeString() && $existing->status!=='conflict';
-            $conflict=!$incumbent && (self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
+            $conflict=!$incumbent && (($archived && self::checkoutSnapshot($row)!==null)||self::webConflict($tenant)||(clone $other)->where(function($q)use($incumbent,$existing){
                 $q->where('paid_until','>',now());
                 if(!$incumbent && !$existing) $q->orWhereIn('status',['pending','active','paused','conflict']);
                 elseif(!$incumbent) $q->orWhereIn('status',['pending','active','paused']);
@@ -161,7 +169,7 @@ final class NativeStoreBilling
                 // Reconciliation may revoke or shorten rights; no monotonic extension from stale callbacks.
 
             }else{
-                $snapshot=self::checkoutSnapshot($row);
+                $snapshot=$archived?json_decode($archived->snapshot,true,16,JSON_THROW_ON_ERROR):self::checkoutSnapshot($row);
                 if($snapshot!==null){
                     abort_unless($snapshot['channel']===$channel&&$snapshot['product_id']===$v['product']&&$snapshot['base_plan']===$v['base_plan'],409,'Compra diverge da intenção registrada.');
                     $offer=$snapshot;
@@ -194,9 +202,10 @@ final class NativeStoreBilling
             }
             // Restoring an existing contract must not consume a different pending purchase.
             $snapshot=self::checkoutSnapshot($row);
-            if(!$existing&&$snapshot!==null&&$snapshot['channel']===$channel&&$snapshot['product_id']===$v['product']&&$snapshot['base_plan']===$v['base_plan']){
+            if(!$archived&&!$existing&&$snapshot!==null&&$snapshot['channel']===$channel&&$snapshot['product_id']===$v['product']&&$snapshot['base_plan']===$v['base_plan']){
+                NativeCheckoutRecovery::markReconciled($row);
                 DB::table('tenants')->where('id',$tenant)->update(['store_checkout_until'=>null,'store_checkout_channel'=>null,'store_checkout_snapshot'=>null]);
-            }elseif($snapshot===null){
+            }elseif(!$archived&&$snapshot===null){
                 DB::table('tenants')->where('id',$tenant)->where('store_checkout_channel',$channel)->update(['store_checkout_until'=>null,'store_checkout_channel'=>null]);
             }
             return ['id'=>$id,'status'=>$status,'paid_until'=>$until?->toIso8601String(),'complete_purchase'=>!$conflict&&$until!==null,'environment'=>'native_test'];
