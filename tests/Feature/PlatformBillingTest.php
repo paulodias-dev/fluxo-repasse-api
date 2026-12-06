@@ -199,6 +199,66 @@ final class PlatformBillingTest extends TestCase
         $this->postJson($url,$payload)->assertStatus(503);
     }
 
+    public function test_abandoned_native_intent_recovery_is_scoped_audited_and_late_receipt_keeps_snapshot(): void
+    {
+        $tenant=$this->company();
+        $owner=User::where('email','billing@example.invalid')->firstOrFail();
+        config()->set('services.native_store.sandbox_enabled',true);
+        $account=(string)Str::uuid();
+        $plan=DB::table('saas_plans')->insertGetId(['name'=>'Recuperação','monthly_cents'=>1990,'vehicle_limit'=>7,'google_monthly_sku'=>'qa.recovery','google_monthly_base_plan'=>'monthly']);
+        $snapshot=collect(\App\Services\NativeStoreBilling::offers('google_play'))->firstWhere('product_id','qa.recovery');
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$account,'store_checkout_snapshot'=>json_encode(['channel'=>'google_play']+$snapshot,JSON_THROW_ON_ERROR),'store_checkout_channel'=>'google_play','store_checkout_until'=>now()->addMinute()]);
+        $url='/api/v1/billing/native/recovery';
+        $this->postJson($url,['confirmed'=>true])->assertConflict();
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_checkout_until'=>now()->subMinute()]);
+        $this->postJson($url,['confirmed'=>true,'tenant_id'=>999])->assertUnprocessable();
+        $id=$this->postJson($url,['confirmed'=>true])->assertOk()->assertJsonPath('data.status','requested')->json('data.id');
+        $this->postJson($url,['confirmed'=>true])->assertOk()->assertJsonPath('data.id',$id);
+        $this->assertDatabaseCount('native_checkout_recoveries',1);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('native_recovery.id',$id)->assertJsonPath('native_checkout_pending',true);
+        $adminUrl='/api/v1/platform/billing/native/recoveries/'.$id.'/archive';
+        $this->postJson($adminUrl,['confirmed'=>true,'reason'=>'Teste sem comprovante','password'=>'Senha&Aleatoria12345'])->assertForbidden();
+        request()->attributes->remove('verified_tenant_id');
+        $central=Tenant::create(['name'=>'Central','slug'=>'recovery-central','is_active'=>true]);
+        $admin=User::factory()->create(['tenant_id'=>$central->id,'password'=>'Senha&Aleatoria12345']);
+        $role=\App\Models\Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
+        $admin->roles()->attach($role->id);
+        $this->withToken(auth('api')->login($admin));
+        $this->getJson('/api/v1/platform/billing/native/recoveries')->assertOk()->assertJsonMissingPath('data.0.account_hash')->assertJsonMissingPath('data.0.snapshot');
+        $payload=['confirmed'=>true,'reason'=>'Teste sem comprovante','password'=>'Senha&Aleatoria12345'];
+        $this->postJson($adminUrl,array_replace($payload,['password'=>'wrong']))->assertForbidden();
+        $this->postJson($adminUrl,$payload)->assertOk()->assertJsonPath('data.status','archived');
+        $this->postJson($adminUrl,$payload)->assertOk();
+        $this->assertDatabaseHas('tenants',['id'=>$tenant->id,'store_account_token'=>null,'store_checkout_snapshot'=>null]);
+        $this->assertDatabaseHas('saas_billing_audits',['actor_id'=>$admin->id,'event'=>'native_recovery_archived','resource_id'=>$id]);
+        $this->assertDatabaseCount('saas_subscriptions',0);
+        DB::table('saas_plans')->where('id',$plan)->update(['monthly_cents'=>9990,'vehicle_limit'=>99]);
+        $reference='late-recovery-token';
+        $verified=['account'=>$account,'product'=>'qa.recovery','base_plan'=>'monthly','reference'=>$reference,'key'=>hash('sha256','google:'.$reference),'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>null];
+        $verifier=\Mockery::mock(\App\Services\NativeStoreVerifier::class);
+        $verifier->shouldReceive('verify')->with('google_play',$reference)->andReturn($verified);
+        $this->app->instance(\App\Services\NativeStoreVerifier::class,$verifier);
+        request()->attributes->remove('verified_tenant_id');
+        $this->withToken(auth('api')->login($owner));
+        // A newer intent must survive a late receipt even if the catalog reused the same SKU.
+        $next=(string)Str::uuid();
+        $newSnapshot=collect(\App\Services\NativeStoreBilling::offers('google_play'))->firstWhere('product_id','qa.recovery');
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$next,'store_checkout_snapshot'=>json_encode(['channel'=>'google_play']+$newSnapshot,JSON_THROW_ON_ERROR),'store_checkout_channel'=>'google_play','store_checkout_until'=>now()->subMinute()]);
+        $sub=$this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.complete_purchase',false)->assertJsonPath('data.status','conflict')->json('data.id');
+        $this->assertDatabaseHas('tenants',['id'=>$tenant->id,'store_account_token'=>$next]);
+        $this->assertNotNull(DB::table('tenants')->where('id',$tenant->id)->value('store_checkout_snapshot'));
+        $second=$this->postJson($url,['confirmed'=>true])->assertOk()->json('data.id');
+        request()->attributes->remove('verified_tenant_id');
+        $this->withToken(auth('api')->login($admin));
+        $this->postJson('/api/v1/platform/billing/native/recoveries/'.$second.'/archive',$payload)->assertOk()->assertJsonPath('data.status','archived');
+        request()->attributes->remove('verified_tenant_id');
+        $this->withToken(auth('api')->login($owner));
+        $this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.complete_purchase',true)->assertJsonPath('data.id',$sub);
+        $this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.id',$sub);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$sub,'tenant_id'=>$tenant->id,'contract_cents'=>1990,'vehicle_limit_snapshot'=>7]);
+        $this->assertDatabaseCount('saas_subscriptions',1);
+    }
+
     public function test_checkout_pause_and_price_confirmation_do_not_create_subscription(): void
     {
         $this->company();$plan=DB::table('saas_plans')->insertGetId(['name'=>'Pago','monthly_cents'=>1990]);

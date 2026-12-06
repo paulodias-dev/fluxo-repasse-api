@@ -32,6 +32,8 @@ final class PlatformScopes
         'GET plans/{plan}/impact' => 'commercial.read',
         'POST plans' => 'commercial.write',
         'PUT plans/{plan}' => 'commercial.write',
+        'GET billing/native/recoveries' => 'commercial.read',
+        'POST billing/native/recoveries/{recovery}/archive' => 'commercial.write',
         'GET billing/audit' => 'commercial.read',
         'GET billing/settings' => 'settings.read',
         'PUT billing/settings' => 'settings.write',

@@ -14,6 +14,7 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
     Route::get('billing/history',[Company::class,'history'])->name('api.v1.billing.history');
     Route::get('billing/native/catalog',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'catalog'])->name('api.v1.billing.native.catalog')->middleware('throttle:repasse-admin-read');
     Route::post('billing/native/prepare',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'prepare'])->name('api.v1.billing.native.prepare')->middleware('throttle:repasse-admin-write');
+    Route::post('billing/native/recovery',[\App\Http\Controllers\Api\V1\NativeRecoveryController::class,'request'])->name('api.v1.billing.native.recovery')->middleware('throttle:repasse-admin-write');
     Route::post('billing/native/verify',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'verify'])->name('api.v1.billing.native.verify')->middleware('throttle:repasse-admin-write');
     Route::post('billing/checkout',[Company::class,'checkout'])->name('api.v1.billing.checkout')->middleware('throttle:repasse-admin-write');
     Route::post('billing/subscriptions/{subscription}/cancel',[Company::class,'cancel'])->name('api.v1.billing.cancel')->middleware('throttle:repasse-admin-write');
@@ -42,6 +43,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('companies',[Platform::class,'companies']);
         Route::put('companies/{company}/plan',[Platform::class,'migrateCompany']);
         Route::get('companies/{company}/billing',[Platform::class,'ledger']);
+        Route::get('billing/native/recoveries',[\App\Http\Controllers\Api\V1\NativeRecoveryController::class,'index']);
+        Route::post('billing/native/recoveries/{recovery}/archive',[\App\Http\Controllers\Api\V1\NativeRecoveryController::class,'archive'])->whereUuid('recovery');
         Route::get('billing/audit',[Platform::class,'audit']);
         Route::get('billing/settings',[Platform::class,'commercialSettings']);
         Route::put('billing/settings',[Platform::class,'updateCommercialSettings']);

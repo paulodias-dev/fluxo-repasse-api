@@ -36,6 +36,7 @@ final class CompanyBillingController
             'checkout_available'=>$admin && (bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',$webEnvironments)->exists(),
             'native_purchase_available'=>$admin && \App\Services\NativeStoreBilling::enabled(),
             'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::unresolvedIntent($tenant),
+            'native_recovery'=>$admin?\App\Services\NativeCheckoutRecovery::current($tenant):null,
             'native_checkout_restore_required'=>$admin&&\App\Services\NativeStoreBilling::unresolvedIntent($tenant)&&!\App\Services\NativeStoreBilling::reservationActive($tenant),
             'workspace_id'=>$tenant,'web_checkout_test_only'=>$webEnvironments===['test']])->header('Cache-Control','no-store, private');
     }
