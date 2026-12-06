@@ -5,3 +5,6 @@
 - Migration aditiva. Não habilitar sandbox em produção. Sem credenciais, nenhuma compra real/teste de provedor executada. Pendência: procedimento de suporte para intenção sem compra confirmada, validação física e notificações de loja, resolução do lockfile Flutter. Não equivale a candidato certificado.
 
 A API devolve digest da oferta (inclui período, preço de referência e cotas), estado de reserva/retentativa/restauração e bloqueia checkout Web enquanto há intenção nativa não conciliada. O catálogo restringe nova tentativa à oferta idêntica. Histórico comercial e intenções pendentes impedem reutilização do SKU para outro plano/ciclo/plano-base. Admin somente contagens. Sem liberar produção ou apagar intenção sem confirmação.
+
+## Gate de código multirrepositório
+Execute `python3 qa/release_code_check.py --root /caminho/dos/repos` (somente pré-checagem) e depois `python3 qa/release_code_check.py --root /caminho/dos/repos --execute`. Exige os quatro clones oficiais limpos, dependências previamente instaladas, .env.testing exclusivo/APP_KEY local e lockfile Flutter resolvido. Não instala pacotes, não executa migrações de produção, não realiza deploy ou homologação de lojas. SQLite em memória e runner local protegido. Relatório por SHA e gate, com falha explícita; não converte pré-checagem em aprovação. Selftest: `python3 qa/test_release_code_check.py`.
