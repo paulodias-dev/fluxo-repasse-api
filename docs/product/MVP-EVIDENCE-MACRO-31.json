@@ -1,0 +1,60 @@
+{
+  "schema": "fluxo-repasse-macro31-evidence-v1",
+  "scope": "isolated behavioral tests, not full integration or homologation",
+  "date": "2026-12-06",
+  "checks": [
+    {
+      "repo": "api",
+      "commit": "c8f5902f55bef0e2a32006216c80208f81c8d284",
+      "command": "php qa/native-store-state.test.php",
+      "passed": 19,
+      "failed": 0,
+      "blobs": {
+        "app/Services/NativeStoreState.php": "3fb37dd323662899048d893e79df2606a543a219",
+        "qa/native-store-state.test.php": "a6df85a914cc5d00be2b5a3918a6b847c5bcd98e"
+      }
+    },
+    {
+      "repo": "app",
+      "commit": "3e1fc0eb0458a544adb3a525b9a5c60eec9bfd3e",
+      "command": "node --experimental-strip-types --test scripts/qa-billing-context.test.mjs",
+      "passed": 3,
+      "failed": 0,
+      "blobs": {
+        "src/app/modules/repasse/billingContext.ts": "e7cf93e42c0bc925b78bc7158e3e440295953655",
+        "scripts/qa-billing-context.test.mjs": "60f2d0984a27d50609e1b61dc9b3266a4924e415"
+      }
+    },
+    {
+      "repo": "admin",
+      "commit": "c9c2f4e8d199edbbd72aa14cd0fffda3e131a6e2",
+      "command": "node --test test/client.test.js",
+      "passed": 7,
+      "failed": 0,
+      "blobs": {
+        "src/client.js": "00d7546ecc1611017473155a945a23ec05c214fc",
+        "test/client.test.js": "a20314daf2c462dc68c4c0f78fde80a1fdf2ceeb"
+      }
+    }
+  ],
+  "validation": "Files reproduced in a local temporary directory; git hash-object matched all six published blobs; Admin used local minimal package.json type module. No repository checkout or remote providers.",
+  "coverage": {
+    "requirements": 61,
+    "main": 188,
+    "review": 188,
+    "denominator": 189,
+    "percent": 99.47,
+    "unmapped": [
+      "BIL-001:flutter"
+    ],
+    "applicability_change": "not approved",
+    "certified": false
+  },
+  "blocked": [
+    "Flutter SDK/Dart not installed; pubspec.lock not regenerated",
+    "Composer/vendor and complete repository clones unavailable",
+    "PHPUnit, Pint, React/Admin builds, Flutter analyze/test and Android/iOS compile not executed",
+    "Provider fixtures/OCSP and actual sandbox validation not executed",
+    "Workspace production pilot and live native stores remain disabled"
+  ]
+}
