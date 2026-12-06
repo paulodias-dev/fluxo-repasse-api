@@ -26,7 +26,7 @@ final class SharedVehicleController extends Controller
             ->where('tenant_id', $grant->owner_tenant_id)->whereNull('admin_deleted_at')->firstOrFail();
     }
 
-    private function financialRows(object $grant): array
+    private function financialRows(object $grant,int $page): array
     {
         $query = DB::table('repasse_case_financial_entries as e')
             ->leftJoin('users as author', 'author.id', '=', 'e.created_by')
@@ -37,15 +37,16 @@ final class SharedVehicleController extends Controller
             $query->where('e.id', '>', $grant->entry_floor_id);
         }
 
-        return $query->orderByDesc('e.id')->limit(100)
-            ->get(['e.id', 'e.kind', 'e.status', 'e.category', 'e.description',
+        return $query->orderByDesc('e.id')->paginate(100,['e.id', 'e.kind', 'e.status', 'e.category', 'e.description',
                 'e.amount_cents', 'e.effective_on', 'e.created_at', 'e.paid_by_user_id',
-                'author.name as author_name', 'payer.name as payer_name'])->all();
+                'author.name as author_name', 'payer.name as payer_name'],'entries_page',$page)->toArray();
     }
 
     public function show(Request $request, int $grantId): JsonResponse
     {
         $grant = $this->access->grant($request, $grantId);
+        $request->validate(['entries_page'=>['sometimes','integer','min:1','max:10000']]);
+        $entries=Scopes::allows($grant,'finance_read')?$this->financialRows($grant,(int)$request->input('entries_page',1)):null;
         $vehicle = $this->vehicle($grant);
         $photo = Scopes::allows($grant,'documents_read') ? DB::table('repasse_case_evidence')->where('tenant_id', $grant->owner_tenant_id)
             ->where('repasse_case_id', $grant->vehicle_id)
@@ -71,7 +72,8 @@ final class SharedVehicleController extends Controller
             'vehicle_version' => $vehicle->vehicle_version,
             'can_edit' => Scopes::full($grant), 'scopes'=>Scopes::resolve($grant), 'include_history' => (bool) $grant->include_history,
             'photo_id' => $photo, 'chat_id' => $chat,
-            'entries' => Scopes::allows($grant,'finance_read') ? $this->financialRows($grant) : [],
+            'entries' => $entries['data']??[],
+            'entries_pagination'=>$entries?['current_page'=>$entries['current_page'],'last_page'=>$entries['last_page'],'total'=>$entries['total']]:null,
         ]], 200, [], JSON_INVALID_UTF8_SUBSTITUTE)->header('Cache-Control', 'no-store, private');
     }
 
@@ -201,9 +203,9 @@ final class SharedVehicleController extends Controller
             $query->where('id', '>', $grant->document_floor_id);
         }
 
-        return response()->json(['data' => $query->orderByDesc('id')->limit(100)
-            ->get(['id', 'original_name', 'document_type', 'document_label', 'mime',
-                'size_bytes', 'created_at'])], 200, [], JSON_INVALID_UTF8_SUBSTITUTE)
+        $request->validate(['page'=>['sometimes','integer','min:1','max:10000']]);
+        $page=$query->orderByDesc('id')->paginate(100,['id','original_name','document_type','document_label','mime','size_bytes','created_at'],'page',(int)$request->input('page',1));
+        return response()->json(['data'=>$page->items(),'current_page'=>$page->currentPage(),'last_page'=>$page->lastPage(),'total'=>$page->total()],200,[],JSON_INVALID_UTF8_SUBSTITUTE)
             ->header('Cache-Control', 'no-store, private');
     }
 

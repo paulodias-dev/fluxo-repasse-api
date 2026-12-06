@@ -223,11 +223,14 @@ final class SaasDemoSeeder extends Seeder
 
         // Estoque, venda e veículo concluído, representando o fluxo do MVP.
         // Placas e empresas são FICTÍCIAS e não correspondem a veículos reais.
+        // Plates below are synthetic fixtures, never fetched from a real registry. Keep one legacy vehicle without a plate for regularization QA.
+        $demoPlatePrefix=$label==='Alfa'?'QAA':'QAB';
         $vehicles = [
             [
                 'title' => 'Hatch em estoque — '.$label.' DEMO',
                 'status' => 'draft', 'brand' => 'Modelo exemplo',
-                'model' => 'Hatch fictício', 'plate' => null,
+                'model' => 'Hatch fictício', 'plate' => $demoPlatePrefix.'0A01',
+                'purpose'=>'commercial','operational_status'=>'ready_for_sale',
                 'purchase_amount_cents' => 4200000, 'sale_amount_cents' => null,
                 'purchased_on' => '2026-11-02', 'sold_on' => null,
             ],
@@ -241,7 +244,8 @@ final class SaasDemoSeeder extends Seeder
             [
                 'title' => 'SUV concluído — '.$label.' DEMO',
                 'status' => 'archived', 'brand' => 'Modelo exemplo',
-                'model' => 'SUV fictício', 'plate' => null,
+                'model' => 'SUV fictício', 'plate' => $demoPlatePrefix.'0A03',
+                'purpose'=>'commercial','operational_status'=>'sold',
                 'purchase_amount_cents' => 7800000, 'sale_amount_cents' => 9100000,
                 'purchased_on' => '2026-09-15', 'sold_on' => '2026-10-30',
             ],

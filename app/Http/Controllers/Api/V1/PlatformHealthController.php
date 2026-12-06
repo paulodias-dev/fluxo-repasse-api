@@ -83,6 +83,11 @@ final class PlatformHealthController extends Controller
                 'registered_unexpired'=>DB::table('fcm_devices')->whereNull('revoked_at')->where('expires_at','>',now())->count(),
                 'delivery_verified'=>false];
         });
+        $native=$this->check(function():array {
+            if(!\App\Services\NativeStoreBilling::enabled())return ['status'=>'not_monitored','enabled'=>false];
+            $q=DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext');
+            return ['status'=>'observed','enabled'=>true,'contracts'=>(clone $q)->count(),'failed'=>(clone $q)->where('native_reconcile_outcome','failed')->count(),'claimed'=>(clone $q)->where('native_reconcile_outcome','claimed')->where('native_reconcile_attempted_at','>',now()->subMinutes(15))->count(),'last_attempt'=>(clone $q)->max('native_reconcile_attempted_at')];
+        });
         $integrity = $this->check(fn (): array => app(\App\Services\MvpIntegrity::class)->inspect());
         $alerts = [];
         if (($integrity['violations'] ?? 0) > 0) $alerts[] = 'mvp_integrity_violations';
@@ -90,12 +95,12 @@ final class PlatformHealthController extends Controller
         if (($queue['oldest_ready_seconds'] ?? 0) >= 300) $alerts[] = 'queue_backlog';
         if (($failed['last_24h'] ?? 0) > 0) $alerts[] = 'failed_jobs';
         if (($webhooks['environments']['production']['failed'] ?? 0) > 0) $alerts[] = 'production_webhook_failures';
-        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm, 'integrity' => $integrity] as $name => $check) {
+        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'integrity' => $integrity] as $name => $check) {
             if ($check['status'] === 'unavailable') $alerts[] = $name.'_unavailable';
         }
 
         return response()->json(['data' => ['as_of' => now()->toIso8601String(), 'database' => $db,
             'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks,
-            'flags' => $flags, 'fcm' => $fcm, 'integrity' => $integrity, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
+            'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'integrity' => $integrity, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
     }
 }

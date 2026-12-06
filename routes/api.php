@@ -182,6 +182,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{vehicle}/agreements/{agreement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respond'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/movements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'record'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/movements/{movement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respondMovement'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/movements/{movement}/resolve', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'resolveMovement'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/movements/{movement}/reverse', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'reverse'])->middleware('throttle:repasse-admin-write');
         });
     Route::prefix('shared-vehicles')->middleware(['bearer.only','auth:api','session.current'])

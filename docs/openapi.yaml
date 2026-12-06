@@ -748,6 +748,7 @@ paths:
       description: scopes informa as permissões efetivas; entries e photo_id só são retornados quando autorizados. can_edit continua compatibilidade de edição integral.
       parameters:
         - {name: grantId, in: path, required: true, schema: {type: integer}}
+        - {name: entries_page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
       responses:
         '200': {description: Perfil e lançamentos permitidos sem cruzar dados}
         '404': {description: Sem acesso ou revogado}
@@ -5583,6 +5584,30 @@ paths:
   /platform/mfa/confirm: {"post":{"summary":"Confirmar TOTP e emitir códigos de recuperação","security":[{"BearerAuth":[]}],"parameters":[],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string","writeOnly":true}},"required":["code"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /platform/mfa/unlock: {"post":{"summary":"Autorizar sessão por TOTP ou recuperação","security":[{"BearerAuth":[]}],"parameters":[],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"code":{"type":"string","writeOnly":true}},"required":["code"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /platform/mfa/lock: {"post":{"summary":"Revogar autorização MFA vinculada ao JWT","security":[{"BearerAuth":[]}],"responses":{"204":{"description":"Autorização removida"}}}}
+  /societies/{vehicle}/movements/{movement}/resolve:
+    post:
+      summary: Cancelar declaração pendente ou retirar/recusar pedido de estorno
+      description: Operação declaratória com justificativa auditável, sem mudar saldo confirmado.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: vehicle, in: path, required: true, schema: {type: integer}}
+        - {name: movement, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, reason]
+              properties:
+                action: {type: string, enum: [cancel_pending, withdraw_reversal, decline_reversal]}
+                reason: {type: string, minLength: 5, maxLength: 500}
+      responses:
+        '200': {description: Decisão registrada sem pagamento}
+        '403': {description: Ação não autorizada}
+        '404': {description: Registro não disponível}
+        '409': {description: Estado conflitante}
+        '422': {description: Dados inválidos ou acerto bloqueado}
   /societies/{vehicle}/closeout/preview: {"get":{"summary":"Calcular prestação final sem pagamento","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout: {"post":{"summary":"Propor acerto final externo com snapshot","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"expected_sha256":{"type":"string"},"reason":{"type":"string","minLength":5,"maxLength":500},"request_key":{"type":"string","format":"uuid"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["expected_sha256","reason","request_key","external_settlement_acknowledged"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}
   /societies/{vehicle}/closeout/{closeout}/respond: {"post":{"summary":"Confirmar ou recusar acerto externo","security":[{"BearerAuth":[]}],"parameters":[{"name":"vehicle","in":"path","required":true,"schema":{"type":"integer"}},{"name":"closeout","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"accept":{"type":"boolean"},"external_settlement_acknowledged":{"type":"boolean"}},"required":["accept"]}}}},"responses":{"200":{"description":"Operação concluída"},"403":{"description":"Acesso não autorizado"},"409":{"description":"Estado ou intenção conflitante"},"422":{"description":"Dados inválidos"}}}}

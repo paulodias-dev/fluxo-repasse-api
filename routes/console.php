@@ -520,8 +520,10 @@ Artisan::command('repasse:billing:web-reconcile {--environment=test} {--limit=25
 \Illuminate\Support\Facades\Schedule::command('repasse:billing:web-reconcile --environment='.(app()->environment('production')?'production':'test'))
     ->everyFifteenMinutes()->withoutOverlapping(15)->when(fn()=>(bool)config('services.mercado_pago.reconcile_enabled'));
 
-Artisan::command('repasse:billing:native-reconcile', function (): int {
-    $result=app(\App\Services\NativeStoreBilling::class)->reconcile();
+Artisan::command('repasse:billing:native-reconcile {--limit=25}', function (): int {
+    $limit=filter_var($this->option('limit'),FILTER_VALIDATE_INT);
+    if($limit===false||$limit<1||$limit>100){$this->error('Limite deve estar entre 1 e 100.');return Command::INVALID;}
+    $result=app(\App\Services\NativeStoreBilling::class)->reconcile($limit);
     $this->line(json_encode($result, JSON_THROW_ON_ERROR));
     return $result['failed']>0?Command::FAILURE:Command::SUCCESS;
 })->purpose('Consultar contratos sandbox diretamente nas lojas, sem inventar cobranças');

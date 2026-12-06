@@ -43,6 +43,31 @@ final class DatabaseSeederTest extends TestCase
         $this->assertDatabaseHas('vehicle_collaboration_requests',['status'=>'pending','include_history'=>false]);
     }
 
+    public function test_seeded_journey_exposes_granular_invitation_and_preserves_isolation(): void
+    {
+        config()->set('jwt.secret',str_repeat('demo-isolation-test-',4));
+        config()->set('jwt.blacklist_enabled',true);
+        $this->seed(DatabaseSeeder::class);
+        $invite=DB::table('vehicle_collaboration_requests')->where('status','pending')->firstOrFail();
+        $recipient=\App\Models\User::withoutGlobalScope('tenant')->findOrFail($invite->recipient_id);
+        $owner=\App\Models\User::withoutGlobalScope('tenant')->findOrFail($invite->sender_id);
+        $recipientToken=auth('api')->login($recipient);
+        $ownerToken=auth('api')->login($owner);
+        $this->withToken($recipientToken)->getJson('/api/v1/repasse-cases/'.$invite->vehicle_id)->assertNotFound();
+        $inbox=$this->getJson('/api/v1/connections/invitations')->assertOk();
+        $digest=$inbox->json('incoming.0.scope_digest');
+        $grant=$this->postJson('/api/v1/connections/invitations/'.$invite->id.'/respond',['accept'=>true,'scope_digest'=>$digest])->assertOk()->json('data.grant_id');
+        $shared='/api/v1/shared-vehicles/'.$grant;
+        $this->getJson($shared)->assertOk()->assertJsonCount(0,'data.entries')->assertJsonPath('data.entries_pagination',null);
+        $this->getJson($shared.'/documents?page=1')->assertOk()->assertJsonPath('current_page',1);
+        $this->postJson($shared.'/finance',[])->assertForbidden();
+        $this->withToken($ownerToken)->deleteJson('/api/v1/vehicles/'.$invite->vehicle_id.'/collaboration/grants/'.$grant)->assertOk();
+        $this->withToken($recipientToken)->getJson($shared)->assertNotFound();
+        $this->assertDatabaseCount('saas_charges',0);
+        $this->assertDatabaseCount('saas_subscriptions',0);
+        $this->assertDatabaseCount('activation_milestones',0);
+    }
+
     public function test_demo_revision_hashes_survive_json_object_key_normalization(): void
     {
         $this->seed(DatabaseSeeder::class);

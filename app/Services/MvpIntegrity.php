@@ -49,6 +49,7 @@ final class MvpIntegrity
                 ->where('g.status','active')->where(fn($q)=>$q->whereNull('v.id')->orWhereColumn('g.owner_tenant_id','!=','v.tenant_id'))->count(),
             'transfer_cycle_mismatch'=>DB::table('vehicle_ownership_transfers as t')->leftJoin('repasse_cases as s','s.id','=','t.source_vehicle_id')->leftJoin('repasse_cases as d','d.id','=','t.target_vehicle_id')
                 ->where(fn($q)=>$q->whereNull('s.id')->orWhereNull('d.id')->orWhereColumn('s.tenant_id','!=','t.source_tenant_id')->orWhereColumn('d.tenant_id','!=','t.target_tenant_id')->orWhereColumn('s.id','d.id')->orWhere('s.status','!=','archived'))->count(),
+            'society_resolution_scope_mismatch'=>DB::table('vehicle_society_resolution_events as e')->leftJoin('vehicle_society_movements as m','m.id','=','e.movement_id')->where(fn($q)=>$q->whereNull('m.id')->orWhereColumn('e.tenant_id','!=','m.tenant_id')->orWhereColumn('e.vehicle_id','!=','m.vehicle_id'))->count(),
             'invalid_society_shares'=>DB::query()->fromSub($badSocieties,'bad')->count(),
             'overlapping_production_rights'=>DB::query()->fromSub($overlap,'overlap')->count(),
             'billing_charge_mismatch'=>$badCharges,
