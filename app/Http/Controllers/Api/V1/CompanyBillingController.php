@@ -35,7 +35,8 @@ final class CompanyBillingController
             'subscription'=>$display,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
             'checkout_available'=>$admin && (bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',$webEnvironments)->exists(),
             'native_purchase_available'=>$admin && \App\Services\NativeStoreBilling::enabled(),
-            'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant),
+            'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::unresolvedIntent($tenant),
+            'native_checkout_restore_required'=>$admin&&\App\Services\NativeStoreBilling::unresolvedIntent($tenant)&&!\App\Services\NativeStoreBilling::reservationActive($tenant),
             'workspace_id'=>$tenant,'web_checkout_test_only'=>$webEnvironments===['test']])->header('Cache-Control','no-store, private');
     }
 
@@ -50,7 +51,7 @@ final class CompanyBillingController
             $webEnvironments=WorkspaceBillingAuthority::webEnvironments($actor,$tenant);
             $period=$v['billing_period']??'monthly';
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
-            abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Já existe uma contratação de loja em andamento.');
+            abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::unresolvedIntent($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Já existe uma contratação de loja em andamento.');
             if(isset($v['request_key'])){
                 $prior=DB::table('saas_subscriptions')->where('tenant_id',$tenant)->where('checkout_request_key',$v['request_key'])->whereIn('environment',$webEnvironments)->where('channel','mercado_pago')->first();
                 if($prior){abort_unless($prior->billing_period===$period&&(!isset($v['expected_contract_cents'])||(int)($prior->contract_cents??$prior->monthly_cents)===(int)$v['expected_contract_cents'])&&(int)$prior->plan_id===(int)$v['plan_id']&&(!isset($v['expected_monthly_cents'])||(int)$prior->monthly_cents===(int)$v['expected_monthly_cents']),409,'Intenção de contratação já utilizada.');return $prior;}
@@ -86,7 +87,7 @@ final class CompanyBillingController
             $tenant=TenantContext::requireId();
             DB::table('tenants')->where('id',$tenant)->lockForUpdate()->firstOrFail();
             $s=DB::table('saas_subscriptions')->where('id',$sub->id)->where('tenant_id',$tenant)->where('channel','mercado_pago')->whereIn('environment',WorkspaceBillingAuthority::webEnvironments($actor,$tenant))->lockForUpdate()->firstOrFail();
-            abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Contratação de loja em andamento.');
+            abort_if(\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::unresolvedIntent($tenant)||\App\Services\NativeStoreBilling::hasOpen($tenant),409,'Contratação de loja em andamento.');
             abort_unless($s->status==='pending',409,'Somente contratação pendente pode ser retomada.');
             abort_if($s->paid_until && $s->paid_until>now()->toDateTimeString(),409,'Assinatura já vigente.');
             if (! $s->provider_id) {

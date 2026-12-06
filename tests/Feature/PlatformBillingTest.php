@@ -160,6 +160,15 @@ final class PlatformBillingTest extends TestCase
         $account=(string)Str::uuid();
         DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$account]);
         $plan=DB::table('saas_plans')->insertGetId(['name'=>'Sandbox nativo','monthly_cents'=>1990,'vehicle_limit'=>7,'google_monthly_sku'=>'qa.monthly','google_monthly_base_plan'=>'monthly']);
+        $snapshot=collect(\App\Services\NativeStoreBilling::offers('google_play'))->firstWhere('product_id','qa.monthly');
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_checkout_snapshot'=>json_encode(['channel'=>'google_play']+$snapshot,JSON_THROW_ON_ERROR),'store_checkout_channel'=>'google_play','store_checkout_until'=>now()->addMinutes(30)]);
+        DB::table('saas_plans')->where('id',$plan)->update(['monthly_cents'=>9990,'vehicle_limit'=>99]);
+        $this->assertTrue(\App\Services\NativeStoreBilling::unresolvedIntent($tenant->id));
+        $this->assertSame('reserved',\App\Services\NativeStoreBilling::catalogFor($tenant->id,'google_play')['checkout_state']);
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_checkout_until'=>now()->subMinute()]);
+        $this->assertSame('restore_required',\App\Services\NativeStoreBilling::catalogFor($tenant->id,'google_play')['checkout_state']);
+        $this->getJson('/api/v1/billing/overview')->assertOk()->assertJsonPath('native_checkout_pending',true)->assertJsonPath('native_checkout_restore_required',true);
+        $this->postJson('/api/v1/billing/checkout',['plan_id'=>$plan])->assertConflict();
         $reference='qa-purchase-token';
         $verified=['account'=>$account,'product'=>'qa.monthly','base_plan'=>'monthly','reference'=>$reference,'key'=>hash('sha256','google:'.$reference),
             'paid_until'=>\Carbon\CarbonImmutable::now()->addDays(5),'status'=>'active','acknowledged'=>true,'linked_reference'=>null];
@@ -171,6 +180,8 @@ final class PlatformBillingTest extends TestCase
         $id=$this->postJson($url,$payload)->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
         $this->postJson($url,$payload)->assertOk()->assertJsonPath('data.id',$id);
         $this->assertDatabaseCount('saas_subscriptions',1);
+        $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'contract_cents'=>1990,'vehicle_limit_snapshot'=>7]);
+        $this->assertDatabaseHas('tenants',['id'=>$tenant->id,'store_checkout_snapshot'=>null]);
         $service=app(\App\Services\NativeStoreBilling::class);
         $this->assertSame(1,$service->reconcile(1)['checked']);
         $this->assertSame(0,$service->reconcile(1)['selected']);

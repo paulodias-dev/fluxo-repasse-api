@@ -107,6 +107,8 @@ final class WorkspacePilot
         if (! $user->is_active || $user->privacy_closed_at !== null || $tenantId <= 0) {
             return false;
         }
+        // A personal wallet is private even when the pilot flag is subsequently disabled.
+        if (DB::table('workspace_profiles')->where('tenant_id',$tenantId)->where('kind','personal')->where(fn($q)=>$q->whereNull('owner_user_id')->orWhere('owner_user_id','!=',$user->id))->exists()) return false;
         if ($primary === $tenantId) {
             return WorkspaceMembershipRegistry::allowsPrimary($user, $primary)
                 && Tenant::query()->whereKey($primary)->where('is_active', true)->exists();
@@ -115,6 +117,7 @@ final class WorkspacePilot
             return false;
         }
 
+        if ($version < 1 || self::invalidSecondaryRoleLinks($tenantId,(int)$user->id)->exists() || DB::table('workspace_membership_roles')->where('tenant_id',$tenantId)->where('user_id',$user->id)->count()!==1) return false;
         return DB::table('workspace_memberships as m')->join('tenants as t', 't.id', '=', 'm.tenant_id')
             ->where('m.user_id', $user->id)->where('m.tenant_id', $tenantId)
             ->where('m.state', 'active')->whereNull('m.revoked_at')->where('m.context_version', $version)
@@ -127,6 +130,18 @@ final class WorkspacePilot
                             ->orWhereRaw('SUBSTR(r.slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX]);
                     });
             })->exists();
+    }
+
+    /** Shared fail-closed rule for session authorization and count-only diagnostics. */
+    public static function invalidSecondaryRoleLinks(?int $tenant=null,?int $user=null) {
+        return DB::table('workspace_membership_roles as wr')->leftJoin('roles as r','r.id','=','wr.role_id')
+            ->when($tenant!==null,fn($q)=>$q->where('wr.tenant_id',$tenant))
+            ->when($user!==null,fn($q)=>$q->where('wr.user_id',$user))
+            ->where(function($q){
+                $q->whereNull('r.id')->orWhereNull('r.tenant_id')->orWhereColumn('r.tenant_id','!=','wr.tenant_id')
+                    ->orWhere(fn($role)=>$role->whereNotIn('r.slug',['tenant_admin','tenant_user'])->whereRaw('SUBSTR(r.slug, 1, 17) != ?', [self::CUSTOM_ROLE_PREFIX]))
+                    ->orWhere(fn($role)=>$role->whereRaw('SUBSTR(r.slug, 1, 17) = ?', [self::CUSTOM_ROLE_PREFIX])->whereExists(fn($p)=>$p->selectRaw('1')->from('permission_role as pr')->join('permissions as p','p.id','=','pr.permission_id')->whereColumn('pr.role_id','r.id')->whereNotIn('p.key',self::CUSTOM_PERMISSION_KEYS)));
+            });
     }
 
     /**

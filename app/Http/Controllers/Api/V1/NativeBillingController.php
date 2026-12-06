@@ -20,12 +20,12 @@ final class NativeBillingController
         $this->actor($request);
         $v=$request->validate(['channel'=>'required|in:apple,google_play']);
         $enabled=NativeStoreBilling::enabled()&&NativeStoreVerifier::configured($v['channel']);
-        return response()->json(['enabled'=>$enabled,'environment'=>'native_test','offers'=>$enabled?NativeStoreBilling::offers($v['channel']):[],
-            'can_prepare'=>$enabled&&!NativeStoreBilling::hasOpen(TenantContext::requireId())&&!NativeStoreBilling::reservationActive(TenantContext::requireId())&&!(DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())->whereIn('environment',['production','test'])->where(fn($q)=>$q->where('paid_until','>',now())->orWhereNotIn('status',['cancelled','expired']))->exists())&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))])->header('Cache-Control','no-store, private');
+        $catalog=$enabled?NativeStoreBilling::catalogFor(TenantContext::requireId(),$v['channel']):['offers'=>[],'can_prepare'=>false,'checkout_state'=>'unavailable'];
+        return response()->json(['enabled'=>$enabled,'environment'=>'native_test']+$catalog)->header('Cache-Control','no-store, private');
     }
     public function prepare(Request $request,NativeStoreBilling $service) {
-        $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','product_id'=>'required|string|max:120','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);
-        return response()->json(['data'=>$service->prepare($request,TenantContext::requireId(),$v['channel'],$v['product_id'])])->header('Cache-Control','no-store, private');
+        $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','product_id'=>'required|string|max:120','expected_contract_cents'=>'sometimes|integer|min:1','offer_digest'=>'sometimes|regex:/^[a-f0-9]{64}$/','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);
+        return response()->json(['data'=>$service->prepare($request,TenantContext::requireId(),$v['channel'],$v['product_id'],isset($v['expected_contract_cents'])?(int)$v['expected_contract_cents']:null,$v['offer_digest']??null)])->header('Cache-Control','no-store, private');
     }
     public function verify(Request $request,NativeStoreBilling $service) {
         $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','reference'=>'required|string|max:4096','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);
