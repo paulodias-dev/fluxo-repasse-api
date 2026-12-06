@@ -12,3 +12,7 @@ python3 qa/release_code_check.py --root /caminho/repos --prepare --execute --nat
 ```
 
 O lock Flutter ainda precisa ser resolvido em branch própria com SDK real: `bash tool/resolve_native_lock.sh --resolve`, revisar e versionar somente diff legítimo, sem inventar hashes. Uma falha de preparação não impede os demais canais de rodar, mas bloqueia o aceite global. O relatório não equivale a homologação, nem autorização de publicação. Os PRs de configuração Web/Admin preservam layout; Flutter corrige hardening incompatível com SwiftPM. Não modificar denominador histórico ou classificar o código como certificado sem gates reais.
+
+## Evidência executada
+
+21 testes independentes aprovados, dez blobs com hash idêntico ao publicado. Runner completo executado em preflight bloqueado (exit 1), sem instalação ou build. Evidências e cobertura revalidada: `MVP-EVIDENCE-MACRO-32.json`. Os 188/189 caminhos permanecem em main e revisão; BIL-001 Flutter continua N/A proposto, não aprovado. A preparação corrige bloqueios do processo e não certifica o código. Não prosseguir com expansão do MVP até obter execução real.
