@@ -47,7 +47,7 @@ final class WorkspacePilot
             'api.v1.cases.evidence', 'api.v1.cases.evidence.store', 'api.v1.cases.evidence.download',
             'api.v1.billing.overview', 'api.v1.billing.history',
             'api.v1.billing.checkout', 'api.v1.billing.cancel',
-            'api.v1.billing.native.catalog', 'api.v1.billing.native.prepare', 'api.v1.billing.native.verify',
+            'api.v1.billing.native.catalog', 'api.v1.billing.native.prepare', 'api.v1.billing.native.verify', 'api.v1.billing.native.recovery',
             'api.v1.operations.vehicles', 'api.v1.operations.dashboard', 'api.v1.operations.expense_categories', 'api.v1.operations.native_bi', 'api.v1.operations.native_bi.export',
             'api.v1.parties.index', 'api.v1.parties.show', 'api.v1.parties.store', 'api.v1.parties.update', 'api.v1.parties.status',
             'api.v1.parties.links.index', 'api.v1.parties.links.store', 'api.v1.parties.links.update', 'api.v1.parties.events',

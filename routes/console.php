@@ -551,3 +551,13 @@ Artisan::command('repasse:billing:native-events {--limit=25}',function():int {
     return $result['dead']>0?Command::FAILURE:Command::SUCCESS;
 });
 \Illuminate\Support\Facades\Schedule::command('repasse:billing:native-events')->everyMinute()->withoutOverlapping(10)->when(fn()=>\App\Services\NativeStoreNotificationAuth::enabled());
+
+Artisan::command('repasse:qa:demo-manifest',function():int {
+    try {
+        $this->line(json_encode(\App\Services\DemoQaManifest::inspect(),JSON_THROW_ON_ERROR));
+        return Command::SUCCESS;
+    } catch (\Throwable) {
+        $this->error('Manifesto DEMO bloqueado: ambiente, fixtures ou estado comercial incompatível.');
+        return Command::FAILURE;
+    }
+})->purpose('Descobrir IDs fictícios de QA sem exportar segredos ou alterar dados');
