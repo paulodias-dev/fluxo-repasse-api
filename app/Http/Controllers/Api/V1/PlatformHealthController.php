@@ -88,19 +88,21 @@ final class PlatformHealthController extends Controller
             $q=DB::table('saas_subscriptions')->where('environment','native_test')->whereNull('superseded_by_subscription_id')->whereNotNull('store_reference_ciphertext');
             return ['status'=>'observed','enabled'=>true,'contracts'=>(clone $q)->count(),'unresolved_intents'=>DB::table('tenants')->whereNotNull('store_checkout_snapshot')->count(),'expired_intents'=>DB::table('tenants')->whereNotNull('store_checkout_snapshot')->where(fn($q)=>$q->whereNull('store_checkout_until')->orWhere('store_checkout_until','<=',now()))->count(),'failed'=>(clone $q)->where('native_reconcile_outcome','failed')->count(),'claimed'=>(clone $q)->where('native_reconcile_outcome','claimed')->where('native_reconcile_attempted_at','>',now()->subMinutes(15))->count(),'last_attempt'=>(clone $q)->max('native_reconcile_attempted_at')];
         });
+        $nativeEvents=$this->check(fn()=>['status'=>'observed']+\App\Services\NativeStoreEvents::metrics());
         $integrity = $this->check(fn (): array => app(\App\Services\MvpIntegrity::class)->inspect());
         $alerts = [];
+        if(($nativeEvents['enabled']??false)&&(($nativeEvents['apple']['dead']??0)+($nativeEvents['google_play']['dead']??0)>0))$alerts[]='native_store_events_dead';
         if (($integrity['violations'] ?? 0) > 0) $alerts[] = 'mvp_integrity_violations';
         if (($fcm['enabled'] ?? false) && !($fcm['configured'] ?? false)) $alerts[] = 'fcm_configuration_missing';
         if (($queue['oldest_ready_seconds'] ?? 0) >= 300) $alerts[] = 'queue_backlog';
         if (($failed['last_24h'] ?? 0) > 0) $alerts[] = 'failed_jobs';
         if (($webhooks['environments']['production']['failed'] ?? 0) > 0) $alerts[] = 'production_webhook_failures';
-        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'integrity' => $integrity] as $name => $check) {
+        foreach (['database' => $db, 'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks, 'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'native_store_events'=>$nativeEvents, 'integrity' => $integrity] as $name => $check) {
             if ($check['status'] === 'unavailable') $alerts[] = $name.'_unavailable';
         }
 
         return response()->json(['data' => ['as_of' => now()->toIso8601String(), 'database' => $db,
             'queue' => $queue, 'failed_jobs' => $failed, 'webhooks' => $webhooks,
-            'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'integrity' => $integrity, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
+            'flags' => $flags, 'fcm' => $fcm, 'native_reconciliation'=>$native, 'native_store_events'=>$nativeEvents, 'integrity' => $integrity, 'alerts' => $alerts]])->header('Cache-Control', 'no-store, private');
     }
 }

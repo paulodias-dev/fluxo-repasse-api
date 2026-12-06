@@ -1,0 +1,9 @@
+# Macro 29 — Notificações das lojas e conciliação sandbox
+
+Apple V2: /api/v1/billing/native/notifications/apple. Google RTDN Pub/Sub autenticado: /api/v1/billing/native/notifications/google-play. Ambas exigem sandbox local/testing e NATIVE_STORE_NOTIFICATIONS_ENABLED=true. Configure credenciais já usadas pela consulta direta e audience/email/subject/subscription exatos para Google. Não habilite em produção. Configure HTTPS, limites de corpo no proxy e não registre headers, tokens ou payloads.
+
+O inbox grava identificador hash, referência criptografada e estado; não armazena payload. O scheduler chama repasse:billing:native-events a cada minuto; lease, tentativas limitadas, backoff e dead letter. Eventos não conferem direitos: consultam a loja, resolvem vínculo atual ou arquivado, e sync reconsulta sob lock do tenant. Referência removida após sucesso. Falhas terminais exigem revisão operacional e reconciliação pelo titular/CLI existente; não reenfileirar sem investigação. O diagnóstico é agregado, sem referências. Não é certificação de entrega nem de revogação de certificados Apple; validação OCSP, testes com certificados reais e fixtures assinadas, configuração e QA de provedores permanecem gates de homologação.
+
+Fontes: https://developer.apple.com/documentation/appstoreservernotifications/receiving-app-store-server-notifications ; https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions ; https://developer.android.com/google/play/billing/rtdn-reference . Testes escritos, não executados. Migration aditiva; backup e migrate normal em QA isolado.
+
+Regressões feature adicionadas para assinatura RSA local com audience inválida, entrega idempotente, associação por conta do provedor, preservação de snapshot, expiração, limpeza de referência e limite de tentativas. Fixtures locais não substituem certificados reais e a validação online das lojas.

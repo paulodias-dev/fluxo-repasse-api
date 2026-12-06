@@ -27,6 +27,11 @@ return [
     ],
     'native_store' => [
         'sandbox_enabled'=>env('NATIVE_STORE_SANDBOX_ENABLED',false),
+        'notifications_enabled'=>env('NATIVE_STORE_NOTIFICATIONS_ENABLED',false),
+        'google_push_audience'=>env('NATIVE_STORE_GOOGLE_PUSH_AUDIENCE',''),
+        'google_push_email'=>env('NATIVE_STORE_GOOGLE_PUSH_EMAIL',''),
+        'google_push_subject'=>env('NATIVE_STORE_GOOGLE_PUSH_SUBJECT',''),
+        'google_push_subscription'=>env('NATIVE_STORE_GOOGLE_PUSH_SUBSCRIPTION',''),
         'google_package'=>env('NATIVE_STORE_GOOGLE_PACKAGE',''),
         'google_credentials_path'=>env('NATIVE_STORE_GOOGLE_CREDENTIALS_PATH',''),
         'apple_bundle'=>env('NATIVE_STORE_APPLE_BUNDLE',''),

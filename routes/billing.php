@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('v1/billing/notifications/{environment}', [Company::class,'webhook'])
     ->whereIn('environment',['test','production']);
+Route::post('v1/billing/native/notifications/apple',[\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class,'apple'])->middleware('throttle:120,1');
+Route::post('v1/billing/native/notifications/google-play',[\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class,'google'])->middleware('throttle:120,1');
 Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->group(function () {
     Route::get('billing/overview',[Company::class,'overview'])->name('api.v1.billing.overview');
     Route::get('billing/history',[Company::class,'history'])->name('api.v1.billing.history');
