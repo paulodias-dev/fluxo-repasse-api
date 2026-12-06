@@ -15,8 +15,8 @@ php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);' ||
   fail 'Cache de configuração Laravel presente; não executar QA com conexão potencialmente antiga.'
 [[ -f vendor/autoload.php ]] ||
   fail 'Dependências ausentes: primeiro execute composer install.'
-[[ -f .env || -n "${APP_KEY:-}" ]] ||
-  fail 'Configure um .env local com APP_KEY ou exporte APP_KEY antes de executar.'
+[[ -f .env.testing || -f .env || -n "${APP_KEY:-}" ]] ||
+  fail 'Configure um .env.testing/.env local com APP_KEY ou exporte APP_KEY antes de executar.'
 
 # Um único comando executa as regressões locais sem Docker ou conexão real.
 # Testes de backup usam somente fixtures/Docker simulado.
