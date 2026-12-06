@@ -1,0 +1,89 @@
+{
+  "schema": "fluxo-repasse-macro32-evidence-v1",
+  "scope": "isolated tests and blocked full preflight, not code certification or homologation",
+  "date": "2026-12-06",
+  "coverage": {
+    "main": {
+      "count": 188,
+      "total": 189,
+      "missing": [
+        "BIL-001:flutter"
+      ],
+      "percent": 99.47
+    },
+    "review": {
+      "count": 188,
+      "total": 189,
+      "missing": [
+        "BIL-001:flutter"
+      ],
+      "percent": 99.47
+    }
+  },
+  "checks": [
+    {
+      "repository": "api",
+      "command": "python3 qa/test_release_environment.py",
+      "passed": 5,
+      "blobs": {
+        "qa/release_environment.py": "70cf051f643495993903ac6d19320bbba5b26082",
+        "qa/test_release_environment.py": "521a4267a60eda9218347adc7bce89304303ef08"
+      }
+    },
+    {
+      "repository": "api",
+      "command": "python3 qa/test_release_code_check.py",
+      "passed": 5,
+      "blobs": {
+        "qa/release_code_check.py": "799f452e7934f019b8d42e2f71383216bfd4fcc3",
+        "qa/test_release_code_check.py": "4299d59f09c89fee242ca71f02eccce0f8ffb47d"
+      }
+    },
+    {
+      "repository": "flutter",
+      "command": "python3 tool/test_ios_target.py",
+      "passed": 5,
+      "blobs": {
+        "tool/ios_target.py": "9d35def9a721b9d2a80e6ad026add643370ca42f",
+        "tool/test_ios_target.py": "9abeb6c3ee0ec458b3345845ca3d703e595cbe72"
+      }
+    },
+    {
+      "repository": "app",
+      "command": "node --experimental-strip-types --test scripts/qa-api-origin.test.mjs",
+      "passed": 3,
+      "blobs": {
+        "src/app/modules/apiOrigin.ts": "2997d79e07d37d8dc3ed15aea65dc5f3549449fe",
+        "scripts/qa-api-origin.test.mjs": "aba3ec32f972ee99e9b84c31778cdc6039fa4ac4"
+      }
+    },
+    {
+      "repository": "admin",
+      "command": "node --test test/apiOrigin.test.js",
+      "passed": 3,
+      "blobs": {
+        "src/apiOrigin.js": "4b69e15b157ad0f5652541123f1eddd88257478a",
+        "test/apiOrigin.test.js": "9c827f4180316f4fcce6fb5b8bd60222abaaefd9"
+      }
+    }
+  ],
+  "validation": "Local files reproduced in temporary directories; all ten git hash-object values matched GitHub blobs. Node 22.16.0; minimal package.json with type module for isolated tests. Full runner invoked with --prepare --execute --native-builds: exit 1, blocked_or_failed; all four preflights and preparation blocked. No full build/test/install performed.",
+  "lock_audit": {
+    "app": "package-lock root dependencies/devDependencies match package.json",
+    "admin": "package-lock root dependencies/devDependencies match package.json",
+    "api": "composer.lock present, Composer validation not executed",
+    "flutter": "four purchase packages missing from pubspec.lock; genuine resolution not executed"
+  },
+  "blocked": [
+    "no direct network resolution to GitHub/pub.dev/storage.googleapis.com in terminal",
+    "no full clones or Composer/Dart/Flutter",
+    "no complete PHPunit/Pint/React/Admin/Android/iOS build evidence",
+    "no provider homologation"
+  ],
+  "review_commits": {
+    "api": "b507b5921a23ee5f2a88989c44e957a6e414b525",
+    "app": "e730245846d22dfebd0f7f41330e26e3fe41ee3a",
+    "flutter": "70d0a0044c7acda63a4d37b88bb92ef142bb679f",
+    "admin": "d050bb87324af51c4d641d92ea824ff548ac022a"
+  }
+}

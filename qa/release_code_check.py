@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Cross-repository code gates, not homologation. No install, merge, deploy or live gateway calls."""
+"""Cross-repository code gates, not homologation. Optional locked install; no merge, deploy or live gateway calls."""
 import argparse
-import base64
-import secrets
 import json
 import os
 from pathlib import Path
@@ -10,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+from release_environment import api_env, web_env, tool_env, preparation_issues, dependency_command
 
 REPOS = ("api", "app", "flutter", "admin")
 OWNER = "paulodias-dev"
@@ -42,22 +41,10 @@ def native_lock_ok(content):
     return True
 
 def isolated_api_env(env):
-    # Never inherit credentials or application keys from an unrelated checkout.
-    # Tests that explicitly enable a provider must fake it or use local fixtures.
-    prefixes = ("DB_", "QA_DB_", "AWS_", "MERCADO_PAGO_", "NATIVE_STORE_",
-                "FCM_", "EXPO_PUSH_", "MAIL_", "REDIS_", "GOOGLE_", "APPLE_NATIVE_")
-    safe = {key: value for key, value in env.items() if not key.startswith(prefixes)}
-    return dict(safe, APP_ENV="testing", APP_DEBUG="false", QA_MODE="sqlite",
-                APP_KEY="base64:" + base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
-                JWT_SECRET=secrets.token_hex(48), DB_CONNECTION="sqlite", DB_DATABASE=":memory:",
-                DB_URL="", CACHE_STORE="array", MAIL_MAILER="array", QUEUE_CONNECTION="sync",
-                SESSION_DRIVER="array", MEDIA_DISK="local", MEDIA_FALLBACK_DISK="local",
-                MEDIA_MIRROR_DISK="", MERCADO_PAGO_RECONCILE_ENABLED="false",
-                NATIVE_STORE_SANDBOX_ENABLED="false", NATIVE_STORE_NOTIFICATIONS_ENABLED="false",
-                FCM_ENABLED="false", EXPO_PUSH_ENABLED="false", APP_URL="http://127.0.0.1")
+    return api_env(env)
 
 
-def preflight(root, suffix):
+def preflight(root, suffix, preparing=False):
     name = "fluxo-repasse-" + suffix
     path = root / name
     errors = []
@@ -73,23 +60,23 @@ def preflight(root, suffix):
                 errors.append("árvore de trabalho não limpa")
     except (OSError, subprocess.SubprocessError):
         errors.append("não foi possível verificar repositório Git")
+    errors.extend(preparation_issues(path, suffix))
     if suffix == "api":
         commands = ["php", "composer", "bash"]
-        files = ["composer.lock", "vendor/autoload.php", "phpunit.xml", "qa/run-local.sh"]
-        if (path / "bootstrap/cache/config.php").exists():
-            errors.append("cache Laravel presente")
-        # The runner supplies fresh ephemeral APP_KEY/JWT_SECRET for the isolated test process.
-        if (path / ".env.testing").is_symlink():
-            errors.append(".env.testing não pode ser um link para outro ambiente")
+        files = ["composer.lock", "composer.json", "phpunit.xml", "qa/run-local.sh"]
+        if not preparing:
+            files.append("vendor/autoload.php")
     elif suffix == "flutter":
-        commands = ["flutter", "dart"]
-        files = ["pubspec.yaml", "pubspec.lock"]
+        commands = ["flutter", "dart", "python3"]
+        files = ["pubspec.yaml", "pubspec.lock", "tool/test_ios_target.py"]
         lock = path / "pubspec.lock"
         if lock.is_file() and not native_lock_ok(lock.read_text(encoding="utf-8")):
             errors.append("pubspec.lock ainda não resolve os pacotes de compra nativa")
     else:
         commands = ["node", "npm"]
-        files = ["package-lock.json", "node_modules/.bin/vite", "package.json"]
+        files = ["package-lock.json", "package.json"]
+        if not preparing:
+            files.append("node_modules/.bin/vite")
     for command in commands:
         if not shutil.which(command):
             errors.append("ferramenta ausente: " + command)
@@ -110,19 +97,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--execute", action="store_true", help="Executa testes e builds locais, sem instalar dependências de aplicativo.")
+    parser.add_argument("--prepare", action="store_true", help="Instala dependências pelos locks versionados em clones QA limpos; requer rede e --execute.")
     parser.add_argument("--native-builds", action="store_true", help="Autoriza builds debug Android e iOS sem assinatura; exige SDKs nativos e caches.")
     args = parser.parse_args()
-    if args.native_builds and not args.execute:
-        parser.error("--native-builds exige --execute")
+    if (args.native_builds or args.prepare) and not args.execute:
+        parser.error("--native-builds e --prepare exigem --execute")
     root = args.root.resolve()
     env = os.environ.copy()
     # API tests must never use a live MySQL database, mailer, queue or remote media.
     qa_env = isolated_api_env(env)
+    browser_env = web_env(env)
+    native_env = tool_env(env)
     steps = {
         "api": [("composer", ["composer", "validate", "--strict", "--no-interaction"]),
-                ("local_qa", ["bash", "qa/run-local.sh"])],
-        "app": [("regression", ["npm", "run", "qa:release"]), ("build", ["npm", "run", "build"])],
-        "flutter": [("locked_dependencies", ["flutter", "pub", "get", "--offline", "--enforce-lockfile"]),
+                ("qa_shell", ["bash", "qa/selftest.sh"]),
+                ("ops_shell", ["bash", "ops/selftest.sh"]),
+                ("production_guards", ["bash", "ops/preflight-selftest.sh"]),
+                ("mysql_guards", ["php", "qa/mysql-local-safety.test.php"]),
+                ("native_states", ["php", "qa/native-store-state.test.php"]),
+                ("pint", ["php", "vendor/bin/pint", "--test"]),
+                ("phpunit", ["php", "artisan", "test"])],
+        "app": [("regression", ["npm", "run", "qa:release"]), ("lint", ["npm", "run", "lint"]), ("build", ["npm", "run", "build"])],
+        "flutter": [("native_scaffold", ["python3", "tool/test_ios_target.py"]),
+                    ("locked_dependencies", ["flutter", "pub", "get", "--offline", "--enforce-lockfile"]),
                     ("analyze", ["flutter", "analyze", "--no-pub"]), ("test", ["flutter", "test", "--no-pub"])],
         "admin": [("test", ["npm", "test"]), ("build", ["npm", "run", "build"])]
     }
@@ -134,19 +131,31 @@ def main():
                          "--dart-define=API_BASE_URL=https://example.invalid"]),
     ]
     steps["flutter"] += native_steps
-    report = {"schema": "fluxo-repasse-release-code-v2", "homologation": False,
-              "executed": args.execute, "native_builds_requested": args.native_builds, "repositories": {}}
+    report = {"schema": "fluxo-repasse-release-code-v3", "homologation": False,
+              "executed": args.execute, "prepare_requested": args.prepare,
+              "native_builds_requested": args.native_builds, "repositories": {}}
     for suffix in REPOS:
+        channel_env = qa_env if suffix == "api" else (native_env if suffix == "flutter" else browser_env)
+        preparation = None
+        if args.prepare:
+            path, initial = preflight(root, suffix, preparing=True)
+            if initial["preflight"] == "ready":
+                preparation = run_gate(path, "install_locked", dependency_command(suffix), channel_env)
+            else:
+                preparation = {"gate": "install_locked", "status": "blocked", "issues": initial["issues"]}
         path, result = preflight(root, suffix)
+        if args.prepare and initial["sha"] != result["sha"]:
+            preparation = {"gate": "install_locked", "status": "failed", "reason": "HEAD alterado na preparação"}
+        result["preparation"] = preparation
         report["repositories"][suffix] = result
-        if args.execute and result["preflight"] == "ready":
+        if args.execute and result["preflight"] == "ready" and (preparation is None or preparation["status"] == "passed"):
             for name, command in steps[suffix]:
                 if name in ("android_compile", "ios_compile") and not args.native_builds:
                     gate = {"gate": name, "status": "blocked", "reason": "build nativo não autorizado"}
                 elif name == "ios_compile" and sys.platform != "darwin":
                     gate = {"gate": name, "status": "blocked", "reason": "macOS/Xcode necessários"}
                 else:
-                    gate = run_gate(path, name, command, qa_env if suffix == "api" else env)
+                    gate = run_gate(path, name, command, channel_env)
                 result["gates"].append(gate)
                 if suffix == "flutter" and name == "locked_dependencies" and gate["status"] != "passed":
                     break
@@ -158,7 +167,7 @@ def main():
             except (OSError, subprocess.SubprocessError):
                 result["gates"].append({"gate": "revision_unchanged", "status": "blocked"})
     passed = args.execute and all(
-        r["preflight"] == "ready" and len(r["gates"]) == len(steps[s]) + 1 and
+        r["preflight"] == "ready" and (r["preparation"] is None or r["preparation"]["status"] == "passed") and len(r["gates"]) == len(steps[s]) + 1 and
         all(g["status"] == "passed" for g in r["gates"])
         for s, r in report["repositories"].items())
     report["status"] = "passed" if passed else ("preflight_only" if not args.execute else "blocked_or_failed")
