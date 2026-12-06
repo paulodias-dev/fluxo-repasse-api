@@ -61,17 +61,17 @@ class NativeStoreVerifier
         $access=$this->googleAccess();$base='https://androidpublisher.googleapis.com/androidpublisher/v3/applications/'.rawurlencode(config('services.native_store.google_package'));
         $response=$this->client()->withToken($access)->get($base.'/purchases/subscriptionsv2/tokens/'.rawurlencode($reference));
         abort_unless($response->successful()&&is_array($response->json()),502,'Google Play não confirmou a compra.');
-        $d=$response->json();abort_unless(array_key_exists('testPurchase',$d),422,'Somente compras de teste são aceitas.');
+        $d=$response->json();abort_unless(isset($d['testPurchase'])&&is_array($d['testPurchase']),422,'Somente compras de teste são aceitas.');
         abort_unless(is_array($d['lineItems']??null)&&count($d['lineItems'])===1,422,'Compra com múltiplos itens não suportada.');
         $item=$d['lineItems'][0];$state=$d['subscriptionState']??'';
         $account=$d['externalAccountIdentifiers']['obfuscatedExternalAccountId']??null;
         $product=$item['productId']??null;$basePlan=$item['offerDetails']['basePlanId']??null;
-        abort_unless(is_string($account)&&is_string($product)&&is_string($basePlan)&&!empty($item['expiryTime']),422,'Compra sem vínculo ou produto verificável.');
-        $until=CarbonImmutable::parse($item['expiryTime'])->utc();
+        abort_unless(is_string($account)&&preg_match('/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/D',$account)&&is_string($product)&&$product!==''&&is_string($basePlan)&&$basePlan!=='',422,'Compra sem vínculo ou produto verificável.');
         $replaced=isset($d['canceledStateContext']['replacementCancellation']);
-        $active=!$replaced&&in_array($state,['SUBSCRIPTION_STATE_ACTIVE','SUBSCRIPTION_STATE_CANCELED','SUBSCRIPTION_STATE_IN_GRACE_PERIOD'],true)&&$until->isFuture();
-        return ['account'=>$account,'product'=>$product,'base_plan'=>$basePlan,'reference'=>$reference,'key'=>hash('sha256','google:'.$reference),'paid_until'=>$active?$until:null,
-            'status'=>$active?($state==='SUBSCRIPTION_STATE_CANCELED'?'cancelled':'active'):($state==='SUBSCRIPTION_STATE_PENDING'?'pending':(in_array($state,['SUBSCRIPTION_STATE_ON_HOLD','SUBSCRIPTION_STATE_PAUSED'],true)?'paused':'expired')),
+        $result=NativeStoreState::google($state,$item['expiryTime']??null,$replaced,CarbonImmutable::now('UTC'));
+        $until=$result['paid_until']===null?null:CarbonImmutable::instance($result['paid_until'])->utc();
+        return ['account'=>strtolower($account),'product'=>$product,'base_plan'=>$basePlan,'reference'=>$reference,'key'=>hash('sha256','google:'.$reference),'paid_until'=>$until,
+            'status'=>$result['status'],
             'acknowledged'=>($d['acknowledgementState']??null)==='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED','linked_reference'=>$d['linkedPurchaseToken']??null];
     }
 
@@ -144,15 +144,13 @@ class NativeStoreVerifier
         [$tx,$last]=$matches[0];
         abort_unless(($tx['bundleId']??null)===$c['apple_bundle']&&($tx['environment']??null)==='Sandbox'&&($tx['type']??null)==='Auto-Renewable Subscription'
             &&($tx['inAppOwnershipType']??null)==='PURCHASED'&&is_string($tx['appAccountToken']??null)&&is_string($tx['productId']??null)&&is_int($tx['expiresDate']??null),422,'Compra Apple sem vínculo verificável.');
-        $expiry=CarbonImmutable::createFromTimestampMs($tx['expiresDate'],'UTC');
-        $status=(int)($last['status']??0);
+        abort_unless(preg_match('/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/D',$tx['appAccountToken'])&&is_string($tx['originalTransactionId']??null)&&preg_match('/^[0-9]{1,32}$/D',$tx['originalTransactionId']),422);
         $renewal=$this->appleClaims($last['signedRenewalInfo']??'');
         abort_unless(($renewal['originalTransactionId']??null)===$tx['originalTransactionId'],422);
-        // Grace period uses provider-signed grace expiry, not an invented extension.
-        if($status===4&&is_int($renewal['gracePeriodExpiresDate']??null))$expiry=CarbonImmutable::createFromTimestampMs($renewal['gracePeriodExpiresDate'],'UTC');
-        $active=in_array($status,[1,4],true)&&!isset($tx['revocationDate'])&&$expiry->isFuture();
+        $result=NativeStoreState::apple($last['status']??null,$renewal['autoRenewStatus']??null,$tx['expiresDate'],$renewal['gracePeriodExpiresDate']??null,isset($tx['revocationDate']),CarbonImmutable::now('UTC'));
+        $until=$result['paid_until']===null?null:CarbonImmutable::instance($result['paid_until'])->utc();
         return ['account'=>strtolower($tx['appAccountToken']),'product'=>$tx['productId'],'base_plan'=>null,'reference'=>$tx['originalTransactionId'],'key'=>hash('sha256','apple:'.$tx['originalTransactionId']),
-            'paid_until'=>$active?$expiry:null,'status'=>$active?((int)($renewal['autoRenewStatus']??0)===0?'cancelled':'active'):($status===3?'paused':'expired'),'acknowledged'=>true,'linked_reference'=>null];
+            'paid_until'=>$until,'status'=>$result['status'],'acknowledged'=>true,'linked_reference'=>null];
     }
 
     public function verify(string $channel,string $reference):array {

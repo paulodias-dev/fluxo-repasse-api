@@ -25,6 +25,7 @@ bash qa/selftest.sh
 bash ops/selftest.sh
 bash ops/preflight-selftest.sh
 php qa/mysql-local-safety.test.php
+php qa/native-store-state.test.php
 
 # Falha de estilo interrompe o pipeline antes do PHPUnit.
 printf 'QA LOCAL: validando o padrão Laravel Pint antes dos testes funcionais.\n'
