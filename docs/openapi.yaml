@@ -5624,7 +5624,7 @@ paths:
   /billing/native/prepare:
     post:
       summary: Reservar oferta nativa sandbox e fixar condições comerciais
-      description: A reserva expira em 30 minutos; a intenção permanece até confirmação pelo provedor. offer_digest e expected_contract_cents vinculam a oferta exibida. Nenhuma compra real é autorizada.
+      description: A reserva expira em 30 minutos; a intenção permanece até confirmação pelo provedor ou arquivamento auditado exclusivamente em sandbox. offer_digest e expected_contract_cents vinculam a oferta exibida. Nenhuma compra real é autorizada.
       security: [{BearerAuth: []}]
       requestBody:
         required: true
@@ -5644,6 +5644,64 @@ paths:
         '409': {description: Condições alteradas ou intenção não conciliada}
         '503': {description: Sandbox indisponível}
 
+  /billing/native/recovery:
+    post:
+      summary: Solicitar revisão de intenção sandbox expirada
+      description: Apenas titular autorizado do espaço assinado, após tentativa de restauração. Idempotente; não concede direitos nem confirma ausência de cobrança.
+      security: [{BearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              properties:
+                confirmed: {type: boolean, enum: [true]}
+      responses:
+        '200': {description: Protocolo e estado da solicitação}
+        '401': {description: Sessão inválida}
+        '403': {description: Perfil não autorizado}
+        '409': {description: Reserva vigente ou intenção ausente}
+        '422': {description: Dados inválidos}
+        '503': {description: Sandbox indisponível}
+  /platform/billing/native/recoveries:
+    get:
+      summary: Fila comercial sandbox sem comprovantes
+      description: Requer commercial.read e MFA quando exigido. Retorna metadados de protocolo, nunca tokens ou snapshot; fora do sandbox retorna enabled false.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [requested, archived, reconciled]}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Fila paginada ou sandbox desabilitado}
+        '403': {description: Acesso administrativo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/billing/native/recoveries/{recovery}/archive:
+    post:
+      summary: Arquivar intenção expirada exclusivamente em sandbox
+      description: Requer commercial.write, confirmação, senha e justificativa. Preserva contrato e vínculo histórico; não confirma ausência de cobrança nem revoga direitos.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: recovery, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed, password, reason]
+              properties:
+                confirmed: {type: boolean, enum: [true]}
+                password: {type: string, format: password, writeOnly: true, maxLength: 1024}
+                reason: {type: string, minLength: 5, maxLength: 500}
+      responses:
+        '200': {description: Intenção arquivada ou resposta idempotente}
+        '403': {description: Acesso ou confirmação de senha inválida}
+        '404': {description: Protocolo não encontrado}
+        '409': {description: Reserva vigente ou estado alterado}
+        '422': {description: Dados inválidos}
+        '503': {description: Sandbox indisponível}
   /billing/native/verify:
     post:
       summary: Validar ou restaurar compra consultando diretamente a loja sandbox

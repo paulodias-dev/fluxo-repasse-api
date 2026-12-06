@@ -62,7 +62,9 @@ final class NativeCheckoutRecovery
             $case=DB::table('native_checkout_recoveries')->where('id',$id)->lockForUpdate()->firstOrFail();
             if ($case->status==='archived') return self::safe($case);
             abort_unless($case->status==='requested' && self::fingerprint($row)===$case->fingerprint,409,'Intenção alterada ou já conciliada.');
-            abort_if(NativeStoreBilling::reservationActive((int)$row->id)||NativeStoreBilling::hasOpen((int)$row->id),409,'Existe reserva ou contrato nativo em andamento.');
+            abort_if(NativeStoreBilling::reservationActive((int)$row->id),409,'Existe reserva vigente.');
+            // An unrelated existing contract still blocks future checkout through hasOpen/webConflict.
+            // Archiving only this intent must not deadlock an older late receipt in conflict.
             // A lack of receipt is NOT a provider confirmation. Keep the original snapshot and
             // old account binding permanently; rotate the token so a late receipt cannot consume a new intent.
             DB::table('native_checkout_recoveries')->where('id',$id)->update(['status'=>'archived','resolved_by'=>$request->user('api')->id,'resolved_at'=>now(),'updated_at'=>now()]);

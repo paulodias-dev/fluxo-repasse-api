@@ -6,3 +6,4 @@
 - Não exponha snapshot, token ou referência de compra na fila. Não habilite o fluxo em produção.
 - Validar em SQLite/MySQL, com restauração concorrente, mudança de catálogo, escopos, isolamento e sandbox Apple/Google antes de liberar. O teste automatizado escrito cobre reserva vigente, idempotência, autorização, confirmação, histórico e recibo tardio.
 - Lockfile Flutter e notificações de loja continuam gates independentes. Não considerar homologação executada.
+- Se comprovante tardio conflitar com uma nova intenção, a confirmação não concede direitos até que o novo bloqueio seja resolvido. Arquivar a nova intenção não revoga contrato existente; checkout continua bloqueado por assinatura em andamento. A regressão escrita cobre esse cenário.

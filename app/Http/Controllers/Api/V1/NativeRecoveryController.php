@@ -15,7 +15,7 @@ final class NativeRecoveryController
         return response()->json(['data'=>NativeCheckoutRecovery::request($request)])->header('Cache-Control','no-store, private');
     }
     public function index(Request $request) {
-        abort_unless(NativeStoreBilling::enabled(),503);
+        if(!NativeStoreBilling::enabled())return response()->json(['enabled'=>false,'data'=>[],'current_page'=>1,'last_page'=>1])->header('Cache-Control','no-store, private');
         $v=$request->validate(['status'=>'sometimes|in:requested,archived,reconciled','page'=>'sometimes|integer|min:1']);
         $q=DB::table('native_checkout_recoveries as r')->join('tenants as t','t.id','=','r.tenant_id')
             ->select('r.id','r.tenant_id','t.name as company','r.channel','r.status','r.created_at','r.resolved_at');

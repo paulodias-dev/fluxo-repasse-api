@@ -240,7 +240,20 @@ final class PlatformBillingTest extends TestCase
         $this->app->instance(\App\Services\NativeStoreVerifier::class,$verifier);
         request()->attributes->remove('verified_tenant_id');
         $this->withToken(auth('api')->login($owner));
-        $sub=$this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.complete_purchase',true)->json('data.id');
+        // A newer intent must survive a late receipt even if the catalog reused the same SKU.
+        $next=(string)Str::uuid();
+        $newSnapshot=collect(\App\Services\NativeStoreBilling::offers('google_play'))->firstWhere('product_id','qa.recovery');
+        DB::table('tenants')->where('id',$tenant->id)->update(['store_account_token'=>$next,'store_checkout_snapshot'=>json_encode(['channel'=>'google_play']+$newSnapshot,JSON_THROW_ON_ERROR),'store_checkout_channel'=>'google_play','store_checkout_until'=>now()->subMinute()]);
+        $sub=$this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.complete_purchase',false)->assertJsonPath('data.status','conflict')->json('data.id');
+        $this->assertDatabaseHas('tenants',['id'=>$tenant->id,'store_account_token'=>$next]);
+        $this->assertNotNull(DB::table('tenants')->where('id',$tenant->id)->value('store_checkout_snapshot'));
+        $second=$this->postJson($url,['confirmed'=>true])->assertOk()->json('data.id');
+        request()->attributes->remove('verified_tenant_id');
+        $this->withToken(auth('api')->login($admin));
+        $this->postJson('/api/v1/platform/billing/native/recoveries/'.$second.'/archive',$payload)->assertOk()->assertJsonPath('data.status','archived');
+        request()->attributes->remove('verified_tenant_id');
+        $this->withToken(auth('api')->login($owner));
+        $this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.complete_purchase',true)->assertJsonPath('data.id',$sub);
         $this->postJson('/api/v1/billing/native/verify',['channel'=>'google_play','reference'=>$reference])->assertOk()->assertJsonPath('data.id',$sub);
         $this->assertDatabaseHas('saas_subscriptions',['id'=>$sub,'tenant_id'=>$tenant->id,'contract_cents'=>1990,'vehicle_limit_snapshot'=>7]);
         $this->assertDatabaseCount('saas_subscriptions',1);
