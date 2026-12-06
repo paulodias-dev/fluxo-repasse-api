@@ -24,3 +24,7 @@ Homestead.yaml
 Thumbs.db
 .env.qa.local
 .env.*.local
+
+# Artefatos locais dos testes Python
+__pycache__/
+*.pyc

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-repository code gates, not homologation. No install, merge, deploy or live gateway calls."""
+"""Cross-repository code gates, not homologation. Optional locked install; no merge, deploy or live gateway calls."""
 import argparse
 import json
 import os
@@ -144,6 +144,8 @@ def main():
             else:
                 preparation = {"gate": "install_locked", "status": "blocked", "issues": initial["issues"]}
         path, result = preflight(root, suffix)
+        if args.prepare and initial["sha"] != result["sha"]:
+            preparation = {"gate": "install_locked", "status": "failed", "reason": "HEAD alterado na preparação"}
         result["preparation"] = preparation
         report["repositories"][suffix] = result
         if args.execute and result["preflight"] == "ready" and (preparation is None or preparation["status"] == "passed"):
