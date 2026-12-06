@@ -374,6 +374,16 @@ final class WorkspacePilotTest extends TestCase
         $this->withToken($secondary)->getJson('/api/v1/auth/workspaces/roles')->assertForbidden();
         $this->withToken($secondary)->getJson('/api/v1/admin/users')->assertForbidden();
         $this->assertDatabaseHas('users', ['id' => $recipient->id, 'tenant_id' => $recipientHome->id]);
+        $custom=DB::table('roles')->where('tenant_id',$company)->where('slug',$role)->value('id');
+        $forbidden=DB::table('permissions')->where('key','roles.manage')->value('id');
+        DB::table('permission_role')->insert(['role_id'=>$custom,'permission_id'=>$forbidden]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->assertGreaterThan(0,app(\App\Services\WorkspaceMembershipRegistry::class)->inspect()['issues']['invalid_secondary_role_links']);
+        DB::table('permission_role')->where('role_id',$custom)->where('permission_id',$forbidden)->delete();
+        $admin=DB::table('roles')->where('tenant_id',$company)->where('slug','tenant_admin')->value('id');
+        DB::table('workspace_membership_roles')->insert(['tenant_id'=>$company,'user_id'=>$recipient->id,'role_id'=>$admin]);
+        $this->withToken($secondary)->getJson('/api/v1/auth/me')->assertUnauthorized();
+        $this->assertGreaterThan(0,app(\App\Services\WorkspaceMembershipRegistry::class)->inspect()['issues']['multiple_secondary_roles']);
     }
 
     public function test_default_disabled_and_production_environment_do_not_enable_pilot(): void

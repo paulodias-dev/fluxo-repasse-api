@@ -108,10 +108,7 @@ final class WorkspaceMembershipRegistry
                 ->orWhere(fn ($s) => $s->where('state', 'revoked')->whereNull('revoked_at'));
         })->count();
 
-        $invalidSecondaryRoles = DB::table('workspace_membership_roles as wr')->join('roles as r', 'r.id', '=', 'wr.role_id')
-            ->where(fn ($q) => $q->whereNull('r.tenant_id')->orWhereColumn('r.tenant_id', '!=', 'wr.tenant_id')
-                ->orWhere(fn ($role) => $role->whereNotIn('r.slug', ['tenant_admin', 'tenant_user'])
-                    ->whereRaw('SUBSTR(r.slug, 1, 17) != ?', [WorkspacePilot::CUSTOM_ROLE_PREFIX])))->count();
+        $invalidSecondaryRoles = WorkspacePilot::invalidSecondaryRoleLinks()->count();
         $missingSecondaryRoles = DB::table('workspace_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->whereColumn('m.tenant_id', '!=', 'u.tenant_id')->where('m.state', 'active')->whereNull('m.revoked_at')
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('workspace_membership_roles as wr')
@@ -129,6 +126,7 @@ final class WorkspaceMembershipRegistry
             ->where('p.kind', 'personal')->whereColumn('m.user_id', '!=', 'p.owner_user_id')
             ->where('m.state', 'active')->whereNull('m.revoked_at')->count();
 
+        $multipleSecondaryRoles=DB::query()->fromSub(DB::table('workspace_membership_roles')->select('tenant_id','user_id')->groupBy('tenant_id','user_id')->havingRaw('COUNT(*) > 1'),'multiple_roles')->count();
         $counts = [
             'missing_primary' => $missing,
             'invalid_active_primary' => $invalidActivePrimary,
@@ -137,6 +135,7 @@ final class WorkspaceMembershipRegistry
             'cross_tenant_role_links' => $crossTenantRoles,
             'invalid_membership_state' => $invalidState,
             'invalid_secondary_role_links' => $invalidSecondaryRoles,
+            'multiple_secondary_roles' => $multipleSecondaryRoles,
             'secondary_without_valid_role' => $missingSecondaryRoles,
             'invalid_context_versions' => $invalidVersions,
             'operator_secondary_links' => $operatorSecondary,

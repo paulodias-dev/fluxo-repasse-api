@@ -24,8 +24,8 @@ final class NativeBillingController
             'can_prepare'=>$enabled&&!NativeStoreBilling::hasOpen(TenantContext::requireId())&&!NativeStoreBilling::reservationActive(TenantContext::requireId())&&!(DB::table('saas_subscriptions')->where('tenant_id',TenantContext::requireId())->whereIn('environment',['production','test'])->where(fn($q)=>$q->where('paid_until','>',now())->orWhereNotIn('status',['cancelled','expired']))->exists())&&((bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled'))])->header('Cache-Control','no-store, private');
     }
     public function prepare(Request $request,NativeStoreBilling $service) {
-        $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','product_id'=>'required|string|max:120','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);
-        return response()->json(['data'=>$service->prepare($request,TenantContext::requireId(),$v['channel'],$v['product_id'])])->header('Cache-Control','no-store, private');
+        $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','product_id'=>'required|string|max:120','expected_contract_cents'=>'sometimes|integer|min:1','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);
+        return response()->json(['data'=>$service->prepare($request,TenantContext::requireId(),$v['channel'],$v['product_id'],isset($v['expected_contract_cents'])?(int)$v['expected_contract_cents']:null)])->header('Cache-Control','no-store, private');
     }
     public function verify(Request $request,NativeStoreBilling $service) {
         $this->actor($request);$v=$request->validate(['channel'=>'required|in:apple,google_play','reference'=>'required|string|max:4096','tenant_id'=>'prohibited','workspace_id'=>'prohibited','user_id'=>'prohibited']);

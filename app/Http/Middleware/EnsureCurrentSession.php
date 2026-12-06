@@ -34,9 +34,9 @@ final class EnsureCurrentSession
                 'message' => 'Esta operação ainda não está disponível neste espaço.'], 403)->header('Cache-Control', 'no-store');
         }
 
-        if (\App\Services\WorkspacePilot::enabled() && $request->routeIs('api.v1.admin.users.store', 'api.v1.admin.invitations.store')
+        if ($request->routeIs('api.v1.admin.users.store', 'api.v1.admin.invitations.store')
             && \Illuminate\Support\Facades\DB::table('workspace_profiles')->where('tenant_id', $tenantId)->where('kind', 'personal')->exists()) {
-            return response()->json(['message' => 'Carteira pessoal não recebe membros no piloto.'], 403)->header('Cache-Control', 'no-store');
+            return response()->json(['message' => 'Carteira pessoal não recebe membros.'], 403)->header('Cache-Control', 'no-store');
         }
 
         // Não aceitar tenant_id arbitrário do cliente, inclusive em headers.

@@ -1,0 +1,5 @@
+# Macro 27 — contratos de release e autorização
+
+- TNT-003: sessão secundária exige exatamente um papel permitido e recusa qualquer vínculo inválido ou papel personalizado com permissões fora do catálogo. Carteira pessoal só autoriza o titular, inclusive após desativação do piloto. Diagnóstico agregado reutiliza a mesma regra. Não habilita troca produtiva.
+- BIL-002/003: intenção de compra nativa grava condições comerciais antes da abertura da loja; confirmação de novo contrato exige correspondência com produto/canal/plano-base da intenção. Preserva condições de preço e cotas na confirmação; restauração de contrato existente não consome outra intenção. Intenção sem confirmação não pode ser substituída por oferta diferente apenas porque expirou a reserva local. Legado sem snapshot continua compatível (condições observadas, não prova de preço histórico).
+- Migration aditiva. Não habilitar sandbox em produção. Sem credenciais, nenhuma compra real/teste de provedor executada. Pendência: procedimento de suporte para intenção sem compra confirmada, validação física e notificações de loja, resolução do lockfile Flutter. Não equivale a candidato certificado.

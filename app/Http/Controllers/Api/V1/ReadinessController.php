@@ -44,6 +44,7 @@ final class ReadinessController extends Controller
             foreach (['cycle_started_at','provider_verified_at','reconcile_attempted_at'] as $column) {
                 if (! Schema::hasColumn('saas_charges', $column)) return $this->response(false);
             }
+            if (! Schema::hasColumn('tenants','store_checkout_snapshot')) return $this->response(false);
             if (! Schema::hasColumn('fcm_devices', 'revoked_at')) return $this->response(false);
             if (! Schema::hasColumn('workspace_member_invitations', 'reactivation_version')) return $this->response(false);
             foreach (['vehicle_access_grants','vehicle_collaboration_requests'] as $table) {
