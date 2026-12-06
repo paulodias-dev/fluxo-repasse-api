@@ -37,7 +37,9 @@ final class NativeStoreEvents
     public function drain(int $limit=25): array {
         $result=['selected'=>0,'processed'=>0,'retry'=>0,'dead'=>0,'skipped'=>0];
         if(!NativeStoreNotificationAuth::enabled())return $result;
-        $eligible=DB::table('native_store_events')->where(function($q){
+        // Expired final leases must not extend the retry ceiling after a worker crash.
+        DB::table('native_store_events')->where('status','processing')->where('attempts','>=',8)->where('lease_until','<=',now())->update(['status'=>'dead','lease'=>null,'lease_until'=>null,'updated_at'=>now()]);
+        $eligible=DB::table('native_store_events')->where('attempts','<',8)->where(function($q){
             $q->where(fn($r)=>$r->whereIn('status',['pending','retry'])->where('available_at','<=',now()))
                 ->orWhere(fn($r)=>$r->where('status','processing')->where('lease_until','<=',now()));
         });

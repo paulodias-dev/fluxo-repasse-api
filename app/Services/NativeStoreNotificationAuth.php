@@ -31,7 +31,8 @@ class NativeStoreNotificationAuth
         $c=json_decode(self::decode($payload),true,8);
         abort_unless(is_array($h)&&is_array($c)&&($h['alg']??null)==='RS256'&&is_string($h['kid']??null)&&preg_match('/^[a-zA-Z0-9_-]{1,128}$/D',$h['kid']),401);
         $certs=Cache::remember('native-store:google-push-certs',now()->addMinutes(5),function(){
-            $r=Http::acceptJson()->connectTimeout(3)->timeout(8)->withoutRedirecting()->get('https://www.googleapis.com/oauth2/v1/certs');
+            try{$r=Http::acceptJson()->connectTimeout(3)->timeout(8)->withoutRedirecting()->get('https://www.googleapis.com/oauth2/v1/certs');}
+            catch(\Throwable){abort(503,'Chaves Google indisponíveis.');}
             abort_unless($r->successful()&&is_array($r->json()),503);
             return $r->json();
         });
