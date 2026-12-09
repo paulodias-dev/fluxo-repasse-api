@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\OperationsTasksRequest;
 use App\Models\User;
 use App\Support\TenantDB;
 use Carbon\Carbon;
@@ -60,7 +61,8 @@ final class OperationsCenterController extends Controller
             'tasks_pending' => $this->visibleCaseRows('repasse_case_tasks')->where('status', 'pending')->count(),
             'tasks_doing' => $this->visibleCaseRows('repasse_case_tasks')->where('status', 'doing')->count(),
             'tasks_done' => $this->visibleCaseRows('repasse_case_tasks')->where('status', 'done')->count(),
-            'tasks_overdue' => $this->visibleCaseRows('repasse_case_tasks')->whereIn('status', ['pending', 'doing'])
+            'tasks_overdue' => $this->visibleCaseRows('repasse_case_tasks', activeOnly: true)
+                ->whereIn('status', ['pending', 'doing'])
                 ->whereNotNull('due_on')->whereDate('due_on', '<', $today)->count(),
             'checklist_total' => $this->visibleCaseRows('repasse_case_checklist')->count(),
             'checklist_done' => $this->visibleCaseRows('repasse_case_checklist')->whereNotNull('checked_at')->count(),
@@ -73,16 +75,11 @@ final class OperationsCenterController extends Controller
         $stats['vehicles_awaiting_mechanics'] = (int) ($operationalCounts['awaiting_mechanics'] ?? 0);
         $stats['vehicles_awaiting_paint'] = (int) ($operationalCounts['awaiting_paint'] ?? 0);
         $stats['vehicles_awaiting_documents'] = (int) ($operationalCounts['awaiting_documents'] ?? 0);
-        $stats['tasks_open'] = $this->visibleCaseRows('repasse_case_tasks')
+        $stats['tasks_open'] = $this->visibleCaseRows('repasse_case_tasks', activeOnly: true)
             ->whereIn('status', ['pending', 'doing'])
             ->when($period, fn ($query) => $query->whereBetween('due_on', [$from, $to]))
             ->count();
-        $stats['tasks_overdue'] = $this->visibleCaseRows('repasse_case_tasks')
-            ->whereIn('status', ['pending', 'doing'])
-            ->whereNotNull('due_on')->whereDate('due_on', '<', $today)
-            ->when($period, fn ($query) => $query->whereBetween('due_on', [$from, $to]))
-            ->count();
-        $stats['commitments_scheduled'] = $this->visibleCaseRows('repasse_case_tasks')
+        $stats['commitments_scheduled'] = $this->visibleCaseRows('repasse_case_tasks', activeOnly: true)
             ->whereIn('status', ['pending', 'doing'])->whereNotNull('due_on')
             ->when($period, fn ($query) => $query->whereBetween('due_on', [$from, $to]))
             ->count();
@@ -119,7 +116,8 @@ final class OperationsCenterController extends Controller
             )
             ->orderByDesc('c.updated_at')->limit(8)->get();
         $due = TenantDB::table('repasse_case_tasks as t')
-            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')->whereNull('c.admin_deleted_at')
+            ->join('repasse_cases as c', 'c.id', '=', 't.repasse_case_id')
+            ->where('c.status', 'draft')->whereNull('c.admin_deleted_at')
             ->whereIn('t.status', ['pending', 'doing'])->whereNotNull('t.due_on')
             ->when($period, fn ($query) => $query->whereBetween('t.due_on', [$from, $to]))
             ->select('t.id', 't.repasse_case_id', 'c.title as case_title', 't.title',
@@ -164,19 +162,12 @@ final class OperationsCenterController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    public function tasks(Request $request): JsonResponse
+    public function tasks(OperationsTasksRequest $request): JsonResponse
     {
-        $filters = $request->validate([
-            'status' => ['sometimes', Rule::in(['all', 'pending', 'doing', 'done', 'cancelled'])],
-            'priority' => ['sometimes', Rule::in(['all', 'low', 'normal', 'high'])],
-            'scope' => ['sometimes', Rule::in(['all', 'mine'])],
-            'overdue' => ['sometimes', 'boolean'],
-            'from' => ['sometimes', 'date_format:Y-m-d'],
-            'to' => ['sometimes', 'date_format:Y-m-d'],
-            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
-        if (($filters['from'] ?? null) && ($filters['to'] ?? null) && $filters['from'] > $filters['to']) {
+        $filters = $request->validated();
+        $overdue = (bool) ($filters['overdue'] ?? false);
+        if (! $overdue && ($filters['from'] ?? null) && ($filters['to'] ?? null)
+            && $filters['from'] > $filters['to']) {
             abort(422, 'O início do período deve ser anterior ou igual ao fim.');
         }
         $query = TenantDB::table('repasse_case_tasks as t')
@@ -188,17 +179,22 @@ final class OperationsCenterController extends Controller
         if (($filters['scope'] ?? 'all') === 'mine') {
             $query->where('t.assigned_to', $request->user('api')->id);
         }
-        if (($filters['status'] ?? 'all') !== 'all') {
+        if (($filters['status'] ?? 'all') === 'open') {
+            $query->whereIn('t.status', ['pending', 'doing']);
+        } elseif (! $overdue && ($filters['status'] ?? 'all') !== 'all') {
+            $query->where('t.status', $filters['status']);
+        } elseif ($overdue && in_array($filters['status'] ?? 'all', ['pending', 'doing'], true)) {
             $query->where('t.status', $filters['status']);
         }
         if (($filters['priority'] ?? 'all') !== 'all') {
             $query->where('t.priority', $filters['priority']);
         }
-        if ($filters['overdue'] ?? false) {
+        if ($overdue) {
             $query->whereIn('t.status', ['pending', 'doing'])
-                ->whereNotNull('t.due_on')->whereDate('t.due_on', '<', now()->toDateString());
+                ->whereNotNull('t.due_on')->whereDate('t.due_on', '<', now()->toDateString())
+                ->where('c.status', 'draft');
         }
-        if (($filters['from'] ?? null) && ($filters['to'] ?? null)) {
+        if (! $overdue && ($filters['from'] ?? null) && ($filters['to'] ?? null)) {
             $query->whereBetween('t.due_on', [$filters['from'], $filters['to']]);
         }
         if (trim($filters['search'] ?? '') !== '') {
@@ -271,10 +267,14 @@ final class OperationsCenterController extends Controller
      * Sales plus realized income form revenue; realized expenses form the
      * comparison series. Planned expenses remain a projection-only KPI.
      */
-    private function visibleCaseRows(string $table)
+    private function visibleCaseRows(string $table, bool $activeOnly = false)
     {
-        return TenantDB::table($table)->whereIn('repasse_case_id',
-            TenantDB::table('repasse_cases')->whereNull('admin_deleted_at')->select('id'));
+        $cases = TenantDB::table('repasse_cases')->whereNull('admin_deleted_at');
+        if ($activeOnly) {
+            $cases->where('status', 'draft');
+        }
+
+        return TenantDB::table($table)->whereIn('repasse_case_id', $cases->select('id'));
     }
 
     private function financialDashboard(?string $from, ?string $to): array

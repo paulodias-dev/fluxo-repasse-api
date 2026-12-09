@@ -3493,12 +3493,12 @@ paths:
         - BearerAuth: []
       description: Requer permissão cases.manage. Registros arquivados são somente leitura. JWT contextual e cases.manage obrigatórios; no piloto secundário local/testing, responsáveis devem possuir vínculo ativo e acesso à operação no espaço selecionado.
       parameters:
-        - { name: status, in: query, required: false, schema: { type: string, enum: [all, pending, doing, done, cancelled] } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [all, open, pending, doing, done, cancelled] }, description: 'open representa pending + doing' }
         - { name: priority, in: query, required: false, schema: { type: string, enum: [all, low, normal, high] } }
         - { name: scope, in: query, required: false, schema: { type: string, enum: [all, mine] } }
-        - { name: overdue, in: query, required: false, schema: { type: boolean } }
-        - { name: from, in: query, required: false, schema: { type: string, format: date } }
-        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: overdue, in: query, required: false, schema: { type: boolean }, description: 'Fila global de tarefas vencidas ainda acionáveis; aceita true/false ou 1/0. Quando true, ignora from/to.' }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: 'Não aplicado quando overdue=true.' }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: 'Não aplicado quando overdue=true.' }
         - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
       responses:

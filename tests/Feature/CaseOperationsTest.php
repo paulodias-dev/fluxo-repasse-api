@@ -154,6 +154,46 @@ final class CaseOperationsTest extends TestCase
             ->assertJsonCount(0, 'upcoming_tasks');
     }
 
+    public function test_overdue_queue_is_global_and_ignores_the_requested_period(): void
+    {
+        $token = $this->token();
+        $case = $this->createCase($token);
+        $base = "/api/v1/repasse-cases/{$case}";
+        $today = now()->toDateString();
+        $old = now()->subMonths(2)->toDateString();
+        $recent = now()->subDay()->toDateString();
+        $future = now()->addDay()->toDateString();
+
+        $create = function (string $title, string $due) use ($token, $base): int {
+            return $this->withToken($token)->postJson("$base/tasks", [
+                'title' => $title,
+                'due_on' => $due,
+            ])->assertCreated()->json('data.id');
+        };
+
+        $oldTask = $create('Tarefa antiga vencida', $old);
+        $recentTask = $create('Tarefa recente vencida', $recent);
+        $futureTask = $create('Tarefa futura', $future);
+        $doneTask = $create('Tarefa vencida concluída', $old);
+        $this->withToken($token)->patchJson("$base/tasks/$doneTask", [
+            'status' => 'done',
+        ])->assertOk();
+
+        $response = $this->withToken($token)->getJson(
+            '/api/v1/operations/tasks?overdue=true&status=done&from='.$today.'&to='.$today
+        )->assertOk();
+        $ids = collect($response->json('data'))->pluck('id')->all();
+
+        $this->assertContains($oldTask, $ids);
+        $this->assertContains($recentTask, $ids);
+        $this->assertNotContains($futureTask, $ids);
+        $this->assertNotContains($doneTask, $ids);
+
+        $this->withToken($token)->getJson(
+            '/api/v1/operations/dashboard?from='.$today.'&to='.$today
+        )->assertOk()->assertJsonPath('stats.tasks_overdue', 2);
+    }
+
     public function test_archived_case_blocks_every_write_but_allows_consultation(): void
     {
         $token = $this->token();
