@@ -46,6 +46,10 @@ final class PlatformScopes
         'DELETE vehicles/{vehicle}' => 'vehicles.write',
         'GET moderation/reports' => 'moderation.read',
         'POST moderation/reports/{report}/resolve' => 'moderation.write',
+        'GET marketplace/listings' => 'moderation.read',
+        'POST marketplace/listings/{listing}/review' => 'moderation.write',
+        'GET marketplace/reports' => 'moderation.read',
+        'POST marketplace/reports/{report}/resolve' => 'moderation.write',
     ];
 
     public static function restricted(int $user): bool

@@ -1,0 +1,191 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+final class MarketplaceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('jwt.secret', str_repeat('marketplace-test-secret-', 4));
+        config()->set('jwt.blacklist_enabled', true);
+        Storage::fake('local');
+    }
+
+    public function test_public_marketplace_requires_moderation_and_never_exposes_private_vehicle_data(): void
+    {
+        [$owner, $token] = $this->operatorToken('marketplace-owner');
+        $vehicle = $this->vehicle($token);
+        $evidence = $this->withToken($token)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('veiculo.jpg'),
+            'document_type' => 'foto_veiculo',
+        ])->assertCreated()->json('data.id');
+
+        $listing = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle,
+            'title' => 'Oferta de teste',
+            'description' => 'Descrição pública sem dados financeiros.',
+            'seller_display_name' => 'Loja de teste',
+            'city' => 'São Paulo',
+            'state' => 'sp',
+            'asking_price_cents' => 4500000,
+            'is_negotiable' => true,
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->json('data.id');
+
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/media', [
+            'evidence_id' => $evidence,
+            'is_cover' => true,
+        ])->assertOk();
+
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/submit', [
+            'confirm_publication' => true,
+        ])->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+        $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
+
+        $adminToken = $this->platformAdminToken();
+        $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/listings?status=pending_review')
+            ->assertOk()->assertJsonPath('data.0.status', 'pending_review');
+        $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
+            'decision' => 'approve',
+        ])->assertOk()->assertJsonPath('data.status', 'published');
+
+        $public = $this->getJson('/api/v1/marketplace/listings')
+            ->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.title', 'Oferta de teste')
+            ->assertJsonMissingPath('data.0.vehicle.plate')
+            ->json('data.0');
+        $this->assertArrayNotHasKey('asking_price_cents', $public['vehicle']);
+        $this->assertNotEmpty($public['cover_url']);
+
+        $detail = $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])
+            ->assertOk()->assertJsonPath('data.vehicle.brand', 'Marca privada')
+            ->assertJsonMissingPath('data.vehicle.plate')
+            ->json('data');
+        $this->assertCount(1, $detail['media']);
+        $this->get($detail['media'][0]['url'])->assertOk();
+        $this->withToken($adminToken)->postJson('/api/v1/marketplace/listings/'.$public['public_id'].'/report', [
+            'category' => 'misleading',
+            'details' => 'Denúncia de teste para a fila de moderação.',
+        ])->assertCreated();
+        $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
+            ->assertOk()->assertJsonPath('data.0.title', 'Oferta de teste');
+        $report = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
+            ->json('data.0.id');
+        $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$report.'/resolve', [
+            'decision' => 'dismiss',
+            'reason' => 'Denúncia revisada e não confirmada.',
+        ])->assertOk()->assertJsonPath('data.resolution', 'dismissed');
+        $reporter = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        \Illuminate\Support\Facades\DB::table('marketplace_listing_reports')->insert([
+            'marketplace_listing_id' => $listing,
+            'reporter_user_id' => $reporter->id,
+            'category' => 'fraud',
+            'details' => 'Denúncia que deve pausar a publicação.',
+            'status' => 'pending',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $secondReport = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
+            ->assertOk()->json('data.0.id');
+        $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$secondReport.'/resolve', [
+            'decision' => 'pause',
+            'reason' => 'Publicação pausada até a verificação do relato.',
+        ])->assertOk()->assertJsonPath('data.resolution', 'paused');
+        $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
+        $this->assertDatabaseHas('marketplace_listing_events', [
+            'marketplace_listing_id' => $listing,
+            'event_type' => 'admin_approve',
+            'to_status' => 'published',
+        ]);
+    }
+
+    public function test_owner_can_pause_but_cannot_edit_a_published_listing_until_paused(): void
+    {
+        [, $token] = $this->operatorToken('marketplace-pause-owner');
+        $vehicle = $this->vehicle($token);
+        $listing = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle,
+            'title' => 'Oferta pausável',
+            'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/submit', [
+            'confirm_publication' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('media');
+
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/pause')
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+    }
+
+    public function test_marketplace_routes_require_cases_permission_for_management(): void
+    {
+        $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'Strong-Passphrase-123!',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($token)->getJson('/api/v1/marketplace/my-listings')->assertForbidden();
+        $this->getJson('/api/v1/marketplace/listings')->assertOk();
+    }
+
+    /** @return array{0: User, 1: string} */
+    private function operatorToken(string $slug): array
+    {
+        $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        $role = Role::query()->create([
+            'tenant_id' => $user->tenant_id,
+            'slug' => $slug,
+            'name' => 'Operador de marketplace',
+        ]);
+        $permission = Permission::query()->firstOrCreate(['key' => 'cases.manage']);
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+        $user->roles()->syncWithoutDetaching([$role->id]);
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'Strong-Passphrase-123!',
+        ])->assertOk()->json('access_token');
+
+        return [$user, $token];
+    }
+
+    private function platformAdminToken(): string
+    {
+        $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        $role = Role::query()->firstOrCreate(
+            ['slug' => 'platform_admin'],
+            ['name' => 'Administrador técnico']
+        );
+        $permission = Permission::query()->firstOrCreate(['key' => 'users.manage']);
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+        $user->roles()->syncWithoutDetaching([$role->id]);
+
+        return $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'Strong-Passphrase-123!',
+        ])->assertOk()->json('access_token');
+    }
+
+    private function vehicle(string $token): int
+    {
+        return $this->withToken($token)->postJson('/api/v1/repasse-cases', [
+            'title' => 'Veículo interno',
+            'plate' => 'ABC1234',
+            'brand' => 'Marca privada',
+            'model' => 'Modelo privado',
+            'purchase_amount_cents' => 1000000,
+            'sale_amount_cents' => 2000000,
+        ])->assertCreated()->json('data.id');
+    }
+}

@@ -99,5 +99,15 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(3)->by('verification-email:'.(is_string($email) ? Str::lower(trim($email)) : '__invalid__')),
             ];
         });
+
+        RateLimiter::for('marketplace-public', function (Request $request): Limit {
+            return Limit::perMinute(60)->by('marketplace-public:'.($request->ip() ?? 'unknown'));
+        });
+
+        RateLimiter::for('marketplace-write', function (Request $request): Limit {
+            $id = $request->user('api')?->getAuthIdentifier() ?? 'anonymous';
+
+            return Limit::perMinute(30)->by('marketplace-write:'.$id);
+        });
     }
 }

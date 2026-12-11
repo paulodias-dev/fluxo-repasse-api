@@ -41,6 +41,10 @@ final class OperationalAcceptance
             'repasse_commercial_term_evidence',
             'repasse_commercial_reviews', 'repasse_commercial_review_events',
         ],
+        'marketplace' => [
+            'marketplace_listings', 'marketplace_listing_media',
+            'marketplace_listing_events', 'marketplace_listing_reports',
+        ],
         'documentary' => [
             'repasse_scenarios', 'repasse_scenario_allocations',
             'repasse_scenario_versions', 'repasse_distribution_templates',
@@ -93,6 +97,7 @@ final class OperationalAcceptance
         '2026_12_02_200000_add_billing_contract_snapshots',
         '2026_12_02_220000_create_platform_mfa',
         '2026_12_02_230000_create_society_closeouts',
+        '2026_12_10_100000_create_marketplace_module',
     ];
 
     public function inspect(): array

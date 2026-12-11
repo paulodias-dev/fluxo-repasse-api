@@ -42,11 +42,25 @@ use App\Http\Controllers\Api\V1\VehicleFinanceDocumentController;
 use App\Http\Controllers\Api\V1\VehicleLookupController;
 use App\Http\Controllers\Api\V1\VehiclePortfolioController;
 use App\Http\Controllers\Api\V1\VehiclePartnershipController;
+use App\Http\Controllers\Api\V1\MarketplaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', HealthController::class)->name('api.v1.health');
     Route::get('/ready', ReadinessController::class)->middleware('throttle:30,1')->name('api.v1.ready');
+
+    // Marketplace self-hosted: somente dados explicitamente publicados,
+    // sem placa, chassi, financeiro ou documentos privados.
+    Route::prefix('marketplace')->group(function (): void {
+        Route::get('/listings', [MarketplaceController::class, 'publicIndex'])
+            ->middleware('throttle:marketplace-public')->name('api.v1.marketplace.public.index');
+        Route::get('/listings/{publicId}/media/{media}', [MarketplaceController::class, 'publicMedia'])
+            ->whereUuid('publicId')->whereNumber('media')->middleware('throttle:marketplace-public')
+            ->name('api.v1.marketplace.public.media');
+        Route::get('/listings/{publicId}', [MarketplaceController::class, 'publicShow'])
+            ->whereUuid('publicId')->middleware('throttle:marketplace-public')
+            ->name('api.v1.marketplace.public.show');
+    });
 
     Route::prefix('auth')->group(function (): void {
         Route::post('/register', [RegistrationController::class, 'store'])
@@ -155,6 +169,36 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/chats/{conversation}/stream', [ConversationsController::class, 'stream'])
                 ->middleware('throttle:repasse-admin-read');
         });
+
+    Route::prefix('marketplace')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function (): void {
+        // Denúncia exige identidade autenticada, mas não exige permissão de operação.
+        Route::post('/listings/{publicId}/report', [MarketplaceController::class, 'report'])
+            ->whereUuid('publicId')->middleware('throttle:marketplace-write')
+            ->name('api.v1.marketplace.public.report');
+    });
+
+    Route::prefix('marketplace/my-listings')->middleware([
+        'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
+    ])->group(function (): void {
+        Route::get('/', [MarketplaceController::class, 'mine'])->name('api.v1.marketplace.mine');
+        Route::post('/', [MarketplaceController::class, 'store'])
+            ->middleware('throttle:marketplace-write')->name('api.v1.marketplace.store');
+        Route::get('/{listing}', [MarketplaceController::class, 'showMine'])
+            ->whereNumber('listing')->name('api.v1.marketplace.show');
+        Route::patch('/{listing}', [MarketplaceController::class, 'update'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.update');
+        Route::post('/{listing}/media', [MarketplaceController::class, 'attachMedia'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.media.attach');
+        Route::delete('/{listing}/media/{media}', [MarketplaceController::class, 'detachMedia'])
+            ->whereNumber('listing')->whereNumber('media')->middleware('throttle:marketplace-write')
+            ->name('api.v1.marketplace.media.detach');
+        Route::post('/{listing}/submit', [MarketplaceController::class, 'submit'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.submit');
+        Route::post('/{listing}/withdraw', [MarketplaceController::class, 'withdraw'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.withdraw');
+        Route::post('/{listing}/pause', [MarketplaceController::class, 'pause'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.pause');
+    });
     Route::prefix('vehicles/{vehicle}/collaboration')->middleware([
         'bearer.only','auth:api','session.current','permission:cases.manage',
     ])->group(function (): void {

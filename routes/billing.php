@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\CompanyBillingController as Company;
 use App\Http\Controllers\Api\V1\PlatformBillingController as Platform;
 use App\Http\Controllers\Api\V1\PlatformAnalyticsController as Analytics;
 use App\Http\Controllers\Api\V1\PlatformVehicleController as Vehicles;
+use App\Http\Controllers\Api\V1\PlatformMarketplaceController as Marketplace;
 use App\Http\Middleware\PlatformOperator;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,12 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::post('mfa/lock',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'lock'])->name('platform.mfa.lock');
         Route::get('moderation/reports', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'index']);
         Route::post('moderation/reports/{report}/resolve', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'resolve']);
+        Route::get('marketplace/listings', [Marketplace::class, 'index'])->name('platform.marketplace.index');
+        Route::post('marketplace/listings/{listing}/review', [Marketplace::class, 'review'])
+            ->whereNumber('listing')->name('platform.marketplace.review');
+        Route::get('marketplace/reports', [Marketplace::class, 'reports'])->name('platform.marketplace.reports');
+        Route::post('marketplace/reports/{report}/resolve', [Marketplace::class, 'resolveReport'])
+            ->whereNumber('report')->name('platform.marketplace.reports.resolve');
         Route::get('capabilities', [\App\Http\Controllers\Api\V1\PlatformCapabilitiesController::class, 'show'])->name('platform.capabilities');
         Route::get('privacy/requests', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'index']);
         Route::get('privacy/requests/{deletion}/preview', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'preview'])->whereNumber('deletion');

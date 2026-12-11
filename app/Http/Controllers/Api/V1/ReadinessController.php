@@ -23,6 +23,7 @@ final class ReadinessController extends Controller
         'vehicle_access_grants', 'vehicle_collaboration_requests', 'collab_conversations', 'collab_messages', 'collab_notifications',
         'saas_plans', 'saas_subscriptions', 'saas_charges', 'saas_gateways', 'saas_commercial_settings', 'saas_billing_audits',
         'fcm_devices', 'native_push_devices', 'account_deletion_requests', 'platform_mfa_credentials', 'platform_mfa_grants',
+        'marketplace_listings', 'marketplace_listing_media', 'marketplace_listing_events', 'marketplace_listing_reports',
     ];
 
     public function __invoke(): JsonResponse

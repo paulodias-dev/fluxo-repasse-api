@@ -3136,7 +3136,9 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CommercialTermInput' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CommercialTermInput'
               description: Adicionar revision positiva ao corpo para controle de concorrência.
       responses:
         '200':
@@ -5818,6 +5820,131 @@ paths:
   /platform/gateways/{environment}: {"put":{"summary":"Configurar Mercado Pago","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"secret":{"type":"string"},"return_url":{"type":"string"},"active":{"type":"boolean"},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["password","reason"]}}},"required":true}}}
   /platform/gateways/{environment}/test: {"post":{"summary":"Verificar credencial","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Operação concluída"}}}}
 
+  /marketplace/listings:
+    get:
+      summary: Listar anúncios públicos do marketplace
+      security: []
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: vehicle_type, in: query, schema: { type: string, enum: [cars, motorcycles, trucks] } }
+        - { name: brand, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: model, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: min_price_cents, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: max_price_cents, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Somente anúncios publicados, não expirados e de veículos ativos.
+          content: { application/json: { schema: { $ref: '#/components/schemas/MarketplaceListingPage' } } }
+        '422': { description: Dados inválidos }
+  /marketplace/listings/{publicId}:
+    get:
+      summary: Consultar anúncio público
+      security: []
+      parameters: [{ name: publicId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Anúncio público, sem placa, chassi ou valores privados, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/MarketplaceListing' } } } } } }
+        '404': { description: Anúncio não encontrado ou indisponível }
+  /marketplace/listings/{publicId}/media/{media}:
+    get:
+      summary: Baixar foto autorizada do anúncio
+      security: []
+      parameters:
+        - { name: publicId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: media, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Arquivo de imagem autorizado }
+        '404': { description: Mídia não encontrada }
+  /marketplace/listings/{publicId}/report:
+    post:
+      summary: Denunciar anúncio público
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: publicId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [category]
+              properties:
+                category: { type: string, enum: [spam, fraud, misleading, privacy, other] }
+                details: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '201': { description: Denúncia registrada }
+        '409': { description: Usuário já denunciou este anúncio }
+  /marketplace/my-listings:
+    get:
+      summary: Listar meus anúncios
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, draft, pending_review, published, paused, rejected], default: all } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses: { '200': { description: Lista privada do tenant atual } }
+    post:
+      summary: Criar rascunho de anúncio a partir de veículo ativo
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MarketplaceListingCreate' } } }
+      responses: { '201': { description: Rascunho criado }, '403': { description: Permissão cases.manage ausente }, '422': { description: Dados inválidos } }
+  /marketplace/my-listings/{listing}:
+    get:
+      summary: Consultar meu anúncio
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      responses: { '200': { description: Anúncio privado do tenant atual } }
+    patch:
+      summary: Editar meu anúncio antes da publicação
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarketplaceListingUpdate' } } } }
+      responses: { '200': { description: Anúncio atualizado }, '422': { description: Estado ou dados inválidos } }
+  /marketplace/my-listings/{listing}/media:
+    post:
+      summary: Autorizar foto existente do veículo para o anúncio
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [evidence_id], properties: { evidence_id: { type: integer, minimum: 1 }, is_cover: { type: boolean }, display_order: { type: integer, minimum: 0 } } } } } }
+      responses: { '200': { description: Foto autorizada }, '404': { description: Foto não pertence ao veículo }, '422': { description: Foto não autorizável } }
+  /marketplace/my-listings/{listing}/submit:
+    post:
+      summary: Enviar anúncio consentido para moderação
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [confirm_publication], properties: { confirm_publication: { type: boolean, enum: [true] }, expires_in_days: { type: integer, minimum: 7, maximum: 90, default: 30 } } } } } }
+      responses: { '200': { description: Enviado para análise }, '422': { description: Consentimento ou foto ausente } }
+  /platform/marketplace/listings:
+    get:
+      summary: Fila de moderação do marketplace
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, draft, pending_review, published, paused, rejected], default: pending_review } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses: { '200': { description: Fila sanitizada para operador com moderation.read }, '403': { description: Acesso não autorizado } }
+  /platform/marketplace/listings/{listing}/review:
+    post:
+      summary: Aprovar, recusar ou suspender anúncio
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject, suspend] }, reason: { type: string, nullable: true, minLength: 5, maxLength: 500 } } } } } }
+      responses: { '200': { description: Decisão registrada }, '403': { description: Acesso não autorizado }, '422': { description: Transição inválida } }
+  /platform/marketplace/reports:
+    get:
+      summary: Listar denúncias do marketplace
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, resolved, all], default: pending } }, { name: page, in: query, schema: { type: integer, minimum: 1 } }]
+      responses: { '200': { description: Denúncias sanitizadas para moderação } }
+  /platform/marketplace/reports/{report}/resolve:
+    post:
+      summary: Encerrar denúncia ou pausar publicação denunciada
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: report, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, reason], properties: { decision: { type: string, enum: [dismiss, pause] }, reason: { type: string, minLength: 5, maxLength: 500 } } } } } }
+      responses: { '200': { description: Denúncia revisada }, '422': { description: Denúncia ou publicação em estado incompatível } }
+
 components:
   headers:
     RequestId:
@@ -5835,6 +5962,73 @@ components:
       required: true
       schema: { type: integer, minimum: 1 }
   schemas:
+    MarketplaceVehicle:
+      type: object
+      additionalProperties: false
+      properties:
+        brand: { type: string, nullable: true }
+        model: { type: string, nullable: true }
+        model_year: { type: integer, nullable: true }
+        vehicle_type: { type: string, nullable: true }
+        version: { type: string, nullable: true }
+    MarketplaceMedia:
+      type: object
+      required: [id, is_cover, mime, url]
+      properties:
+        id: { type: integer, minimum: 1 }
+        is_cover: { type: boolean }
+        mime: { type: string }
+        url: { type: string }
+    MarketplaceListing:
+      type: object
+      required: [public_id, title, seller_display_name, vehicle, is_negotiable]
+      properties:
+        public_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        seller_display_name: { type: string }
+        city: { type: string, nullable: true }
+        state: { type: string, nullable: true, minLength: 2, maxLength: 2 }
+        asking_price_cents: { type: integer, format: int64, nullable: true }
+        is_negotiable: { type: boolean }
+        published_at: { type: string, format: date-time, nullable: true }
+        publication_expires_at: { type: string, format: date-time, nullable: true }
+        cover_url: { type: string, nullable: true }
+        vehicle: { $ref: '#/components/schemas/MarketplaceVehicle' }
+        media: { type: array, items: { $ref: '#/components/schemas/MarketplaceMedia' } }
+    MarketplaceListingPage:
+      type: object
+      required: [data, current_page, last_page, total]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/MarketplaceListing' } }
+        current_page: { type: integer }
+        last_page: { type: integer }
+        total: { type: integer }
+    MarketplaceListingCreate:
+      type: object
+      additionalProperties: false
+      required: [repasse_case_id, title, seller_display_name]
+      properties:
+        repasse_case_id: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 2, maxLength: 180 }
+        description: { type: string, nullable: true, maxLength: 3000 }
+        seller_display_name: { type: string, minLength: 2, maxLength: 180 }
+        city: { type: string, nullable: true, maxLength: 100 }
+        state: { type: string, nullable: true, pattern: '^[A-Za-z]{2}$' }
+        asking_price_cents: { type: integer, format: int64, nullable: true, minimum: 1 }
+        is_negotiable: { type: boolean, default: true }
+    MarketplaceListingUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 2, maxLength: 180 }
+        description: { type: string, nullable: true, maxLength: 3000 }
+        seller_display_name: { type: string, minLength: 2, maxLength: 180 }
+        city: { type: string, nullable: true, maxLength: 100 }
+        state: { type: string, nullable: true, pattern: '^[A-Za-z]{2}$' }
+        asking_price_cents: { type: integer, format: int64, nullable: true, minimum: 1 }
+        is_negotiable: { type: boolean }
+      description: Campos de criação sem repasse_case_id; só rascunho, recusado ou pausado pode ser editado.
     DirectExternalTransferCreate:
       type: object
       additionalProperties: false

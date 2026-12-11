@@ -84,6 +84,11 @@ final class WorkspacePilot
             'api.v1.cases.evidence.update',
             'api.v1.cases.evidence.archive',
             'api.v1.cases.evidence.replace',
+            'api.v1.marketplace.mine', 'api.v1.marketplace.store', 'api.v1.marketplace.show',
+            'api.v1.marketplace.update', 'api.v1.marketplace.media.attach',
+            'api.v1.marketplace.media.detach', 'api.v1.marketplace.submit',
+            'api.v1.marketplace.withdraw', 'api.v1.marketplace.pause',
+            'api.v1.marketplace.public.report',
         );
     }
 

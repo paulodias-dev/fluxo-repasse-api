@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Facade tenant-safe para todas as queries operacionais legadas da API.
  * Tabelas técnicas sem dados de negócio (permissões, sessões, migrations)
- * permanecem globais, e todas as 32 tabelas operacionais exigem tenant.
+ * permanecem globais, e as tabelas operacionais com dados de negócio exigem
+ * tenant quando o modelo da tabela possui esse escopo.
  */
 final class TenantDB
 {
@@ -34,6 +35,7 @@ final class TenantDB
         'repasse_settlement_payments', 'repasse_settlement_events',
         'vehicle_create_requests', 'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
         'vehicle_society_agreements', 'vehicle_society_members', 'vehicle_society_movements',
+        'marketplace_listings', 'marketplace_listing_media', 'marketplace_listing_events',
     ];
 
     public static function qualifierFor(string $table): ?string
