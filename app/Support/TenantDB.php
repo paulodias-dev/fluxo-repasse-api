@@ -33,7 +33,7 @@ final class TenantDB
         'repasse_external_transfer_reports',
         'repasse_settlements', 'repasse_settlement_lines',
         'repasse_settlement_payments', 'repasse_settlement_events',
-        'vehicle_create_requests', 'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
+        'vehicle_create_requests', 'vehicle_update_requests', 'repasse_case_fuel_records', 'vehicle_finance_requests', 'vehicle_cash_movements',
         'vehicle_society_agreements', 'vehicle_society_members', 'vehicle_society_movements',
         'marketplace_listings', 'marketplace_listing_media', 'marketplace_listing_events',
     ];

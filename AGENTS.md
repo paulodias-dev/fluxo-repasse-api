@@ -68,6 +68,7 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 - Toda resposta `/api/*`, inclusive 401/403, deve receber cabeçalhos no-store/private e nosniff; validar com PHPUnit.
 - O PWA só pode armazenar o shell público em precache; nenhuma resposta JSON com JWT ou dados pessoais entra em runtimeCaching.
 - Ao ficar offline, a aplicação não deve exibir dados privados nem restaurar a sessão automaticamente; revogação remota não pode ser prometida sem conexão.
+- Exceção coordenada com o Flutter nativo: `SecureOfflineStore` pode manter snapshot de sessão limitado e fila criptografada de veículo/lancamento sem anexo. A API não deve cachear respostas; deve fornecer idempotência, controle de versão e escopo de tenant para o replay. PWA/React continuam sem essa fila.
 - Testes desta macro: 8 Node PWA **executados**; 5 PHPUnit **escritos, não executados**; php -l em dois arquivos aprovado.
 - Métricas: macro 09 11/15 (73,33%); roadmap total 6/12 (50,00%) de marcos fechados; não equivale a conclusão funcional financeira.
 

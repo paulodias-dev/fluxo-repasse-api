@@ -178,6 +178,17 @@ Regras de cálculo, repasses, comissões e obrigações fiscais seguem NÃO ESPE
 - [x] Testes nativos novos: **21/21 executados** com mocks/fixtures.
 - [x] Smoke HTTP local/CORS PATCH/readiness opt-in sem mutações.
 - [x] Política HTTPS de release de produção mantida.
+
+## Entrega técnica 12 — suporte ao replay offline nativo (Flutter)
+
+- [x] `PATCH /repasse-cases/{case}` aceita `request_key` idempotente e `expected_updated_at` para rejeitar sobrescrita concorrente.
+- [x] Registro tenant-scoped `vehicle_update_requests` e contrato OpenAPI aditivo.
+- [x] Lançamentos financeiros convencionais já reaproveitam a idempotência existente em `vehicle_finance_requests`.
+- [x] Teste feature escrito para replay idempotente e versão obsoleta.
+- [ ] Executar a migration aditiva em banco QA isolado e rodar PHPUnit/MySQL/Pint.
+- [ ] Homologar replay offline/online com dois usuários, troca de espaço, 401, 403, 409 e perda de rede durante resposta.
+
+Esta entrega não altera o PWA/React para armazenar dados privados offline e não cria sincronização automática para caixa, anexos, baixa, estorno, venda ou transferência.
 - [ ] Instalar/rodar npm ci, ESLint e Vitest reais no Mac.
 - [ ] Gerar/inspecionar build PWA real.
 - [ ] Verificar CORS/headers no Laravel/MySQL em execução e runner sem aviso.

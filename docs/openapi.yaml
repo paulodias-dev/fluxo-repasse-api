@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Fluxo Repasse API
-  version: 1.30.0
+  version: 1.31.0
   description: |
     Contratos da fundação de identidade e conectividade.
     SaaS MySQL único: todas as entidades operacionais possuem tenant_id obrigatório, derivado do JWT validado. Usuários têm uma empresa ativa; headers e parâmetros tenant_id não alteram o escopo.
@@ -17,6 +17,8 @@ info:
     O fechamento do veículo exige revisão SHA e ciência de pendências no POST
     /repasse-cases/{case}/complete; PATCH status=archived é rejeitado.
     Registros externos anteriores ficam segregados, sem dupla contagem.
+    O PATCH de veículos aceita request_key e expected_updated_at para replay
+    offline idempotente e rejeição explícita de edições concorrentes.
 servers:
   - url: /api/v1
 tags:
@@ -2239,12 +2241,36 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
+                request_key: { type: string, format: uuid, description: Chave idempotente para reenvio seguro quando a conexão falhar }
+                expected_updated_at: { type: string, format: date-time, nullable: true, description: Versão do veículo exibida ao usuário; evita sobrescrever alteração mais recente }
+                title: { type: string, minLength: 2, maxLength: 180 }
+                description: { type: string, nullable: true, maxLength: 3000 }
+                status: { type: string, enum: [draft, archived] }
+                operational_status: { type: string, enum: [ready_for_sale, awaiting_documents, awaiting_paint, awaiting_mechanics, awaiting_tow, sold, completed] }
                 plate: { type: string, description: Não remover placa já cadastrada }
+                chassis: { type: string, nullable: true, maxLength: 30 }
                 purpose: { type: string, enum: [personal, commercial] }
+                brand: { type: string, nullable: true, maxLength: 100 }
+                model: { type: string, nullable: true, maxLength: 120 }
+                model_year: { type: integer, nullable: true, minimum: 1900, maximum: 2100 }
+                vehicle_type: { type: string, nullable: true, enum: [cars, motorcycles, trucks] }
+                vehicle_version: { type: string, nullable: true, maxLength: 180 }
+                purchase_amount_cents: { type: integer, nullable: true, minimum: 0 }
+                sale_amount_cents: { type: integer, nullable: true, minimum: 0 }
+                purchase_location: { type: string, nullable: true, maxLength: 180 }
+                seller_name: { type: string, nullable: true, maxLength: 180 }
+                buyer_name: { type: string, nullable: true, maxLength: 180 }
+                purchased_on: { type: string, nullable: true, format: date }
+                delivered_on: { type: string, nullable: true, format: date }
+                sold_on: { type: string, nullable: true, format: date }
+                odometer_at_purchase_km: { type: integer, nullable: true, minimum: 0, maximum: 9999999 }
+                fuel_type: { type: string, nullable: true, enum: [gasolina, etanol, flex, diesel, gnv, hibrido, eletrico, outro] }
       responses:
         '200': { description: Ficha atualizada }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: Versão do veículo desatualizada ou request_key reutilizada com outro payload }
         '404': { description: Ficha não encontrada no tenant }
         '422': { $ref: '#/components/responses/ValidationError' }
   /repasse-cases/{case}/closeout-review:

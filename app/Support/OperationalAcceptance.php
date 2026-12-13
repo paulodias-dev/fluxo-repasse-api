@@ -30,7 +30,7 @@ final class OperationalAcceptance
         ],
         'vehicles' => [
             'repasse_cases', 'repasse_case_tasks', 'repasse_case_checklist',
-            'repasse_case_notes', 'repasse_case_evidence',
+            'repasse_case_notes', 'repasse_case_evidence', 'vehicle_update_requests',
         ],
         'finance' => [
             'repasse_case_financial_entries', 'repasse_financial_categories',
@@ -98,6 +98,7 @@ final class OperationalAcceptance
         '2026_12_02_220000_create_platform_mfa',
         '2026_12_02_230000_create_society_closeouts',
         '2026_12_10_100000_create_marketplace_module',
+        '2026_12_13_000001_create_vehicle_update_requests',
     ];
 
     public function inspect(): array

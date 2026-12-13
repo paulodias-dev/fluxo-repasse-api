@@ -504,8 +504,10 @@ final class RepasseCaseController extends Controller
 
     public function update(Request $request, int $case): JsonResponse
     {
-        $this->rejectUnknown($request, ['title', 'description', 'status', 'operational_status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type', 'purpose']);
+        $this->rejectUnknown($request, ['title', 'description', 'status', 'operational_status', 'plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type', 'purpose', 'request_key', 'expected_updated_at']);
         $data = $request->validate([
+            'request_key' => ['sometimes', 'uuid'],
+            'expected_updated_at' => ['sometimes', 'nullable', 'date'],
             'title' => ['sometimes', 'required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'status' => ['sometimes', Rule::in(['draft', 'archived'])],
@@ -531,17 +533,49 @@ final class RepasseCaseController extends Controller
             'purchase_amount_cents' => ['sometimes', 'nullable', 'integer','min:0','max:999999999999'],
             'sale_amount_cents' => ['sometimes', 'nullable', 'integer','min:0','max:999999999999'],
         ]);
+        $requestKey = $data['request_key'] ?? null;
+        $expectedUpdatedAt = $data['expected_updated_at'] ?? null;
+        unset($data['request_key'], $data['expected_updated_at']);
         if ($data === []) {
             throw ValidationException::withMessages(['title' => 'Informe uma alteração.']);
         }
         if (array_key_exists('plate', $data)) {
             $data['plate'] = $this->validatedPlate($data['plate']);
         }
-        $changed = DB::transaction(function () use ($request, $case, $data): bool {
+        ksort($data);
+        $intentHash = hash('sha256', json_encode([
+            'case' => $case,
+            'payload' => $data,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $changed = DB::transaction(function () use (
+            $request, $case, $data, $requestKey, $expectedUpdatedAt, $intentHash
+        ): bool {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
-            DB::table('tenants')->where('id', TenantContext::requireId())->lockForUpdate()->first();
+            $tenantId = TenantContext::requireId();
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            if ($requestKey !== null) {
+                $existingRequest = TenantDB::table('vehicle_update_requests')
+                    ->where('request_key', $requestKey)->lockForUpdate()->first();
+                if ($existingRequest) {
+                    abort_unless(
+                        hash_equals($existingRequest->intent_sha256, $intentHash),
+                        409,
+                        'Esta tentativa de edição já foi usada com outros dados.'
+                    );
+                    return false;
+                }
+            }
             $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
             if (! $current) abort(404);
+            if ($expectedUpdatedAt !== null) {
+                $expected = \Illuminate\Support\Carbon::parse($expectedUpdatedAt);
+                $actual = \Illuminate\Support\Carbon::parse((string) $current->updated_at);
+                abort_unless(
+                    $expected->equalTo($actual),
+                    409,
+                    'O veículo foi alterado por outra operação. Atualize a ficha antes de salvar novamente.'
+                );
+            }
             $title = array_key_exists('title', $data) ? trim($data['title']) : $current->title;
             if (mb_strlen($title) < 2) {
                 throw ValidationException::withMessages(['title' => 'Título inválido.']);
@@ -616,7 +650,19 @@ final class RepasseCaseController extends Controller
             $operationalStatusChanged = $newOperationalStatus !== $currentOperationalStatus;
             if ($title === $current->title && $description === $current->description
                 && $status === $current->status && $profileUpdates === []
-                && ! $operationalStatusChanged) return false;
+                && ! $operationalStatusChanged) {
+                if ($requestKey !== null) {
+                    TenantDB::table('vehicle_update_requests')->insert([
+                        'tenant_id' => $tenantId,
+                        'request_key' => $requestKey,
+                        'intent_sha256' => $intentHash,
+                        'repasse_case_id' => $case,
+                        'created_by' => $request->user('api')->id,
+                        'created_at' => now(),
+                    ]);
+                }
+                return false;
+            }
             TenantDB::table('repasse_cases')->where('id', $case)->update([
                 'title' => $title, 'description' => $description, 'status' => $status,
                 'operational_status' => $newOperationalStatus,
@@ -626,6 +672,16 @@ final class RepasseCaseController extends Controller
                 ? ($status === 'archived' ? 'case_archived' : 'case_reopened')
                 : ($operationalStatusChanged ? 'vehicle_operational_status_changed' : 'case_updated');
             $this->record($case, $request, $event);
+            if ($requestKey !== null) {
+                TenantDB::table('vehicle_update_requests')->insert([
+                    'tenant_id' => $tenantId,
+                    'request_key' => $requestKey,
+                    'intent_sha256' => $intentHash,
+                    'repasse_case_id' => $case,
+                    'created_by' => $request->user('api')->id,
+                    'created_at' => now(),
+                ]);
+            }
             return true;
         });
         return response()->json(['data' => $this->details($case), 'changed' => $changed])

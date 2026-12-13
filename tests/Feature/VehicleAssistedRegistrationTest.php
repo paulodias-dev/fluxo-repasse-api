@@ -62,6 +62,35 @@ final class VehicleAssistedRegistrationTest extends TestCase
         $this->withToken($tokenA)->patchJson("$url/$id", ['sold_on' => null])->assertUnprocessable()->assertJsonValidationErrors('plate');
     }
 
+    public function test_edicao_idempotente_e_rejeicao_de_versao_obsoleta(): void
+    {
+        [$tenant, $token] = $this->actor('edicao-offline');
+        $url = '/api/v1/repasse-cases';
+        $created = $this->withToken($token)->postJson($url, [
+            'title' => 'Veículo para edição',
+            'plate' => 'GHI1J23',
+        ])->assertCreated()->json('data');
+
+        $requestKey = (string) Str::uuid();
+        $payload = [
+            'title' => 'Veículo editado uma vez',
+            'request_key' => $requestKey,
+            'expected_updated_at' => $created['updated_at'],
+        ];
+        $this->withToken($token)->patchJson("$url/{$created['id']}", $payload)
+            ->assertOk()->assertJsonPath('changed', true);
+        $this->withToken($token)->patchJson("$url/{$created['id']}", $payload)
+            ->assertOk()->assertJsonPath('changed', false);
+
+        $this->assertSame(2, DB::table('repasse_case_events')
+            ->where('tenant_id', $tenant->id)->where('repasse_case_id', $created['id'])->count());
+        $this->withToken($token)->patchJson("$url/{$created['id']}", [
+            'title' => 'Alteração concorrente',
+            'request_key' => (string) Str::uuid(),
+            'expected_updated_at' => $created['updated_at'],
+        ])->assertConflict();
+    }
+
     public function test_legacy_record_without_plate_keeps_history_and_can_be_regularized(): void
     {
         [$tenant, $token] = $this->actor('legado-placa');
