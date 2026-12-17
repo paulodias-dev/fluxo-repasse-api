@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 final class PlatformScopes
 {
     public const KEYS = [
-        'analytics.read', 'companies.read', 'companies.write', 'identities.read',
+        'analytics.read', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
         'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write',
         'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read',
     ];
@@ -22,6 +22,19 @@ final class PlatformScopes
         'GET privacy/requests/{deletion}/preview' => 'privacy.read',
         'GET companies/{company}/360' => 'companies.read',
         'GET companies' => 'companies.read',
+        'GET console/companies' => 'companies.read',
+        'GET console/companies/{company}' => 'companies.read',
+        'GET console/companies/{company}/users' => 'identities.read',
+        'GET console/companies/{company}/vehicles' => 'vehicles.read',
+        'GET console/companies/{company}/audit' => 'companies.read',
+        'PATCH console/companies/{company}' => 'companies.write',
+        'GET console/users' => 'identities.read',
+        'GET console/users/{user}' => 'identities.read',
+        'GET console/users/{user}/activity' => 'identities.read',
+        'GET console/users/{user}/vehicles' => 'vehicles.read',
+        'GET console/users/{user}/audit' => 'identities.read',
+        'PATCH console/users/{user}' => 'identities.write',
+        'POST console/users/{user}/revoke-sessions' => 'identities.write',
         'GET companies/{company}/billing' => 'companies.read',
         'PUT companies/{company}/plan' => 'companies.write',
         'POST companies/{company}/billing/{subscription}/reconcile' => 'commercial.write',

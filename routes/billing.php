@@ -50,6 +50,22 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::put('plans/{plan}',[Platform::class,'save']);
         Route::get('plans/{plan}/impact',[Platform::class,'impact']);
         Route::get('companies',[Platform::class,'companies']);
+        // Admin 2.0: additive, isolated console contracts.
+        Route::prefix('console')->group(function () {
+            Route::get('companies', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companies']);
+            Route::get('companies/{company}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'company'])->whereNumber('company');
+            Route::get('companies/{company}/users', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyUsers'])->whereNumber('company');
+            Route::get('companies/{company}/vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyVehicles'])->whereNumber('company');
+            Route::get('companies/{company}/audit', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyAudit'])->whereNumber('company');
+            Route::patch('companies/{company}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'updateCompany'])->whereNumber('company');
+            Route::get('users', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'users']);
+            Route::get('users/{user}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'user'])->whereNumber('user');
+            Route::get('users/{user}/activity', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'activity'])->whereNumber('user');
+            Route::get('users/{user}/vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'userVehicles'])->whereNumber('user');
+            Route::get('users/{user}/audit', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'userAudit'])->whereNumber('user');
+            Route::patch('users/{user}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'updateUser'])->whereNumber('user');
+            Route::post('users/{user}/revoke-sessions', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'revokeSessions'])->whereNumber('user');
+        });
         Route::put('companies/{company}/plan',[Platform::class,'migrateCompany']);
         Route::get('companies/{company}/billing',[Platform::class,'ledger']);
         Route::get('billing/native/recoveries',[\App\Http\Controllers\Api\V1\NativeRecoveryController::class,'index']);
