@@ -10,7 +10,7 @@ final class PlatformScopes
 {
     public const KEYS = [
         'analytics.read', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
-        'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write',
+        'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write', 'vehicles.private.read', 'vehicles.private.write',
         'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read',
     ];
 
@@ -28,6 +28,21 @@ final class PlatformScopes
         'GET console/companies/{company}/vehicles' => 'vehicles.read',
         'GET console/companies/{company}/roles' => 'identities.read',
         'GET console/vehicles' => 'vehicles.read',
+        'GET console/vehicles/{vehicle}/360' => 'vehicles.read',
+        'POST console/vehicles/{vehicle}/access' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/private' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/entries' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/cash' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/evidence' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/evidence/{evidence}/download' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/societies' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/movements' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/tasks' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/history' => 'vehicles.read',
+        'GET console/vehicles/{vehicle}/audit' => 'vehicles.private.read',
+        'PATCH console/vehicles/{vehicle}/profile' => 'vehicles.private.write',
+        'POST console/vehicles/{vehicle}/entries/{entry}/void' => 'vehicles.private.write',
+        'POST console/vehicles/{vehicle}/evidence/{evidence}/archive' => 'vehicles.private.write',
         'DELETE console/vehicles/{vehicle}' => 'vehicles.write',
         'GET console/companies/{company}/audit' => 'companies.read',
         'PATCH console/companies/{company}' => 'companies.write',
