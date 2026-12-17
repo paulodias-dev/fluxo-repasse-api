@@ -64,6 +64,7 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
             Route::get('users/{user}/vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'userVehicles'])->whereNumber('user');
             Route::get('users/{user}/audit', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'userAudit'])->whereNumber('user');
             Route::patch('users/{user}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'updateUser'])->whereNumber('user');
+            Route::post('users/{user}/memberships/{company}/revoke', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'revokeMembership'])->whereNumber('user')->whereNumber('company');
             Route::post('users/{user}/revoke-sessions', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'revokeSessions'])->whereNumber('user');
         });
         Route::put('companies/{company}/plan',[Platform::class,'migrateCompany']);

@@ -11,7 +11,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 
 final class PlatformClientController extends Controller
 {
@@ -46,9 +45,10 @@ final class PlatformClientController extends Controller
             $q->whereColumn('u.tenant_id', 't.id')->orWhereExists(fn (Builder $m) => $m->selectRaw('1')->from('workspace_memberships as wm')->whereColumn('wm.user_id', 'u.id')->whereColumn('wm.tenant_id', 't.id')->where('wm.state', 'active')->whereNull('wm.revoked_at'));
         })->whereNull('u.privacy_closed_at');
         $query = DB::table('tenants as t')
+            ->leftJoin('saas_plans as plan', 'plan.id', '=', 't.saas_plan_id')
             ->leftJoin('workspace_profiles as p', 'p.tenant_id', '=', 't.id')
             ->leftJoin('users as owner', 'owner.id', '=', 'p.owner_user_id')
-            ->select('t.id', 't.name', 't.slug', 't.is_active', 't.saas_managed', 't.saas_plan_id', 't.created_at', 'p.kind', 'owner.name as owner_name')
+            ->select('t.id', 't.name', 't.slug', 't.is_active', 't.saas_managed', 't.saas_plan_id', 't.created_at', 'p.kind', 'owner.name as owner_name', 'plan.name as base_plan_name')
             ->selectSub((clone $members)->selectRaw('COUNT(*)'), 'users_count')
             ->selectSub((clone $members)->selectRaw('MAX(u.last_activity)'), 'last_activity')
             ->selectSub(DB::table('repasse_cases as v')->whereColumn('v.tenant_id', 't.id')->whereNull('v.admin_deleted_at')->selectRaw('COUNT(*)'), 'vehicles_count');
@@ -133,7 +133,7 @@ final class PlatformClientController extends Controller
         $u = DB::table('users as u')->join('tenants as t', 't.id', '=', 'u.tenant_id')->where('u.id', $user)->firstOrFail([...Directory::identityColumns(), 't.name as primary_company']);
         $u->status = Directory::status($u);
         $links = DB::table('workspace_memberships as m')->join('tenants as t', 't.id', '=', 'm.tenant_id')->where('m.user_id', $user)
-            ->orderBy('t.name')->get(['m.tenant_id', 't.name', 'm.state', 'm.joined_at', 'm.revoked_at', 't.is_active']);
+            ->orderBy('t.name')->get(['m.tenant_id', 't.name', 'm.state', 'm.origin', 'm.joined_at', 'm.revoked_at', 't.is_active']);
         $primaryRoles = DB::table('role_user as p')->join('roles as r', 'r.id', '=', 'p.role_id')->where('p.user_id', $user)->where('r.tenant_id', $u->tenant_id)->get(['r.tenant_id', 'r.slug', 'r.name'])->groupBy('tenant_id');
         $otherRoles = DB::table('workspace_membership_roles as p')->join('roles as r', 'r.id', '=', 'p.role_id')->where('p.user_id', $user)->whereColumn('r.tenant_id', 'p.tenant_id')->get(['p.tenant_id', 'r.slug', 'r.name'])->groupBy('tenant_id');
         if (! $links->contains(fn ($m) => (int) $m->tenant_id === (int) $u->tenant_id)) {
@@ -141,6 +141,7 @@ final class PlatformClientController extends Controller
         }
         $links->transform(function ($m) use ($u, $primaryRoles, $otherRoles) {
             $m->type = (int) $m->tenant_id === (int) $u->tenant_id ? 'primary' : 'secondary';
+            $m->revocable = $m->type === 'secondary' && ($m->origin ?? null) === 'pilot_invitation' && $m->state === 'active' && $m->revoked_at === null;
             $m->roles = ($m->type === 'primary' ? $primaryRoles : $otherRoles)->get($m->tenant_id, collect())->values();
             return $m;
         });
@@ -299,6 +300,24 @@ final class PlatformClientController extends Controller
             abort_if($row->privacy_closed_at !== null || Directory::isOperator($user), 409, 'Identidade encerrada ou operador global protegido.');
             DB::table('users')->where('id', $user)->increment('auth_version');
             $this->record($request, 'user', $user, 'sessions_revoked', ['version' => (int) $row->auth_version], ['version' => (int) $row->auth_version + 1], $v['reason']);
+        }, 3);
+        return $this->reply(['data' => ['id' => $user]]);
+    }
+
+    public function revokeMembership(Request $request, int $user, int $company): JsonResponse
+    {
+        $v = $this->confirm($request, []);
+        DB::transaction(function () use ($request, $user, $company, $v): void {
+            $identity = DB::table('users')->where('id', $user)->lockForUpdate()->firstOrFail(['id', 'tenant_id', 'privacy_closed_at']);
+            abort_if((int) $identity->tenant_id === $company || $identity->privacy_closed_at !== null || Directory::isOperator($user), 409, 'Vínculo principal ou identidade protegida.');
+            abort_if(DB::table('workspace_profiles')->where('tenant_id', $company)->where('owner_user_id', $user)->exists(), 409, 'O proprietário do espaço não pode ser removido.');
+            $m = DB::table('workspace_memberships')->where('user_id', $user)->where('tenant_id', $company)->lockForUpdate()->firstOrFail();
+            abort_unless($m->origin === 'pilot_invitation' && $m->state === 'active' && $m->revoked_at === null, 409, 'Vínculo não elegível para revogação.');
+            DB::table('workspace_memberships')->where('id', $m->id)->update([
+                'state' => 'revoked', 'revoked_at' => now(), 'context_version' => DB::raw('context_version + 1'), 'updated_at' => now(),
+            ]);
+            $this->record($request, 'user', $user, 'membership_revoked', ['company_id' => $company, 'state' => 'active'], ['company_id' => $company, 'state' => 'revoked'], $v['reason']);
+            $this->record($request, 'company', $company, 'membership_revoked', ['user_id' => $user, 'state' => 'active'], ['user_id' => $user, 'state' => 'revoked'], $v['reason']);
         }, 3);
         return $this->reply(['data' => ['id' => $user]]);
     }

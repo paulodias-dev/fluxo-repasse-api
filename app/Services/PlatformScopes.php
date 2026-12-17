@@ -34,6 +34,7 @@ final class PlatformScopes
         'GET console/users/{user}/vehicles' => 'vehicles.read',
         'GET console/users/{user}/audit' => 'identities.read',
         'PATCH console/users/{user}' => 'identities.write',
+        'POST console/users/{user}/memberships/{company}/revoke' => 'identities.write',
         'POST console/users/{user}/revoke-sessions' => 'identities.write',
         'GET companies/{company}/billing' => 'companies.read',
         'PUT companies/{company}/plan' => 'companies.write',
