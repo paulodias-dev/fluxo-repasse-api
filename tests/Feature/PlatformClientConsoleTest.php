@@ -86,4 +86,32 @@ final class PlatformClientConsoleTest extends TestCase
         $user = User::factory()->create();
         $this->withToken(auth('api')->login($user))->getJson('/api/v1/platform/console/companies')->assertForbidden();
     }
+
+    public function test_role_change_is_scoped_and_cannot_assign_foreign_or_global_role(): void
+    {
+        $actor = $this->operator();
+        $a = $this->tenant('role-alfa-console');
+        $b = $this->tenant('role-beta-console');
+        $rolesA = \App\Support\TenantRoles::provision($a->id);
+        $rolesB = \App\Support\TenantRoles::provision($b->id);
+        $u = User::factory()->create(['tenant_id' => $a->id]);
+        $u->roles()->attach($rolesA['tenant_user']->id);
+        $url = "/api/v1/platform/console/users/{$u->id}/memberships/{$a->id}/role";
+        $body = ['password' => 'Operator-Strong-123!', 'reason' => 'Ajuste de acesso solicitado'];
+        $this->patchJson($url, [...$body, 'role_id' => $rolesB['tenant_admin']->id])->assertNotFound();
+        $this->patchJson($url, [...$body, 'role_id' => $actor->roles()->where('slug', 'platform_admin')->firstOrFail()->id])->assertNotFound();
+        $this->patchJson($url, [...$body, 'role_id' => $rolesA['tenant_admin']->id])->assertOk();
+        $this->assertDatabaseHas('role_user', ['user_id' => $u->id, 'role_id' => $rolesA['tenant_admin']->id]);
+        $this->patchJson($url, [...$body, 'role_id' => $rolesA['tenant_user']->id])->assertConflict();
+    }
+
+    public function test_read_only_operator_cannot_mutate_or_read_unauthorized_scope(): void
+    {
+        $actor = $this->operator();
+        DB::table('platform_operator_scopes')->insert(['user_id' => $actor->id, 'scopes' => json_encode(['companies.read']), 'created_at' => now(), 'updated_at' => now()]);
+        $this->getJson('/api/v1/platform/console/companies')->assertOk();
+        $this->getJson('/api/v1/platform/console/users')->assertForbidden();
+        $this->getJson('/api/v1/platform/console/vehicles')->assertForbidden();
+        $this->patchJson("/api/v1/platform/console/companies/{$actor->tenant_id}", [])->assertForbidden();
+    }
 }
