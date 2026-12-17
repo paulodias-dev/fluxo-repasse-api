@@ -59,6 +59,13 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
             Route::get('companies/{company}/roles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'roles'])->whereNumber('company');
             Route::get('vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'vehicles']);
             Route::get('vehicles/{vehicle}/360', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'overview'])->whereNumber('vehicle');
+            Route::delete('vehicles/{vehicle}/access', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'revoke'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/entries/{entry}/documents', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'entryDocuments'])->whereNumber('vehicle')->whereNumber('entry');
+            Route::post('vehicles/{vehicle}/entries/{entry}/replace', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'replaceEntry'])->whereNumber('vehicle')->whereNumber('entry');
+            Route::get('vehicles/{vehicle}/checklist', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'checklist'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/notes', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'notes'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/fuel', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'fuel'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/transfers', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'transfers'])->whereNumber('vehicle');
             Route::post('vehicles/{vehicle}/access', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'grant'])->whereNumber('vehicle');
             Route::get('vehicles/{vehicle}/private', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'privateOverview'])->whereNumber('vehicle');
             Route::get('vehicles/{vehicle}/entries', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'entries'])->whereNumber('vehicle');

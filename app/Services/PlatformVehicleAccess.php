@@ -48,6 +48,20 @@ final class PlatformVehicleAccess
         return ['expires_at' => $until->toIso8601String()];
     }
 
+    public static function revoke(Request $request, int $vehicle): void
+    {
+        self::mfa($request);
+        DB::transaction(function () use ($request, $vehicle): void {
+            DB::table('repasse_cases')->where('id', $vehicle)->lockForUpdate()->firstOrFail(['id']);
+            $grants = DB::table('platform_vehicle_access')->where('actor_id', $request->user('api')->id)
+                ->where('vehicle_id', $vehicle)->where('jwt_hash', PlatformMfa::jwtHash($request))->where('expires_at', '>', now());
+            foreach ($grants->get(['id', 'reason']) as $grant) {
+                self::audit($request, $vehicle, 'private_access_revoked', $grant->reason, ['grant_id' => (int) $grant->id], []);
+            }
+            $grants->update(['expires_at' => now()]);
+        });
+    }
+
     public static function authorize(Request $request, int $vehicle, string $action): object
     {
         self::mfa($request);

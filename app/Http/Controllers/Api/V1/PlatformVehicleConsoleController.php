@@ -38,10 +38,16 @@ final class PlatformVehicleConsoleController extends Controller
         return $this->reply(['data' => Access::grant($r, $vehicle, $v['reason'])]);
     }
 
+    public function revoke(Request $r, int $vehicle): JsonResponse
+    {
+        Access::revoke($r, $vehicle);
+        return $this->reply(['data' => ['revoked' => true]]);
+    }
+
     public function privateOverview(Request $r, int $vehicle): JsonResponse
     {
         $v = Access::authorize($r, $vehicle, 'private_vehicle_viewed');
-        $profile = Access::query($v, 'repasse_cases', 'id')->firstOrFail(['description', 'chassis', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type', 'purpose']);
+        $profile = Access::query($v, 'repasse_cases', 'id')->firstOrFail(['description', 'chassis', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents', 'odometer_at_purchase_km', 'fuel_type', 'purpose', 'fipe_code', 'fipe_reference_month', 'fipe_price_cents', 'fipe_queried_at']);
         $amounts = Access::query($v, 'repasse_case_financial_entries')->whereNull('voided_at')->selectRaw('kind, status, SUM(amount_cents) as total')->groupBy('kind', 'status')->get();
         $totals = ['expense_realized_cents' => 0, 'expense_planned_cents' => 0, 'income_realized_cents' => 0, 'income_planned_cents' => 0];
         foreach ($amounts as $amount) {
@@ -65,7 +71,21 @@ final class PlatformVehicleConsoleController extends Controller
         if (($f['status'] ?? null) === 'voided') $q->whereNotNull('voided_at');
         elseif (isset($f['status'])) $q->whereNull('voided_at')->where('status', $f['status']);
         PlatformClientDirectory::search($q, trim($f['search'] ?? ''), ['description', 'category']);
-        return $this->reply($q->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'kind', 'status', 'category', 'description', 'amount_cents', 'effective_on', 'voided_at', 'void_reason', 'replaces_entry_id', 'created_at']));
+        $page = $q->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'kind', 'status', 'category', 'description', 'amount_cents', 'effective_on', 'voided_at', 'void_reason', 'replaces_entry_id', 'created_at']);
+        $documents = Access::query($v, 'repasse_case_financial_documents')->whereIn('entry_id', $page->getCollection()->pluck('id'))->selectRaw('entry_id, COUNT(*) as total')->groupBy('entry_id')->pluck('total', 'entry_id');
+        $page->through(function ($entry) use ($documents) { $entry->documents_count = (int) ($documents[$entry->id] ?? 0); return $entry; });
+        return $this->reply($page);
+    }
+
+    public function entryDocuments(Request $r, int $vehicle, int $entry): JsonResponse
+    {
+        $v = Access::authorize($r, $vehicle, 'entry_documents_viewed');
+        Access::query($v, 'repasse_case_financial_entries')->where('id', $entry)->firstOrFail(['id']);
+        $f = $this->filters($r);
+        $q = DB::table('repasse_case_financial_documents as l')->join('repasse_case_evidence as e', function ($join): void {
+            $join->on('e.id', '=', 'l.evidence_id')->on('e.tenant_id', '=', 'l.tenant_id')->on('e.repasse_case_id', '=', 'l.repasse_case_id');
+        })->where('l.tenant_id', $v->tenant_id)->where('l.repasse_case_id', $vehicle)->where('l.entry_id', $entry);
+        return $this->reply($q->orderByDesc('l.id')->paginate($f['per_page'] ?? 25, ['e.id', 'e.original_name', 'e.mime', 'e.size_bytes', 'e.archived_at', 'l.created_at as linked_at']));
     }
 
     public function cash(Request $r, int $vehicle): JsonResponse
@@ -180,6 +200,73 @@ final class PlatformVehicleConsoleController extends Controller
             Access::event($r, $v, 'vehicle_entry_voided', ['reason' => trim($d['reason'])]);
         }, 3);
         return $this->reply(['data' => ['id' => $entry]]);
+    }
+
+    public function replaceEntry(Request $r, int $vehicle, int $entry): JsonResponse
+    {
+        [$v, $d] = $this->write($r, $vehicle, [
+            'description' => ['required', 'string', 'min:2', 'max:255'],
+            'amount_cents' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'effective_on' => ['required', 'date_format:Y-m-d'],
+        ]);
+        abort_if(mb_strlen(trim($d['description'])) < 2, 422, 'Descrição inválida.');
+        $id = DB::transaction(function () use ($r, $v, $d, $entry): int {
+            Access::lockedEditable($v);
+            $old = Access::query($v, 'repasse_case_financial_entries')->where('id', $entry)->lockForUpdate()->firstOrFail();
+            abort_if($old->voided_at !== null, 409, 'Lançamento já cancelado ou substituído.');
+            abort_unless(in_array($old->kind, ['income', 'expense'], true) && in_array($old->status, ['planned', 'realized'], true), 409, 'Tipo de lançamento não elegível.');
+            abort_if(Access::query($v, 'vehicle_cash_movements')->where('entry_id', $entry)->exists()
+                || Access::query($v, 'repasse_case_fuel_records')->where('financial_entry_id', $entry)->exists()
+                || Access::query($v, 'vehicle_society_movements', 'vehicle_id')->where('entry_id', $entry)->exists(), 409, 'Lançamento vinculado a caixa, abastecimento ou sociedade; use o fluxo específico de correção.');
+            if ($old->category_id !== null) {
+                abort_unless(DB::table('repasse_financial_categories')->where('tenant_id', $v->tenant_id)->where('id', $old->category_id)->where('kind', $old->kind)->where('is_active', true)->exists(), 409, 'Categoria original não está disponível.');
+            }
+            // Preserve category, nature, competence status and payer. Do not infer new financial relationships.
+            $vehicle = (int) $v->id;
+            $id = DB::table('repasse_case_financial_entries')->insertGetId([
+                'tenant_id' => $v->tenant_id, 'repasse_case_id' => (int) $v->id,
+                'kind' => $old->kind, 'status' => $old->status, 'category' => $old->category, 'category_id' => $old->category_id,
+                'description' => trim($d['description']), 'amount_cents' => (int) $d['amount_cents'], 'effective_on' => $d['effective_on'],
+                'paid_by_user_id' => $old->paid_by_user_id, 'replaces_entry_id' => $entry, 'created_by' => $r->user('api')->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            Access::query($v, 'repasse_case_financial_entries')->where('id', $entry)->update(['voided_at' => now(), 'voided_by' => $r->user('api')->id, 'void_reason' => trim($d['reason']), 'updated_at' => now()]);
+            foreach ([[$entry, 'replaced', ['replacement_entry_id' => $id]], [$id, 'created_from_replacement', ['replaces_entry_id' => $entry]]] as [$subject, $event, $details]) {
+                DB::table('repasse_case_financial_events')->insert(['tenant_id' => $v->tenant_id, 'repasse_case_id' => $vehicle, 'entry_id' => $subject, 'actor_user_id' => $r->user('api')->id, 'event_type' => $event, 'details' => json_encode([...$details, 'reason' => trim($d['reason'])], JSON_THROW_ON_ERROR), 'created_at' => now()]);
+            }
+            Access::audit($r, $vehicle, 'financial_entry_replaced', $d['reason'], ['entry_id' => $entry, 'amount_cents' => (int) $old->amount_cents], ['entry_id' => $id, 'amount_cents' => (int) $d['amount_cents']]);
+            Access::event($r, $v, 'vehicle_entry_replaced', ['reason' => trim($d['reason'])]);
+            return $id;
+        }, 3);
+        return $this->reply(['data' => ['id' => $id, 'replaces_entry_id' => $entry]]);
+    }
+
+    public function checklist(Request $r, int $vehicle): JsonResponse
+    {
+        $v = Access::authorize($r, $vehicle, 'checklist_viewed');
+        $f = $this->filters($r);
+        return $this->reply(Access::query($v, 'repasse_case_checklist')->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'label', 'checked_at', 'checked_by', 'created_at']));
+    }
+
+    public function notes(Request $r, int $vehicle): JsonResponse
+    {
+        $v = Access::authorize($r, $vehicle, 'notes_viewed');
+        $f = $this->filters($r);
+        return $this->reply(Access::query($v, 'repasse_case_notes')->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'body', 'author_id', 'created_at']));
+    }
+
+    public function fuel(Request $r, int $vehicle): JsonResponse
+    {
+        $v = Access::authorize($r, $vehicle, 'fuel_viewed');
+        $f = $this->filters($r);
+        return $this->reply(Access::query($v, 'repasse_case_fuel_records')->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'financial_entry_id', 'odometer_km', 'volume_ml', 'full_tank', 'created_at']));
+    }
+
+    public function transfers(Request $r, int $vehicle): JsonResponse
+    {
+        $v = Access::authorize($r, $vehicle, 'external_transfers_viewed');
+        $f = $this->filters($r);
+        return $this->reply(Access::query($v, 'repasse_external_transfer_reports')->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'amount_cents', 'transferred_on', 'reported_at', 'voided_at', 'void_reason']));
     }
 
     public function archiveEvidence(Request $r, int $vehicle, int $evidence): JsonResponse
