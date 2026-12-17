@@ -101,8 +101,8 @@ final class PlatformVehicleConsoleController extends Controller
         $f = $this->filters($r, ['status' => ['sometimes', 'in:active,archived'], 'type' => ['sometimes', 'in:photo,document']]);
         $q = Access::query($v, 'repasse_case_evidence');
         ($f['status'] ?? 'active') === 'archived' ? $q->whereNotNull('archived_at') : $q->whereNull('archived_at');
-        if (($f['type'] ?? null) === 'photo') $q->where('document_type', 'foto_veiculo')->where('mime', 'like', 'image/%');
-        elseif (($f['type'] ?? null) === 'document') $q->where(fn ($b) => $b->whereNull('document_type')->orWhere('document_type', '!=', 'foto_veiculo'));
+        if (($f['type'] ?? null) === 'photo') $q->where(fn ($b) => $b->whereNull('document_type')->orWhere('document_type', 'foto_veiculo'))->where('mime', 'like', 'image/%');
+        elseif (($f['type'] ?? null) === 'document') $q->where(fn ($b) => $b->where('mime', 'not like', 'image/%')->orWhere(fn ($type) => $type->whereNotNull('document_type')->where('document_type', '!=', 'foto_veiculo')));
         PlatformClientDirectory::search($q, trim($f['search'] ?? ''), ['original_name', 'document_label']);
         return $this->reply($q->orderByDesc('is_cover')->orderByDesc('id')->paginate($f['per_page'] ?? 25, ['id', 'original_name', 'mime', 'size_bytes', 'document_type', 'document_label', 'is_cover', 'archived_at', 'created_at']));
     }
@@ -194,6 +194,7 @@ final class PlatformVehicleConsoleController extends Controller
             abort_if($row->voided_at !== null, 409, 'Lançamento já cancelado.');
             abort_if(Access::query($v, 'vehicle_cash_movements')->where('source', 'entry')->where('entry_id', $entry)->whereNull('reversed_at')->exists(), 409, 'Estorne as baixas financeiras primeiro.');
             VehicleSociety::assertNoReimbursement((int) $v->tenant_id, (int) $v->id, $entry);
+            abort_if(Access::query($v, 'repasse_case_fuel_records')->where('financial_entry_id', $entry)->exists(), 409, 'Utilize o fluxo específico de correção de abastecimento.');
             Access::query($v, 'repasse_case_financial_entries')->where('id', $entry)->update(['voided_at' => now(), 'voided_by' => $r->user('api')->id, 'void_reason' => trim($d['reason']), 'updated_at' => now()]);
             DB::table('repasse_case_financial_events')->insert(['tenant_id' => $v->tenant_id, 'repasse_case_id' => $v->id, 'entry_id' => $entry, 'actor_user_id' => $r->user('api')->id, 'event_type' => 'voided', 'details' => json_encode(['reason' => trim($d['reason'])], JSON_THROW_ON_ERROR), 'created_at' => now()]);
             Access::audit($r, $v->id, 'financial_entry_voided', $d['reason'], ['entry_id' => $entry, 'voided' => false], ['entry_id' => $entry, 'voided' => true]);
@@ -278,7 +279,10 @@ final class PlatformVehicleConsoleController extends Controller
             abort_if($row->archived_at !== null, 409, 'Evidência já arquivada.');
             // Only unlinked vehicle photos: retain financial/legal evidence and public listing media.
             abort_unless($row->document_type === 'foto_veiculo' && str_starts_with($row->mime, 'image/'), 409, 'Somente fotos de veículo elegíveis podem ser arquivadas.');
-            abort_if(Access::query($v, 'repasse_case_financial_documents')->where('evidence_id', $evidence)->exists() || DB::table('marketplace_listing_media')->where('tenant_id', $v->tenant_id)->where('evidence_id', $evidence)->exists(), 409, 'Foto vinculada a outro registro.');
+            foreach (['repasse_case_financial_documents', 'repasse_commercial_term_evidence', 'repasse_case_task_documents', 'marketplace_listing_media'] as $links) {
+                // Evidence IDs are globally unique. Even inconsistent foreign links must block archive.
+                abort_if(DB::table($links)->where('evidence_id', $evidence)->exists(), 409, 'Foto vinculada a outro registro.');
+            }
             Access::query($v, 'repasse_case_evidence')->where('id', $evidence)->update(['archived_at' => now(), 'is_cover' => false, 'updated_at' => now()]);
             Access::audit($r, $v->id, 'vehicle_photo_archived', $d['reason'], ['evidence_id' => $evidence, 'archived' => false], ['evidence_id' => $evidence, 'archived' => true]);
             Access::event($r, $v, 'evidence_archived', ['reason' => trim($d['reason'])]);
