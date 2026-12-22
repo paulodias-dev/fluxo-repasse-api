@@ -41,6 +41,14 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('health', [\App\Http\Controllers\Api\V1\PlatformHealthController::class, 'show']);
         Route::get('analytics/activation', [\App\Http\Controllers\Api\V1\PlatformActivationController::class, 'show']);
         Route::get('analytics/overview', [Analytics::class, 'overview']);
+        Route::get('analytics/drilldown', [Analytics::class, 'drilldown']);
+        Route::get('console/commercial/summary', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'summary']);
+        Route::get('console/commercial/subscriptions', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'subscriptions']);
+        Route::get('console/commercial/charges', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'charges']);
+        Route::get('console/commercial/accounts', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'accounts']);
+        Route::get('console/pending', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'index']);
+        Route::get('console/pending/history', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'history']);
+        Route::post('console/pending/review', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'review']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
         Route::get('users',[Platform::class,'users']);
         Route::get('workspaces', [\App\Http\Controllers\Api\V1\PlatformWorkspaceController::class, 'index']);
@@ -58,6 +66,28 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
             Route::get('companies/{company}/vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyVehicles'])->whereNumber('company');
             Route::get('companies/{company}/roles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'roles'])->whereNumber('company');
             Route::get('vehicles', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'vehicles']);
+            Route::get('vehicles/{vehicle}/360', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'overview'])->whereNumber('vehicle');
+            Route::delete('vehicles/{vehicle}/access', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'revoke'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/entries/{entry}/documents', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'entryDocuments'])->whereNumber('vehicle')->whereNumber('entry');
+            Route::post('vehicles/{vehicle}/entries/{entry}/replace', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'replaceEntry'])->whereNumber('vehicle')->whereNumber('entry');
+            Route::get('vehicles/{vehicle}/checklist', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'checklist'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/notes', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'notes'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/fuel', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'fuel'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/transfers', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'transfers'])->whereNumber('vehicle');
+            Route::post('vehicles/{vehicle}/access', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'grant'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/private', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'privateOverview'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/entries', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'entries'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/cash', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'cash'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/evidence', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'evidence'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/evidence/{evidence}/download', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'download'])->whereNumber('vehicle')->whereNumber('evidence');
+            Route::get('vehicles/{vehicle}/societies', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'societies'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/movements', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'movements'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/tasks', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'tasks'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/history', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'history'])->whereNumber('vehicle');
+            Route::get('vehicles/{vehicle}/audit', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'audit'])->whereNumber('vehicle');
+            Route::patch('vehicles/{vehicle}/profile', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'update'])->whereNumber('vehicle');
+            Route::post('vehicles/{vehicle}/entries/{entry}/void', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'voidEntry'])->whereNumber('vehicle')->whereNumber('entry');
+            Route::post('vehicles/{vehicle}/evidence/{evidence}/archive', [\App\Http\Controllers\Api\V1\PlatformVehicleConsoleController::class, 'archiveEvidence'])->whereNumber('vehicle')->whereNumber('evidence');
             Route::delete('vehicles/{vehicle}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'removeVehicle'])->whereNumber('vehicle');
             Route::get('companies/{company}/audit', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyAudit'])->whereNumber('company');
             Route::patch('companies/{company}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'updateCompany'])->whereNumber('company');
@@ -88,3 +118,4 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::post('gateways/{environment}/test',[Platform::class,'probe']);
     });
 });
+

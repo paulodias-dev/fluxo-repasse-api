@@ -5810,17 +5810,248 @@ paths:
     get:
       tags: [Administração de usuários]
       summary: Business Intelligence global do SaaS (papel global platform_admin)
-      description: Dados agregados e somente leitura. Receita confirmada não é MRR; ambiente production por padrão. Não retorna dados financeiros operacionais de tenants.
+      description: Dados agregados e somente leitura. Receita de cobranças aprovadas líquida dos estornos não é MRR; ambiente production por padrão. Não retorna dados financeiros operacionais de tenants.
       security: [{BearerAuth: []}]
       parameters:
         - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90, 365]}}
         - {name: from, in: query, schema: {type: string, format: date}}
         - {name: to, in: query, schema: {type: string, format: date}}
-        - {name: environment, in: query, schema: {type: string, enum: [production, test]}}
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test]}}
       responses:
         '200': {description: KPIs, série temporal, planos base, alertas e definições}
         '403': {description: Acesso exclusivo de operador global}
         '422': {description: Período inválido ou maior que 366 dias}
+  /platform/analytics/drilldown:
+    get:
+      tags: [Administração de usuários]
+      summary: Detalhamento paginado de KPI de uso e crescimento
+      description: Exige analytics.read e o escopo de leitura do recurso (companies.read, identities.read ou vehicles.read). Usa os mesmos predicados do overview; não retorna detalhes privados.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: metric, in: query, required: true, schema: {type: string, enum: [companies_total, companies_active, companies_new, users_active, users_new, vehicles_active, vehicles_new, vehicles_sold]}}
+        - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90, 365]}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Indicador, recurso, período e items paginados (id, nome, datas e situação)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metric, resource, period, items]
+                properties:
+                  metric: {type: string}
+                  resource: {type: string, enum: [companies, users, vehicles]}
+                  period: {type: object}
+                  items: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/commercial/summary:
+    get:
+      tags: [Administração de usuários]
+      summary: Indicadores comerciais do SaaS
+      description: commercial.read. Receita líquida de cobranças aprovadas da coorte de criação, MRR de contratos vigentes e renováveis. Cotas e segmentos de contas são de produção, mesmo quando o financeiro está filtrado em sandbox.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test], default: production}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Métricas monetárias em centavos e contagens por estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [environment, from, to, as_of, metrics, subscription_statuses, charge_statuses]
+                properties:
+                  environment: {type: string}
+                  from: {type: string, format: date}
+                  to: {type: string, format: date}
+                  as_of: {type: string, format: date-time}
+                  metrics:
+                    type: object
+                    properties:
+                      mrr_cents: {type: integer}
+                      recurring: {type: integer}
+                      expiring: {type: integer}
+                      revenue_cents: {type: integer}
+                      approved: {type: integer}
+                      pending: {type: integer}
+                      refunds_cents: {type: integer}
+                      idle: {type: integer}
+                      conversion: {type: integer}
+                      quota: {type: integer}
+                  subscription_statuses: {type: array, items: {type: object}}
+                  charge_statuses: {type: array, items: {type: object}}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/commercial/subscriptions:
+    get:
+      tags: [Administração de usuários]
+      summary: Diretório paginado de contratos comerciais
+      description: commercial.read. Situações recurring/expiring usam vigência atual e um contrato por conta ativa. Datas opcionais filtram criação. Sem checkout_url, provider_id ou referências privadas de loja.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test], default: production}}
+        - {name: status, in: query, schema: {type: string, enum: [recurring, expiring, expired, pending, authorized, active, paused, cancelled, superseded, conflict]}}
+        - {name: channel, in: query, schema: {type: string, enum: [mercado_pago, apple, google_play]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Contratos com tenant_id, company_name, plano, canal, ciclo, valor e vigência
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/commercial/charges:
+    get:
+      tags: [Administração de usuários]
+      summary: Diretório paginado de cobranças registradas
+      description: commercial.read. pending inclui in_process. Valores em centavos; data de criação, não conciliação bancária. ID de fatura disponível para reconciliação existente do Mercado Pago, sem token de provedor.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test], default: production}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, in_process, approved, rejected, refunded, charged_back, cancelled, authorized, in_mediation]}}
+        - {name: channel, in: query, schema: {type: string, enum: [mercado_pago, apple, google_play]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Cobranças com empresa, contrato, invoice_id, status, amount_cents, refunded_cents e datas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/commercial/accounts:
+    get:
+      tags: [Administração de usuários]
+      summary: Clientes, conversão e cotas de produção
+      description: commercial.read. Cota efetiva usa snapshot de contrato vigente, plano base ou gratuito padrão. null representa limite não definido. Conversão é heurística de uso recente sem vigência paga, não previsão de compra.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: segment, in: query, schema: {type: string, enum: [idle, conversion, quota, paid, unpaid]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Empresa, vigência de produção, plano, limites, ocupação e última atividade
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/pending:
+    get:
+      tags: [Administração de usuários]
+      summary: Condições operacionais observadas no momento
+      description: operations.read. Sinais comerciais e integrações do ambiente escolhido e sinais globais de uso. Revisada não significa que a condição de origem foi resolvida. Contagens anteriores à paginação.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test], default: production}}
+        - {name: kind, in: query, schema: {type: string, enum: [idle_company, conversion, vehicle_quota, photo_quota, subscription_expiring, charge_pending, webhook_failure]}}
+        - {name: state, in: query, schema: {type: string, enum: [open, in_progress, reviewed]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Condições ativas e contagens de acompanhamento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, environment, counts, items]
+                properties:
+                  as_of: {type: string, format: date-time}
+                  environment: {type: string}
+                  counts: {type: array, items: {type: object}}
+                  items: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/pending/history:
+    get:
+      tags: [Administração de usuários]
+      summary: Histórico administrativo de acompanhamento
+      description: operations.read. Inclui revisões de sinais que já não estão presentes. Não contém payloads de integração.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: environment, in: query, schema: {type: string, enum: [production, test, native_test], default: production}}
+        - {name: kind, in: query, schema: {type: string, enum: [idle_company, conversion, vehicle_quota, photo_quota, subscription_expiring, charge_pending, webhook_failure]}}
+        - {name: state, in: query, schema: {type: string, enum: [open, in_progress, reviewed]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100, default: 25}}
+      responses:
+        '200':
+          description: Eventos append-only com operador, estado anterior, novo estado, revisão, razão e data
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformConsolePage'}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo insuficiente}
+        '422': {description: Filtro inválido}
+  /platform/console/pending/review:
+    post:
+      tags: [Administração de usuários]
+      summary: Registrar acompanhamento de uma condição ativa
+      description: operations.read e operations.write, grant MFA efetivo, senha e justificativa. Controle otimista por revision e lock. Não altera a fonte da condição.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, environment, resource_id, revision, state, reason, password]
+              properties:
+                kind: {type: string, enum: [idle_company, conversion, vehicle_quota, photo_quota, subscription_expiring, charge_pending, webhook_failure]}
+                environment: {type: string, enum: [production, test, native_test, platform]}
+                resource_id: {type: string, maxLength: 64}
+                revision: {type: integer, minimum: 0}
+                state: {type: string, enum: [open, in_progress, reviewed]}
+                reason: {type: string, minLength: 10, maxLength: 500}
+                password: {type: string, format: password, writeOnly: true}
+      responses:
+        '200':
+          description: Acompanhamento registrado sem alterar a condição de origem
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, source_changed]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      state: {type: string}
+                      revision: {type: integer}
+                  source_changed: {type: boolean, enum: [false]}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo, MFA ou senha inválidos}
+        '409': {description: Sinal já não observado ou revisão concorrente}
+        '422': {description: Dados inválidos}
   /platform/companies/{company}/360:
     get:
       tags: [Administração de usuários]
@@ -5988,6 +6219,15 @@ components:
       required: true
       schema: { type: integer, minimum: 1 }
   schemas:
+    PlatformConsolePage:
+      type: object
+      required: [data, total, current_page, last_page, per_page]
+      properties:
+        data: {type: array, items: {type: object}}
+        total: {type: integer, minimum: 0}
+        current_page: {type: integer, minimum: 1}
+        last_page: {type: integer, minimum: 1}
+        per_page: {type: integer, minimum: 10, maximum: 100}
     MarketplaceVehicle:
       type: object
       additionalProperties: false

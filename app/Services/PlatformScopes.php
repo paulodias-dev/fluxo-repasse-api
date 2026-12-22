@@ -9,13 +9,21 @@ use Illuminate\Support\Facades\DB;
 final class PlatformScopes
 {
     public const KEYS = [
-        'analytics.read', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
-        'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write',
+        'analytics.read', 'operations.read', 'operations.write', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
+        'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write', 'vehicles.private.read', 'vehicles.private.write',
         'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read',
     ];
 
     private const ROUTES = [
         'GET analytics/overview' => 'analytics.read',
+        'GET analytics/drilldown' => 'analytics.read',
+        'GET console/commercial/summary' => 'commercial.read',
+        'GET console/commercial/subscriptions' => 'commercial.read',
+        'GET console/commercial/charges' => 'commercial.read',
+        'GET console/commercial/accounts' => 'commercial.read',
+        'GET console/pending' => 'operations.read',
+        'GET console/pending/history' => 'operations.read',
+        'POST console/pending/review' => 'operations.write',
         'GET analytics/activation' => 'analytics.read',
         'GET health' => 'health.read',
         'GET privacy/requests' => 'privacy.read',
@@ -28,6 +36,28 @@ final class PlatformScopes
         'GET console/companies/{company}/vehicles' => 'vehicles.read',
         'GET console/companies/{company}/roles' => 'identities.read',
         'GET console/vehicles' => 'vehicles.read',
+        'GET console/vehicles/{vehicle}/360' => 'vehicles.read',
+        'DELETE console/vehicles/{vehicle}/access' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/entries/{entry}/documents' => 'vehicles.private.read',
+        'POST console/vehicles/{vehicle}/entries/{entry}/replace' => 'vehicles.private.write',
+        'GET console/vehicles/{vehicle}/checklist' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/notes' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/fuel' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/transfers' => 'vehicles.private.read',
+        'POST console/vehicles/{vehicle}/access' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/private' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/entries' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/cash' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/evidence' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/evidence/{evidence}/download' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/societies' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/movements' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/tasks' => 'vehicles.private.read',
+        'GET console/vehicles/{vehicle}/history' => 'vehicles.read',
+        'GET console/vehicles/{vehicle}/audit' => 'vehicles.private.read',
+        'PATCH console/vehicles/{vehicle}/profile' => 'vehicles.private.write',
+        'POST console/vehicles/{vehicle}/entries/{entry}/void' => 'vehicles.private.write',
+        'POST console/vehicles/{vehicle}/evidence/{evidence}/archive' => 'vehicles.private.write',
         'DELETE console/vehicles/{vehicle}' => 'vehicles.write',
         'GET console/companies/{company}/audit' => 'companies.read',
         'PATCH console/companies/{company}' => 'companies.write',
@@ -104,3 +134,4 @@ final class PlatformScopes
         return $required !== null && in_array($required, self::keys((int) $request->user('api')->id), true);
     }
 }
+
