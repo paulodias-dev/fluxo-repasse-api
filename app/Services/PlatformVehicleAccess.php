@@ -42,7 +42,7 @@ final class PlatformVehicleAccess
         DB::transaction(function () use ($request, $vehicle, $reason, $until): void {
             DB::table('repasse_cases')->where('id', $vehicle)->lockForUpdate()->firstOrFail(['id']);
             DB::table('platform_vehicle_access')->where('actor_id', $request->user('api')->id)->where('vehicle_id', $vehicle)->where('jwt_hash', PlatformMfa::jwtHash($request))->where('expires_at', '>', now())->update(['expires_at' => now()]);
-            DB::table('platform_vehicle_access')->insert(['actor_id' => $request->user('api')->id, 'vehicle_id' => $vehicle, 'jwt_hash' => PlatformMfa::jwtHash($request), 'reason' => trim($reason), 'expires_at' => $until, 'created_at' => now()]);
+            DB::table('platform_vehicle_access')->insert(['actor_id' => $request->user('api')->id, 'vehicle_id' => $vehicle, 'jwt_hash' => PlatformMfa::jwtHash($request), 'mfa_hash' => hash('sha256', (string) $request->header('X-Platform-MFA')), 'reason' => trim($reason), 'expires_at' => $until, 'created_at' => now()]);
             self::audit($request, $vehicle, 'private_access_granted', $reason, [], ['expires_at' => $until->toIso8601String()]);
         });
         return ['expires_at' => $until->toIso8601String()];
@@ -67,7 +67,7 @@ final class PlatformVehicleAccess
         self::mfa($request);
         $row = self::vehicle($vehicle);
         $grant = DB::table('platform_vehicle_access')->where('actor_id', $request->user('api')->id)->where('vehicle_id', $vehicle)
-            ->where('jwt_hash', PlatformMfa::jwtHash($request))->where('expires_at', '>', now())->orderByDesc('id')->first();
+            ->where('jwt_hash', PlatformMfa::jwtHash($request))->where('mfa_hash', hash('sha256', (string) $request->header('X-Platform-MFA')))->where('expires_at', '>', now())->orderByDesc('id')->first();
         if (! $grant) {
             abort(response()->json(['message' => 'Justifique o acesso privado a este veículo.', 'code' => 'vehicle_access_required'], 403)->header('Cache-Control', 'no-store, private'));
         }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\MediaStorage;
+use App\Services\PlatformVehicleAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ final class PlatformVehicleController extends Controller
             ->select([
                 'v.id', 'v.title', 'v.status', 'v.plate', 'v.brand', 'v.model',
                 'v.created_at', 'v.admin_deleted_at', 'v.admin_deletion_reason',
-                'owner.id as owner_id', 'owner.name as owner_name', 'owner.email as owner_email',
+                'owner.id as owner_id', 'owner.name as owner_name',
                 'company.id as company_id', 'company.name as company_name',
             ]);
 
@@ -44,7 +45,6 @@ final class PlatformVehicleController extends Controller
                 $search->where('v.title', 'like', '%'.$escaped.'%')
                     ->orWhere('v.plate', 'like', '%'.$escaped.'%')
                     ->orWhere('owner.name', 'like', '%'.$escaped.'%')
-                    ->orWhere('owner.email', 'like', '%'.$escaped.'%')
                     ->orWhere('company.name', 'like', '%'.$escaped.'%');
             });
         }
@@ -55,12 +55,10 @@ final class PlatformVehicleController extends Controller
 
     public function destroy(Request $request, int $vehicle): JsonResponse
     {
-        $data = $request->validate([
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
-        ]);
+        $data = PlatformVehicleAccess::confirmation($request);
         $actor = $request->user('api');
 
-        $result = DB::transaction(function () use ($vehicle, $data, $actor): array {
+        $result = DB::transaction(function () use ($vehicle, $data, $actor, $request): array {
             $row = DB::table('repasse_cases')->where('id', $vehicle)->lockForUpdate()->first();
             abort_unless($row, 404);
 
@@ -106,6 +104,7 @@ final class PlatformVehicleController extends Controller
                 ]);
 
             if ($changed) {
+                PlatformVehicleAccess::audit($request, $vehicle, 'admin_vehicle_removed', $data['reason'], ['removed'=>false], ['removed'=>true]);
                 DB::table('repasse_case_events')->insert([
                     'tenant_id' => $row->tenant_id,
                     'repasse_case_id' => $vehicle,
@@ -134,18 +133,18 @@ final class PlatformVehicleController extends Controller
             ->join('tenants as company', 'company.id', '=', 'v.tenant_id')
             ->leftJoin('users as owner', 'owner.id', '=', 'v.created_by')
             ->where('v.id', $vehicle)
-            ->first(['v.id', 'v.title', 'v.plate', 'v.status', 'v.admin_deleted_at',
+            ->first(['v.id', 'v.tenant_id', 'v.title', 'v.plate', 'v.status', 'v.admin_deleted_at',
                 'v.admin_deletion_reason', 'company.name as company_name',
-                'owner.name as owner_name', 'owner.email as owner_email']);
+                'owner.name as owner_name']);
         abort_unless($row, 404);
 
         $events = DB::table('repasse_case_events as e')
             ->leftJoin('users as actor', 'actor.id', '=', 'e.actor_user_id')
-            ->where('e.repasse_case_id', $vehicle)
+            ->where('e.repasse_case_id', $vehicle)->where('e.tenant_id', $row->tenant_id)
             ->orderByDesc('e.id')
             ->paginate(50, [
                 'e.id', 'e.event_type', 'e.actor_user_id', 'actor.name as actor_name',
-                'e.details', 'e.created_at',
+                DB::raw('NULL as details'), 'e.created_at',
             ]);
         $events->through(static function (object $event): object {
             $event->details = $event->details === null
@@ -159,14 +158,15 @@ final class PlatformVehicleController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function image(int $vehicle): StreamedResponse
+    public function image(Request $request, int $vehicle): StreamedResponse
     {
+        $authorized = PlatformVehicleAccess::authorize($request, $vehicle, 'legacy_cover_downloaded');
         $file = DB::table('repasse_case_evidence as photo')
-            ->join('repasse_cases as v', 'v.id', '=', 'photo.repasse_case_id')
-            ->where('v.id', $vehicle)->whereNull('v.admin_deleted_at')
+            ->join('repasse_cases as v', fn ($join) => $join->on('v.id', '=', 'photo.repasse_case_id')->on('v.tenant_id', '=', 'photo.tenant_id'))
+            ->where('v.id', $vehicle)->where('photo.tenant_id', $authorized->tenant_id)->whereNull('v.admin_deleted_at')
             ->whereNull('photo.archived_at')->where('photo.mime', 'like', 'image/%')
             ->where(function ($type): void {
-                $type->where('photo.document_type', 'foto_veiculo')->orWhereNull('photo.document_type');
+                $type->where('photo.document_type', 'foto_veiculo');
             })->orderByDesc('photo.is_cover')->orderByDesc('photo.id')
             ->first(['photo.storage_path', 'photo.original_name', 'photo.mime']);
         abort_unless($file && app(MediaStorage::class)->exists($file->storage_path), 404);

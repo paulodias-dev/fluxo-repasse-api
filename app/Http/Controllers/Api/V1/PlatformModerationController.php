@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\PlatformVehicleAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ final class PlatformModerationController extends Controller
 
     public function resolve(Request $request, int $report): JsonResponse
     {
-        $data = $request->validate(['resolution' => ['required', Rule::in(['reviewed', 'dismissed'])]]);
+        $data = PlatformVehicleAccess::confirmation($request, ['resolution' => ['required', Rule::in(['reviewed', 'dismissed'])]]);
         DB::transaction(function () use ($request, $report, $data) {
             $row = DB::table('connection_reports')->where('id', $report)->lockForUpdate()->first();
             abort_unless($row, 404);
@@ -36,6 +37,13 @@ final class PlatformModerationController extends Controller
             DB::table('connection_reports')->where('id', $report)->update([
                 'status' => 'resolved', 'resolution' => $data['resolution'],
                 'resolved_by' => $request->user('api')->id, 'resolved_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('platform_client_audits')->insert([
+                'actor_id' => $request->user('api')->id, 'resource' => 'connection', 'resource_id' => $report,
+                'action' => 'report_resolved', 'reason' => trim($data['reason']),
+                'before_json' => json_encode(['status' => $row->status], JSON_THROW_ON_ERROR),
+                'after_json' => json_encode(['status' => 'resolved', 'resolution' => $data['resolution']], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
             ]);
         }, 3);
 

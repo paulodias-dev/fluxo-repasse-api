@@ -84,12 +84,16 @@ final class PlatformClientController extends Controller
         return $this->reply($query->orderBy($sort, $v['direction'] ?? 'desc')->orderBy('t.id')->paginate($v['per_page'] ?? 25));
     }
 
-    public function company(int $company): JsonResponse
+    public function company(Request $request, int $company): JsonResponse
     {
         $row = $this->companyRow($company);
         $profile = DB::table('workspace_profiles as p')->leftJoin('users as u', 'u.id', '=', 'p.owner_user_id')->where('p.tenant_id', $company)->first(['p.kind', 'p.owner_user_id', 'u.name as owner_name']);
         $users = Directory::members($company);
         $vehicles = DB::table('repasse_cases')->where('tenant_id', $company);
+        $plan = CompanyPlan::forTenant($company, true);
+        if ($plan && !in_array('commercial.read', \App\Services\PlatformScopes::keys((int) $request->user('api')->id), true)) {
+            $plan = ['id' => $plan->id, 'name' => $plan->name];
+        }
         return $this->reply(['data' => [
             'company' => $row, 'profile' => $profile,
             'counts' => [
@@ -99,7 +103,7 @@ final class PlatformClientController extends Controller
                 'vehicles' => (clone $vehicles)->whereNull('admin_deleted_at')->count(),
                 'sold' => (clone $vehicles)->whereNull('admin_deleted_at')->whereNotNull('sold_on')->count(),
             ],
-            'plan' => CompanyPlan::forTenant($company, true),
+            'plan' => $plan,
             'last_activity' => (clone $users)->max('u.last_activity'),
         ]]);
     }
@@ -414,7 +418,7 @@ final class PlatformClientController extends Controller
 
     public function removeVehicle(Request $request, int $vehicle): JsonResponse
     {
-        $this->confirm($request, []);
         return app(PlatformVehicleController::class)->destroy($request, $vehicle);
     }
 }
+

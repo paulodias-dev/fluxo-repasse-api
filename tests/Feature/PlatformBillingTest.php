@@ -223,7 +223,7 @@ final class PlatformBillingTest extends TestCase
         $admin=User::factory()->create(['tenant_id'=>$central->id,'password'=>'Senha&Aleatoria12345']);
         $role=\App\Models\Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
         $admin->roles()->attach($role->id);
-        $this->withToken(auth('api')->login($admin));
+        $this->withAdminMfa($admin);
         $this->getJson('/api/v1/platform/billing/native/recoveries')->assertOk()->assertJsonMissingPath('data.0.account_hash')->assertJsonMissingPath('data.0.snapshot');
         $payload=['confirmed'=>true,'reason'=>'Teste sem comprovante','password'=>'Senha&Aleatoria12345'];
         $this->postJson($adminUrl,array_replace($payload,['password'=>'wrong']))->assertForbidden();
@@ -249,7 +249,7 @@ final class PlatformBillingTest extends TestCase
         $this->assertNotNull(DB::table('tenants')->where('id',$tenant->id)->value('store_checkout_snapshot'));
         $second=$this->postJson($url,['confirmed'=>true])->assertOk()->json('data.id');
         request()->attributes->remove('verified_tenant_id');
-        $this->withToken(auth('api')->login($admin));
+        $this->withAdminMfa($admin);
         $this->postJson('/api/v1/platform/billing/native/recoveries/'.$second.'/archive',$payload)->assertOk()->assertJsonPath('data.status','archived');
         request()->attributes->remove('verified_tenant_id');
         $this->withToken(auth('api')->login($owner));
@@ -279,7 +279,7 @@ final class PlatformBillingTest extends TestCase
         $admin=User::factory()->create(['tenant_id'=>$tenant->id,'password'=>'Senha&Aleatoria12345']);
         $role=\App\Models\Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
         $admin->roles()->attach($role->id);
-        $this->withToken(auth('api')->login($admin));
+        $this->withAdminMfa($admin);
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false])->assertUnprocessable();
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'wrong','reason'=>'Manutenção preventiva'])->assertForbidden();
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'Senha&Aleatoria12345','reason'=>'Manutenção preventiva'])->assertOk()->assertJsonPath('checkout_enabled',false);
@@ -309,5 +309,16 @@ final class PlatformBillingTest extends TestCase
         $this->assertDatabaseCount('saas_charges',1);
         $this->assertDatabaseHas('saas_subscriptions',['id'=>$id,'paid_until'=>$until]);
         $this->getJson('/api/v1/billing/overview')->assertJsonPath('plan.name','Pago');
+    }
+
+    private function withAdminMfa(User $admin): void
+    {
+        $jwt = auth('api')->login($admin);
+        $token = bin2hex(random_bytes(32));
+        \Illuminate\Support\Facades\DB::table('platform_mfa_grants')->insert([
+            'token_hash' => hash('sha256', $token), 'user_id' => $admin->id, 'jwt_hash' => hash('sha256', $jwt),
+            'expires_at' => now()->addMinutes(30), 'created_at' => now(),
+        ]);
+        $this->withToken($jwt)->withHeader('X-Platform-MFA', $token);
     }
 }

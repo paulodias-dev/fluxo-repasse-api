@@ -1,0 +1,119 @@
+/platform/console/governance/overview:
+  get:
+    summary: Cobertura de operadores ativos, catálogo de escopos e dependências
+    security: [{BearerAuth: []}]
+    responses:
+      '200': {description: Indicadores e catálogo de permissões}
+      '403': {description: Escopo governance.read ou MFA obrigatório ausente}
+/platform/console/governance/operators:
+  get:
+    summary: Operadores globais sem email ou credenciais
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: status, in: query, schema: {type: string, enum: [active, inactive, integral, restricted]}}
+      - {name: search, in: query, schema: {type: string, maxLength: 120}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+    responses:
+      '200': {description: Página com política explícita, scope_sha e indicador de MFA cadastrado}
+      '403': {description: Escopo governance.read ou MFA obrigatório ausente}
+/platform/console/governance/operators/{operator}/history:
+  get:
+    summary: Histórico de alteração de políticas com origem e ator
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: operator, in: path, required: true, schema: {type: integer}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+    responses:
+      '200': {description: Página de histórico}
+      '403': {description: Acesso negado}
+      '404': {description: Operador inexistente}
+/platform/console/governance/operators/{operator}/policy:
+  put:
+    summary: Restringir outro operador com revogação de sessões e acessos
+    description: Somente operador integral ativo. Não permite autorrestrição, delegação de governance.write ou restauração integral. Requer governance.read e governance.write.
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: operator, in: path, required: true, schema: {type: integer}}
+      - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [scopes, expected_sha, password, reason]
+            properties:
+              scopes: {type: array, uniqueItems: true, maxItems: 23, items: {type: string}}
+              expected_sha: {type: string, pattern: '^[a-f0-9]{64}$'}
+              password: {type: string, format: password, writeOnly: true}
+              reason: {type: string, minLength: 10, maxLength: 250}
+    responses:
+      '200': {description: Política vigente e novo scope_sha}
+      '403': {description: Operador, senha ou MFA não autorizado}
+      '404': {description: Operador não encontrado ou inativo}
+      '409': {description: Política desatualizada}
+      '422': {description: Dependência ou escopo inválido}
+/platform/console/governance/audit:
+  get:
+    summary: Índice central de auditoria sem motivos ou payloads privados
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: source, in: query, schema: {type: string, enum: [client, billing, policy, pending, marketplace, privacy]}}
+      - {name: actor_id, in: query, schema: {type: integer, minimum: 1}}
+      - {name: from, in: query, schema: {type: string, format: date}}
+      - {name: to, in: query, schema: {type: string, format: date}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+    responses:
+      '200': {description: Página de origem, event_id, actor_id, resource, resource_id, action e created_at}
+      '403': {description: Requer governance.read e governance.audit}
+/platform/privacy/requests/{deletion}/reviews:
+  get:
+    summary: Histórico de triagem de protocolo de privacidade
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: deletion, in: path, required: true, schema: {type: integer}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1}}
+    responses:
+      '200': {description: Página de revisões sem dados do titular}
+      '403': {description: Requer privacy.read}
+      '404': {description: Protocolo inexistente}
+/platform/privacy/requests/{deletion}/review:
+  post:
+    summary: Registrar triagem sem alterar o estado do protocolo
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: deletion, in: path, required: true, schema: {type: integer}}
+      - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [decision, expected_sha, password, reason]
+            properties:
+              decision: {type: string, enum: [reviewed, follow_up]}
+              expected_sha: {type: string, pattern: '^[a-f0-9]{64}$'}
+              password: {type: string, format: password, writeOnly: true}
+              reason: {type: string, minLength: 10, maxLength: 500}
+    responses:
+      '201': {description: Registro append-only de triagem}
+      '403': {description: Requer privacy.read, privacy.write, MFA e senha}
+      '404': {description: Protocolo inexistente}
+      '409': {description: Protocolo ou impedimentos alterados}
+      '422': {description: Confirmação inválida}
+/platform/vehicles/{vehicle}/image:
+  get:
+    summary: Download legado exclusivamente de foto autorizada do veículo
+    description: Requer vehicles.read, vehicles.private.read, MFA efetivo e concessão privada vinculada ao mesmo JWT e MFA.
+    security: [{BearerAuth: []}]
+    parameters:
+      - {name: vehicle, in: path, required: true, schema: {type: integer}}
+      - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+    responses:
+      '200': {description: Imagem privada sem cache}
+      '403': {description: Escopo, MFA ou concessão ausente}
+      '404': {description: Imagem não localizada}

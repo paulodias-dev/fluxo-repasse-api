@@ -37,6 +37,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
             ->whereNumber('report')->name('platform.marketplace.reports.resolve');
         Route::get('capabilities', [\App\Http\Controllers\Api\V1\PlatformCapabilitiesController::class, 'show'])->name('platform.capabilities');
         Route::get('privacy/requests', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'index']);
+        Route::get('privacy/requests/{deletion}/reviews', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'reviews'])->whereNumber('deletion');
+        Route::post('privacy/requests/{deletion}/review', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'review'])->whereNumber('deletion');
         Route::get('privacy/requests/{deletion}/preview', [\App\Http\Controllers\Api\V1\PlatformPrivacyController::class, 'preview'])->whereNumber('deletion');
         Route::get('health', [\App\Http\Controllers\Api\V1\PlatformHealthController::class, 'show']);
         Route::get('analytics/activation', [\App\Http\Controllers\Api\V1\PlatformActivationController::class, 'show']);
@@ -60,6 +62,11 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('companies',[Platform::class,'companies']);
         // Admin 2.0: additive, isolated console contracts.
         Route::prefix('console')->group(function () {
+            Route::get('governance/overview', [\App\Http\Controllers\Api\V1\PlatformGovernanceController::class, 'overview']);
+            Route::get('governance/operators', [\App\Http\Controllers\Api\V1\PlatformGovernanceController::class, 'operators']);
+            Route::get('governance/operators/{operator}/history', [\App\Http\Controllers\Api\V1\PlatformGovernanceController::class, 'history'])->whereNumber('operator');
+            Route::put('governance/operators/{operator}/policy', [\App\Http\Controllers\Api\V1\PlatformGovernanceController::class, 'policy'])->whereNumber('operator');
+            Route::get('governance/audit', [\App\Http\Controllers\Api\V1\PlatformGovernanceController::class, 'audit']);
             Route::get('companies', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companies']);
             Route::get('companies/{company}', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'company'])->whereNumber('company');
             Route::get('companies/{company}/users', [\App\Http\Controllers\Api\V1\PlatformClientController::class, 'companyUsers'])->whereNumber('company');

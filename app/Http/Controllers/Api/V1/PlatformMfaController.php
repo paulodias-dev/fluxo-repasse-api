@@ -59,7 +59,13 @@ final class PlatformMfaController
         Mfa::clearThrottle($id);return $this->reply($data);
     }
     public function lock(Request $r){
-        DB::table('platform_mfa_grants')->where('user_id',$r->user('api')->id)->where('jwt_hash',Mfa::jwtHash($r))->delete();
+        DB::transaction(function () use ($r): void {
+            $id=$r->user('api')->id;$jwt=Mfa::jwtHash($r);
+            DB::table('platform_mfa_credentials')->where('user_id',$id)->lockForUpdate()->first();
+            DB::table('platform_mfa_grants')->where('user_id',$id)->where('jwt_hash',$jwt)->delete();
+            DB::table('platform_vehicle_access')->where('actor_id',$id)->where('jwt_hash',$jwt)->where('expires_at','>',now())->update(['expires_at'=>now()]);
+            BillingAudit::record($r,'mfa_locked','operator',(string)$id,null,['locked'=>true],'Sessão administrativa bloqueada');
+        },3);
         return response()->noContent();
     }
 }
