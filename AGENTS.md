@@ -335,3 +335,6 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 - BI, comercial e central de pendências usam as fontes existentes. Não confundir MRR, coorte de cobranças aprovadas líquidas, valores simulados, dinheiro recebido e finanças de veículos. Preservar os limites de produção e escopos.
 - Drilldown exige analytics.read e o escopo do recurso. Central exige operations.read; acompanhamento exige também operations.write, MFA efetivo, senha, razão, verificação de fonte ativa, revisão esperada e auditoria. Revisar uma condição não a resolve. Não executar mutações no provedor, alterações de direitos ou disparos de contato por meio da fila.
 - Antes de merge: executar PHPUnit/SQLite/MySQL, Pint, build e QA visual. Documentar limitações e evidências reais.
+
+### Admin 2.0 — Macro 04
+Mutações de plataforma exigem MFA efetivo mesmo no rollout opcional de consultas. Política de operador só restringe outro operador global ativo por operador integral distinto; restauração integral é procedimento CLI. Preserve escopos explícitos, dependências, snapshot otimista, revogação e auditoria. Grant privado deve corresponder ao JWT **e** ao token MFA corrente. Triagem de privacidade é não destrutiva; nunca converter em autorização de encerramento. Auditoria central é somente metadados. Consulte docs/ADMIN_V2_MACRO_04.md.

@@ -451,7 +451,7 @@ Artisan::command('repasse:platform:scopes {user : ID do operador global existent
     $id = filter_var($this->argument('user'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $scopes = array_values(array_unique($this->option('scope')));
     $full = (bool) $this->option('full');
-    if (! $id || array_diff($scopes, \App\Services\PlatformScopes::KEYS) || ($full && $scopes !== [])) {
+    if (! $id || array_diff($scopes, \App\Services\PlatformScopes::KEYS) || ($full && $scopes !== []) || ! \App\Services\PlatformScopes::hasDependencies($scopes)) {
         $this->error('ID ou permissões inválidas. Informe --full OU --scope repetido.');
         return Command::FAILURE;
     }
@@ -492,6 +492,7 @@ Artisan::command('repasse:platform:scopes {user : ID do operador global existent
             }
             DB::table('users')->where('id', $id)->increment('auth_version');
             DB::table('platform_mfa_grants')->where('user_id', $id)->delete();
+            DB::table('platform_vehicle_access')->where('actor_id', $id)->where('expires_at', '>', now())->update(['expires_at' => now()]);
             DB::table('platform_scope_events')->insert([
                 'user_id' => $id, 'before_scopes' => json_encode(['restricted' => $wasRestricted, 'keys' => $before], JSON_THROW_ON_ERROR),
                 'after_scopes' => json_encode(['restricted' => ! $full, 'keys' => $after], JSON_THROW_ON_ERROR),

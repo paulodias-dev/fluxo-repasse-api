@@ -38,13 +38,13 @@ final class PlatformBillingController
                 actor.name as actor_name, NULL as vehicle_id, NULL as vehicle_title,
                 NULL as company_name, NULL as details, e.created_at");
         $operational = DB::table('repasse_case_events as e')
-            ->join('repasse_cases as vehicle', 'vehicle.id', '=', 'e.repasse_case_id')
+            ->join('repasse_cases as vehicle', fn ($join) => $join->on('vehicle.id', '=', 'e.repasse_case_id')->on('vehicle.tenant_id', '=', 'e.tenant_id'))
             ->join('tenants as company', 'company.id', '=', 'vehicle.tenant_id')
             ->leftJoin('users as actor', 'actor.id', '=', 'e.actor_user_id')
             ->where('e.actor_user_id', $user)
             ->selectRaw("e.id as event_id, 'operacional' as source, e.event_type, e.actor_user_id,
                 actor.name as actor_name, vehicle.id as vehicle_id, vehicle.title as vehicle_title,
-                company.name as company_name, e.details, e.created_at");
+                company.name as company_name, NULL as details, e.created_at");
 
         $activity = $security->unionAll($operational);
         $events = DB::query()->fromSub($activity, 'activity')
@@ -219,10 +219,13 @@ final class PlatformBillingController
         return response()->json(['data'=>$after])->header('Cache-Control','no-store, private');
     }
 
-    public function ledger(int $company)
+    public function ledger(Request $request, int $company)
     {
         abort_unless(DB::table('tenants')->where('id',$company)->exists(),404);
-        return ['subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->whereIn('environment',\App\Services\NativeStoreBilling::visibleEnvironments())->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at','superseded_by_subscription_id')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
-            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->select('id','subscription_id','environment','provider_id','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
+        $data = $request->validate(['environment' => ['sometimes', 'in:production,test,native_test'], 'subscriptions_page' => ['sometimes', 'integer', 'min:1'], 'charges_page' => ['sometimes', 'integer', 'min:1']]);
+        $environment = $data['environment'] ?? 'production';
+        return ['environment'=>$environment,'subscriptions'=>DB::table('saas_subscriptions')->where('tenant_id',$company)->where('environment',$environment)->select('id','plan_id','plan_name_snapshot','vehicle_limit_snapshot','photo_limit_snapshot','snapshot_at','monthly_cents','contract_cents','billing_period','channel','environment','status','paid_until','cancelled_at','superseded_by_subscription_id')->latest('created_at')->paginate(30,['*'],'subscriptions_page'),
+            'charges'=>DB::table('saas_charges')->where('tenant_id',$company)->where('environment',$environment)->select('id','subscription_id','environment','invoice_id','status','amount_cents','refunded_cents','paid_until','created_at','updated_at')->latest('id')->paginate(30,['*'],'charges_page')];
     }
 }
+

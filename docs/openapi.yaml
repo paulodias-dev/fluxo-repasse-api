@@ -76,7 +76,7 @@ paths:
       parameters:
         - {in: path, name: deletion, required: true, schema: {type: integer}}
       responses:
-        '200': {description: Estado e códigos de impedimento}
+        '200': {description: Estado, códigos de impedimento e review_sha}
         '403': {description: Escopo privacy.read ou MFA ausente}
         '404': {description: Protocolo inexistente}
   /platform/health:
@@ -151,6 +151,7 @@ paths:
       summary: Registrar revisão administrativa sem alterar direitos ou contas
       security: [{bearerAuth: []}]
       parameters:
+        - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
         - {in: path, name: report, required: true, schema: {type: integer}}
       requestBody:
         required: true
@@ -158,8 +159,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [resolution]
+              required: [resolution, password, reason]
               properties:
+                password: {type: string, format: password, writeOnly: true}
+                reason: {type: string, minLength: 10, maxLength: 500}
                 resolution: {type: string, enum: [reviewed, dismissed]}
       responses:
         '200': {description: Revisão registrada}
@@ -5959,6 +5962,125 @@ paths:
         '401': {description: Sessão inválida}
         '403': {description: Escopo insuficiente}
         '422': {description: Filtro inválido}
+  /platform/console/governance/overview:
+    get:
+      summary: Cobertura de operadores ativos, catálogo de escopos e dependências
+      security: [{BearerAuth: []}]
+      responses:
+        '200': {description: Indicadores e catálogo de permissões}
+        '403': {description: Escopo governance.read ou MFA obrigatório ausente}
+  /platform/console/governance/operators:
+    get:
+      summary: Operadores globais sem email ou credenciais
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [active, inactive, integral, restricted]}}
+        - {name: search, in: query, schema: {type: string, maxLength: 120}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+      responses:
+        '200': {description: Página com política explícita, scope_sha e indicador de MFA cadastrado}
+        '403': {description: Escopo governance.read ou MFA obrigatório ausente}
+  /platform/console/governance/operators/{operator}/history:
+    get:
+      summary: Histórico de alteração de políticas com origem e ator
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: operator, in: path, required: true, schema: {type: integer}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+      responses:
+        '200': {description: Página de histórico}
+        '403': {description: Acesso negado}
+        '404': {description: Operador inexistente}
+  /platform/console/governance/operators/{operator}/policy:
+    put:
+      summary: Restringir outro operador com revogação de sessões e acessos
+      description: Somente operador integral ativo. Não permite autorrestrição, delegação de governance.write ou restauração integral. Requer governance.read e governance.write.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: operator, in: path, required: true, schema: {type: integer}}
+        - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopes, expected_sha, password, reason]
+              properties:
+                scopes: {type: array, uniqueItems: true, maxItems: 23, items: {type: string}}
+                expected_sha: {type: string, pattern: '^[a-f0-9]{64}$'}
+                password: {type: string, format: password, writeOnly: true}
+                reason: {type: string, minLength: 10, maxLength: 250}
+      responses:
+        '200': {description: Política vigente e novo scope_sha}
+        '403': {description: Operador, senha ou MFA não autorizado}
+        '404': {description: Operador não encontrado ou inativo}
+        '409': {description: Política desatualizada}
+        '422': {description: Dependência ou escopo inválido}
+  /platform/console/governance/audit:
+    get:
+      summary: Índice central de auditoria sem motivos ou payloads privados
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: source, in: query, schema: {type: string, enum: [client, billing, policy, pending, marketplace, privacy]}}
+        - {name: actor_id, in: query, schema: {type: integer, minimum: 1}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 10, maximum: 100}}
+      responses:
+        '200': {description: Página de origem, event_id, actor_id, resource, resource_id, action e created_at}
+        '403': {description: Requer governance.read e governance.audit}
+  /platform/privacy/requests/{deletion}/reviews:
+    get:
+      summary: Histórico de triagem de protocolo de privacidade
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: deletion, in: path, required: true, schema: {type: integer}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Página de revisões sem dados do titular}
+        '403': {description: Requer privacy.read}
+        '404': {description: Protocolo inexistente}
+  /platform/privacy/requests/{deletion}/review:
+    post:
+      summary: Registrar triagem sem alterar o estado do protocolo
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: deletion, in: path, required: true, schema: {type: integer}}
+        - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, expected_sha, password, reason]
+              properties:
+                decision: {type: string, enum: [reviewed, follow_up]}
+                expected_sha: {type: string, pattern: '^[a-f0-9]{64}$'}
+                password: {type: string, format: password, writeOnly: true}
+                reason: {type: string, minLength: 10, maxLength: 500}
+      responses:
+        '201': {description: Registro append-only de triagem}
+        '403': {description: Requer privacy.read, privacy.write, MFA e senha}
+        '404': {description: Protocolo inexistente}
+        '409': {description: Protocolo ou impedimentos alterados}
+        '422': {description: Confirmação inválida}
+  /platform/vehicles/{vehicle}/image:
+    get:
+      summary: Download legado exclusivamente de foto autorizada do veículo
+      description: Requer vehicles.read, vehicles.private.read, MFA efetivo e concessão privada vinculada ao mesmo JWT e MFA.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: vehicle, in: path, required: true, schema: {type: integer}}
+        - {name: X-Platform-MFA, in: header, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Imagem privada sem cache}
+        '403': {description: Escopo, MFA ou concessão ausente}
+        '404': {description: Imagem não localizada}
   /platform/console/pending:
     get:
       tags: [Administração de usuários]
@@ -6072,7 +6194,7 @@ paths:
   /platform/plans/{plan}/impact: {"get":{"summary":"Simular redução de cota","security":[{"BearerAuth":[]}],"parameters":[{"name":"plan","in":"path","required":true,"schema":{"type":"integer"}},{"in":"query","name":"vehicle_limit","schema":{"type":"integer"}},{"in":"query","name":"photo_limit","schema":{"type":"integer"}}],"responses":{"200":{"description":"Operação concluída"}}}}
   /platform/companies: {"get":{"summary":"Listar empresas","security":[{"BearerAuth":[]}],"parameters":[],"responses":{"200":{"description":"Operação concluída"}}}}
   /platform/companies/{company}/plan: {"put":{"summary":"Migrar empresa","security":[{"BearerAuth":[]}],"parameters":[{"name":"company","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"plan_id":{"type":"integer"},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["plan_id","password","reason"]}}},"required":true}}}
-  /platform/companies/{company}/billing: {"get":{"summary":"Consultar histórico da empresa","security":[{"BearerAuth":[]}],"parameters":[{"name":"company","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"Operação concluída"}}}}
+  /platform/companies/{company}/billing: {"get":{"summary":"Consultar histórico da empresa por ambiente","security":[{"BearerAuth":[]}],"parameters":[{"name":"company","in":"path","required":true,"schema":{"type":"integer"}},{"name":"environment","in":"query","schema":{"type":"string","enum":["production","test","native_test"],"default":"production"}}],"responses":{"200":{"description":"Operação concluída"}}}}
   /platform/gateways: {"get":{"summary":"Consultar ambientes configurados","security":[{"BearerAuth":[]}],"parameters":[],"responses":{"200":{"description":"Operação concluída"}}}}
   /platform/gateways/{environment}: {"put":{"summary":"Configurar Mercado Pago","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"secret":{"type":"string"},"return_url":{"type":"string"},"active":{"type":"boolean"},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["password","reason"]}}},"required":true}}}
   /platform/gateways/{environment}/test: {"post":{"summary":"Verificar credencial","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Operação concluída"}}}}
@@ -6185,8 +6307,8 @@ paths:
     post:
       summary: Aprovar, recusar ou suspender anúncio
       security: [{ BearerAuth: [] }]
-      parameters: [{ name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject, suspend] }, reason: { type: string, nullable: true, minLength: 5, maxLength: 500 } } } } } }
+      parameters: [{ name: X-Platform-MFA, in: header, required: true, schema: { type: string } }, { name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, password, reason], properties: { decision: { type: string, enum: [approve, reject, suspend] }, password: { type: string, format: password, writeOnly: true }, reason: { type: string, minLength: 10, maxLength: 500 } } } } } }
       responses: { '200': { description: Decisão registrada }, '403': { description: Acesso não autorizado }, '422': { description: Transição inválida } }
   /platform/marketplace/reports:
     get:
@@ -6198,8 +6320,8 @@ paths:
     post:
       summary: Encerrar denúncia ou pausar publicação denunciada
       security: [{ BearerAuth: [] }]
-      parameters: [{ name: report, in: path, required: true, schema: { type: integer, minimum: 1 } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, reason], properties: { decision: { type: string, enum: [dismiss, pause] }, reason: { type: string, minLength: 5, maxLength: 500 } } } } } }
+      parameters: [{ name: X-Platform-MFA, in: header, required: true, schema: { type: string } }, { name: report, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, password, reason], properties: { decision: { type: string, enum: [dismiss, pause] }, password: {type: string, format: password, writeOnly: true}, reason: { type: string, minLength: 10, maxLength: 500 } } } } } }
       responses: { '200': { description: Denúncia revisada }, '422': { description: Denúncia ou publicação em estado incompatível } }
 
 components:

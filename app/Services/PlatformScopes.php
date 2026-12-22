@@ -11,11 +11,19 @@ final class PlatformScopes
     public const KEYS = [
         'analytics.read', 'operations.read', 'operations.write', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
         'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write', 'vehicles.private.read', 'vehicles.private.write',
-        'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read',
+        'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read', 'privacy.write',
+        'governance.read', 'governance.write', 'governance.audit',
     ];
 
     private const ROUTES = [
         'GET analytics/overview' => 'analytics.read',
+        'GET console/governance/overview' => 'governance.read',
+        'GET console/governance/operators' => 'governance.read',
+        'GET console/governance/operators/{operator}/history' => 'governance.read',
+        'PUT console/governance/operators/{operator}/policy' => 'governance.write',
+        'GET console/governance/audit' => 'governance.audit',
+        'GET privacy/requests/{deletion}/reviews' => 'privacy.read',
+        'POST privacy/requests/{deletion}/review' => 'privacy.write',
         'GET analytics/drilldown' => 'analytics.read',
         'GET console/commercial/summary' => 'commercial.read',
         'GET console/commercial/subscriptions' => 'commercial.read',
@@ -70,7 +78,7 @@ final class PlatformScopes
         'PATCH console/users/{user}/memberships/{company}/role' => 'identities.write',
         'POST console/users/{user}/memberships/{company}/revoke' => 'identities.write',
         'POST console/users/{user}/revoke-sessions' => 'identities.write',
-        'GET companies/{company}/billing' => 'companies.read',
+        'GET companies/{company}/billing' => 'commercial.read',
         'PUT companies/{company}/plan' => 'companies.write',
         'POST companies/{company}/billing/{subscription}/reconcile' => 'commercial.write',
         'GET users' => 'identities.read',
@@ -89,7 +97,7 @@ final class PlatformScopes
         'PUT gateways/{environment}' => 'settings.write',
         'POST gateways/{environment}/test' => 'settings.write',
         'GET vehicles' => 'vehicles.read',
-        'GET vehicles/{vehicle}/image' => 'vehicles.read',
+        'GET vehicles/{vehicle}/image' => 'vehicles.private.read',
         'GET vehicles/{vehicle}/history' => 'vehicles.read',
         'DELETE vehicles/{vehicle}' => 'vehicles.write',
         'GET moderation/reports' => 'moderation.read',
@@ -99,6 +107,53 @@ final class PlatformScopes
         'GET marketplace/reports' => 'moderation.read',
         'POST marketplace/reports/{report}/resolve' => 'moderation.write',
     ];
+
+    // Dependencies are explicit and never silently added to stored operator policies.
+    public const DEPENDENCIES = [
+        'operations.write' => ['operations.read'],
+        'companies.write' => ['companies.read'],
+        'identities.write' => ['identities.read'],
+        'commercial.write' => ['commercial.read'],
+        'vehicles.write' => ['vehicles.read'],
+        'vehicles.private.read' => ['vehicles.read'],
+        'vehicles.private.write' => ['vehicles.read', 'vehicles.private.read'],
+        'settings.write' => ['settings.read'],
+        'moderation.write' => ['moderation.read'],
+        'privacy.write' => ['privacy.read'],
+        'governance.write' => ['governance.read'],
+        'governance.audit' => ['governance.read'],
+    ];
+
+    private const ROUTE_EXTRA = [
+        'GET companies/{company}/360' => ['commercial.read', 'vehicles.read'],
+        'GET companies/{company}/billing' => ['companies.read'],
+        'PUT companies/{company}/plan' => ['commercial.read', 'commercial.write'],
+    ];
+
+    public static function routeKey(Request $request): ?string
+    {
+        $uri = $request->route()?->uri() ?? '';
+        $prefix = 'api/v1/platform/';
+        if (! str_starts_with($uri, $prefix)) {
+            return null;
+        }
+        return ($request->isMethod('HEAD') ? 'GET' : $request->method()).' '.substr($uri, strlen($prefix));
+    }
+
+    public static function requiredScopes(string $route): array
+    {
+        $scope = self::ROUTES[$route] ?? null;
+        if ($scope === null) return [];
+        return array_values(array_unique([$scope, ...(self::DEPENDENCIES[$scope] ?? []), ...(self::ROUTE_EXTRA[$route] ?? [])]));
+    }
+
+    public static function hasDependencies(array $keys): bool
+    {
+        foreach ($keys as $scope) {
+            if (array_diff(self::DEPENDENCIES[$scope] ?? [], $keys)) return false;
+        }
+        return true;
+    }
 
     public static function restricted(int $user): bool
     {
@@ -113,25 +168,19 @@ final class PlatformScopes
         }
         $keys = json_decode($row->scopes, true);
 
-        return is_array($keys) ? array_values(array_intersect(self::KEYS, $keys)) : [];
+        return is_array($keys) && array_is_list($keys) && count(array_filter($keys, 'is_string')) === count($keys)
+            ? array_values(array_intersect(self::KEYS, $keys)) : [];
     }
 
     public static function routeScope(Request $request): ?string
     {
-        $uri = $request->route()?->uri() ?? '';
-        $prefix = 'api/v1/platform/';
-        if (! str_starts_with($uri, $prefix)) {
-            return null;
-        }
-        $method = $request->isMethod('HEAD') ? 'GET' : $request->method();
-
-        return self::ROUTES[$method.' '.substr($uri, strlen($prefix))] ?? null;
+        return self::ROUTES[self::routeKey($request) ?? ''] ?? null;
     }
 
     public static function allows(Request $request): bool
     {
-        $required = self::routeScope($request);
-        return $required !== null && in_array($required, self::keys((int) $request->user('api')->id), true);
+        $required = self::requiredScopes(self::routeKey($request) ?? '');
+        return $required !== [] && array_diff($required, self::keys((int) $request->user('api')->id)) === [];
     }
 }
 

@@ -43,9 +43,11 @@ final class PlatformMfa
     public static function clearThrottle(int $id):void {RateLimiter::clear('platform-mfa:'.$id);}
     public static function grant(Request $r):array {
         $id=$r->user('api')->id;$jwt=self::jwtHash($r);$token=bin2hex(random_bytes(32));$until=now()->addMinutes(30);
+        DB::table('platform_vehicle_access')->where('actor_id',$id)->where('jwt_hash',$jwt)->where('expires_at','>',now())->update(['expires_at'=>now()]);
         DB::table('platform_mfa_grants')->where('user_id',$id)->where(function($q)use($jwt){$q->where('jwt_hash',$jwt)->orWhere('expires_at','<=',now());})->delete();
         DB::table('platform_mfa_grants')->insert(['token_hash'=>hash('sha256',$token),'user_id'=>$id,'jwt_hash'=>$jwt,'expires_at'=>$until,'created_at'=>now()]);
         return ['mfa_token'=>$token,'expires_at'=>$until->toIso8601String()];
     }
     public static function decrypt(object $row):string {return base64_decode(Crypt::decryptString($row->secret_ciphertext),true);}
 }
+

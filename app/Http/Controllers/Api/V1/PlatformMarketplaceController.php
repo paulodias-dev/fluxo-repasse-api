@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Services\PlatformVehicleAccess;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,7 +44,7 @@ final class PlatformMarketplaceController extends Controller
                         $join->on('e.id', '=', 'lm.evidence_id')
                             ->on('e.tenant_id', '=', 'lm.tenant_id');
                     })
-                    ->whereColumn('lm.marketplace_listing_id', 'l.id')
+                    ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
                     ->whereNull('e.archived_at')
                     ->where('e.mime', 'like', 'image/%')
                     ->selectRaw('COUNT(*)'),
@@ -70,16 +71,15 @@ final class PlatformMarketplaceController extends Controller
 
     public function review(Request $request, int $listing): JsonResponse
     {
-        $data = $request->validate([
+        $data = PlatformVehicleAccess::confirmation($request, [
             'decision' => ['required', Rule::in(['approve', 'reject', 'suspend'])],
-            'reason' => ['required_if:decision,reject,suspend', 'nullable', 'string', 'min:5', 'max:500'],
         ]);
         $actor = $request->user('api');
 
         $row = DB::transaction(function () use ($data, $actor, $listing): object {
             $current = DB::table('marketplace_listings')->where('id', $listing)->lockForUpdate()->first();
             abort_unless($current, 404);
-            $case = DB::table('repasse_cases')->where('id', $current->repasse_case_id)->first([
+            $case = DB::table('repasse_cases')->where('id', $current->repasse_case_id)->where('tenant_id', $current->tenant_id)->first([
                 'id', 'status', 'sold_on', 'admin_deleted_at',
             ]);
             abort_unless($case, 404);
@@ -101,7 +101,7 @@ final class PlatformMarketplaceController extends Controller
                         $join->on('e.id', '=', 'lm.evidence_id')
                             ->on('e.tenant_id', '=', 'lm.tenant_id');
                     })
-                    ->where('lm.marketplace_listing_id', $listing)
+                    ->where('lm.marketplace_listing_id', $listing)->where('lm.tenant_id', $current->tenant_id)->where('e.repasse_case_id', $current->repasse_case_id)
                     ->whereNull('e.archived_at')->where('e.mime', 'like', 'image/%')->exists();
                 if (! $hasMedia) {
                     throw ValidationException::withMessages(['media' => 'O anúncio precisa de ao menos uma foto válida.']);
@@ -171,9 +171,8 @@ final class PlatformMarketplaceController extends Controller
 
     public function resolveReport(Request $request, int $report): JsonResponse
     {
-        $data = $request->validate([
+        $data = PlatformVehicleAccess::confirmation($request, [
             'decision' => ['required', Rule::in(['dismiss', 'pause'])],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
         ]);
         $actor = $request->user('api');
 
@@ -216,6 +215,13 @@ final class PlatformMarketplaceController extends Controller
                 'updated_at' => $now,
             ]);
 
+            DB::table('platform_client_audits')->insert([
+                'actor_id' => $actor->getAuthIdentifier(), 'resource' => 'market_report', 'resource_id' => $report,
+                'action' => 'report_resolved', 'reason' => trim($data['reason']),
+                'before_json' => json_encode(['status' => $reportRow->status], JSON_THROW_ON_ERROR),
+                'after_json' => json_encode(['status' => 'resolved', 'decision' => $data['decision']], JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ]);
             return DB::table('marketplace_listing_reports')->where('id', $report)->first();
         }, 3);
 

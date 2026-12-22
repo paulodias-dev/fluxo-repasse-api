@@ -59,7 +59,7 @@ final class MarketplaceTest extends TestCase
         $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/listings?status=pending_review')
             ->assertOk()->assertJsonPath('data.0.status', 'pending_review');
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
-            'decision' => 'approve',
+            'decision' => 'approve', 'reason' => 'Publicação e mídia revisadas.', 'password' => 'Strong-Passphrase-123!',
         ])->assertOk()->assertJsonPath('data.status', 'published');
 
         $public = $this->getJson('/api/v1/marketplace/listings')
@@ -85,7 +85,7 @@ final class MarketplaceTest extends TestCase
         $report = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
             ->json('data.0.id');
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$report.'/resolve', [
-            'decision' => 'dismiss',
+            'decision' => 'dismiss', 'password' => 'Strong-Passphrase-123!',
             'reason' => 'Denúncia revisada e não confirmada.',
         ])->assertOk()->assertJsonPath('data.resolution', 'dismissed');
         $reporter = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
@@ -100,7 +100,7 @@ final class MarketplaceTest extends TestCase
         $secondReport = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
             ->assertOk()->json('data.0.id');
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$secondReport.'/resolve', [
-            'decision' => 'pause',
+            'decision' => 'pause', 'password' => 'Strong-Passphrase-123!',
             'reason' => 'Publicação pausada até a verificação do relato.',
         ])->assertOk()->assertJsonPath('data.resolution', 'paused');
         $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
@@ -171,10 +171,17 @@ final class MarketplaceTest extends TestCase
         $role->permissions()->syncWithoutDetaching([$permission->id]);
         $user->roles()->syncWithoutDetaching([$role->id]);
 
-        return $this->postJson('/api/v1/auth/login', [
+        $jwt = $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'Strong-Passphrase-123!',
         ])->assertOk()->json('access_token');
+        $token = bin2hex(random_bytes(32));
+        \Illuminate\Support\Facades\DB::table('platform_mfa_grants')->insert([
+            'token_hash' => hash('sha256', $token), 'user_id' => $user->id, 'jwt_hash' => hash('sha256', $jwt),
+            'expires_at' => now()->addMinutes(30), 'created_at' => now(),
+        ]);
+        $this->withHeader('X-Platform-MFA', $token);
+        return $jwt;
     }
 
     private function vehicle(string $token): int
