@@ -21,7 +21,7 @@ final class PlatformAnalyticsController
             'days' => ['sometimes', 'integer', 'in:7,30,90,365'],
             'from' => ['required_with:to', 'date_format:Y-m-d'],
             'to' => ['required_with:from', 'date_format:Y-m-d'],
-            'environment' => ['sometimes', 'in:production,test'],
+            'environment' => ['sometimes', 'in:production,test,native_test'],
         ]);
         if (isset($input['days']) && isset($input['from'])) {
             throw ValidationException::withMessages(['days' => 'Use período fixo ou datas personalizadas, não ambos.']);
@@ -60,26 +60,7 @@ final class PlatformAnalyticsController
     /** An eligible recurring subscription is paid through today and still renewable. */
     private function recurringQuery(string $environment)
     {
-        return DB::table('saas_subscriptions as s')
-            ->join('tenants as t', 't.id', '=', 's.tenant_id')
-            ->where('t.is_active', true)
-            ->where('s.environment', $environment)
-            ->whereIn('s.status', ['authorized', 'active'])
-            ->where('s.paid_until', '>', now())
-            ->whereNotExists(function ($query) use ($environment): void {
-                $query->selectRaw('1')->from('saas_subscriptions as later')
-                    ->whereColumn('later.tenant_id', 's.tenant_id')
-                    ->where('later.environment', $environment)
-                    ->whereIn('later.status', ['authorized', 'active'])
-                    ->where('later.paid_until', '>', now())
-                    ->where(function ($order): void {
-                        $order->whereColumn('later.created_at', '>', 's.created_at')
-                            ->orWhere(function ($tie): void {
-                                $tie->whereColumn('later.created_at', 's.created_at')
-                                    ->whereColumn('later.id', '>', 's.id');
-                            });
-                    });
-            });
+        return \App\Services\PlatformCommercialConsole::recurring($environment);
     }
 
     private function series(array $period): array
@@ -102,11 +83,10 @@ final class PlatformAnalyticsController
                 if (isset($points[$key])) $points[$key][$metric] += (int) $row->aggregate;
             }
         }
-        $charges = DB::table('saas_charges')
-            ->where('environment', $period['environment'])->where('status', 'approved')
-            ->whereBetween('created_at', [$period['from'], $period['to']])
-            ->selectRaw('DATE(created_at) as metric_date, SUM(amount_cents - refunded_cents) as aggregate')
-            ->groupByRaw('DATE(created_at)')->get();
+        $charges = \App\Services\PlatformCommercialConsole::charges($period['environment'])->where('c.status', 'approved')
+            ->whereBetween('c.created_at', [$period['from'], $period['to']])
+            ->selectRaw('DATE(c.created_at) as metric_date, SUM(c.amount_cents - c.refunded_cents) as aggregate')
+            ->groupByRaw('DATE(c.created_at)')->get();
         foreach ($charges as $row) {
             $key = substr((string) $row->metric_date, 0, $monthly ? 7 : 10);
             if (isset($points[$key])) $points[$key]['revenue_cents'] += (int) $row->aggregate;
@@ -115,7 +95,7 @@ final class PlatformAnalyticsController
         return array_values($points);
     }
 
-    private function attention(): array
+    private function attention(string $environment): array
     {
         $alerts = [];
         $lastActivity = DB::table('users')
@@ -135,7 +115,7 @@ final class PlatformAnalyticsController
                 'since' => $company->last_activity,
             ];
         }
-        $expiring = $this->recurringQuery('production')
+        $expiring = $this->recurringQuery($environment)
             ->where('s.paid_until', '<=', now()->addDays(7))
             ->orderBy('s.paid_until')->limit(5)
             ->get(['t.id as company_id', 't.name', 's.paid_until']);
@@ -158,9 +138,8 @@ final class PlatformAnalyticsController
         $current = [$p['from'], $p['to']];
         $previous = [$p['previous_from'], $p['previous_to']];
         $environment = $p['environment'];
-        $charges = fn (array $window) => DB::table('saas_charges')
-            ->where('environment', $environment)->where('status', 'approved')
-            ->whereBetween('created_at', $window);
+        $charges = fn (array $window) => \App\Services\PlatformCommercialConsole::charges($environment)->where('c.status', 'approved')
+            ->whereBetween('c.created_at', $window);
         $recurring = $this->recurringQuery($environment);
         $activeUsers = DB::table('users')->where('is_active', true)
             ->whereBetween('last_activity', $current)->count();
@@ -184,13 +163,13 @@ final class PlatformAnalyticsController
                 ->whereBetween('sold_on', [$p['from']->toDateString(), $p['to']->toDateString()])->count(),
             'subscriptions_recurring' => (clone $recurring)->count(),
             'mrr_cents' => (int) (clone $recurring)->sum('s.monthly_cents'),
-            'revenue_cents' => (int) $charges($current)->sum(DB::raw('amount_cents - refunded_cents')),
-            'revenue_previous_cents' => (int) $charges($previous)->sum(DB::raw('amount_cents - refunded_cents')),
+            'revenue_cents' => (int) $charges($current)->sum(DB::raw('c.amount_cents - c.refunded_cents')),
+            'revenue_previous_cents' => (int) $charges($previous)->sum(DB::raw('c.amount_cents - c.refunded_cents')),
             'charges_approved' => $charges($current)->count(),
-            'refunds_recorded_cents' => (int)DB::table('saas_charges')->where('environment',$environment)->whereBetween('created_at',$current)->sum('refunded_cents'),
-            'charges_pending' => DB::table('saas_charges')->where('environment', $environment)
-                ->whereIn('status', ['pending', 'in_process'])
-                ->whereBetween('created_at', $current)->count(),
+            'refunds_recorded_cents' => (int)\App\Services\PlatformCommercialConsole::charges($environment)->whereBetween('c.created_at',$current)->sum('c.refunded_cents'),
+            'charges_pending' => \App\Services\PlatformCommercialConsole::charges($environment)
+                ->whereIn('c.status', ['pending', 'in_process'])
+                ->whereBetween('c.created_at', $current)->count(),
         ];
         $plans = DB::table('tenants as t')
             ->leftJoin('saas_plans as p', 'p.id', '=', 't.saas_plan_id')
@@ -207,13 +186,44 @@ final class PlatformAnalyticsController
             'metrics' => $metrics,
             'series' => $this->series($p),
             'plans' => $plans,
-            'attention' => $this->attention(),
+            'attention' => $this->attention($environment),
             'definitions' => [
                 'mrr' => 'Soma das mensalidades de uma assinatura renovável e vigente por empresa. Não é receita recebida.',
-                'revenue' => 'Cobranças com status approved registradas no período, conforme ambiente selecionado.',
+                'revenue' => 'Cobranças aprovadas registradas no período menos estornos nelas registrados, conforme ambiente selecionado.',
                 'users_active' => 'Contas ativas cuja última atividade registrada ocorreu no período. Não recompõe DAU/MAU históricos.',
                 'plans' => 'Distribuição por plano base cadastrado. Não representa necessariamente o plano pago efetivo.',
             ],
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function drilldown(\App\Http\Requests\Platform\AnalyticsDrilldownRequest $request): JsonResponse
+    {
+        $v = $request->validated();
+        $p = $this->filters($request);
+        $metric = $v['metric'];
+        $window = [$p['from'], $p['to']];
+        $resource = str_starts_with($metric, 'companies_') ? 'companies' : (str_starts_with($metric, 'users_') ? 'users' : 'vehicles');
+        $scope = ['companies' => 'companies.read', 'users' => 'identities.read', 'vehicles' => 'vehicles.read'][$resource];
+        abort_unless(in_array($scope, \App\Services\PlatformScopes::keys((int) $request->user('api')->id), true), 403);
+        // Same predicates as overview; no emails, plates, photos, financial records or private payloads.
+        $q = match ($resource) {
+            'companies' => DB::table('tenants')->select('id', 'name', 'created_at', 'is_active'),
+            'users' => DB::table('users')->select('id', 'name', 'tenant_id', 'created_at', 'last_activity', 'is_active'),
+            'vehicles' => DB::table('repasse_cases')->whereNull('admin_deleted_at')->select('id', 'tenant_id', 'title as name', 'created_at', 'sold_on', 'status'),
+        };
+        match ($metric) {
+            'companies_active' => $q->where('is_active', true),
+            'companies_new', 'users_new', 'vehicles_new' => $q->whereBetween('created_at', $window),
+            'users_active' => $q->where('is_active', true)->whereBetween('last_activity', $window),
+            'vehicles_active' => $q->where('status', 'draft')->whereNull('sold_on'),
+            'vehicles_sold' => $q->whereNotNull('sold_on')->whereBetween('sold_on', [$p['from']->toDateString(), $p['to']->toDateString()]),
+            default => $q,
+        };
+
+        return response()->json([
+            'metric' => $metric, 'resource' => $resource,
+            'period' => ['from' => $p['from']->toDateString(), 'to' => $p['to']->toDateString()],
+            'items' => $q->orderByDesc('created_at')->orderByDesc('id')->paginate($v['per_page'] ?? 25),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -286,3 +296,4 @@ final class PlatformAnalyticsController
         ])->header('Cache-Control', 'no-store, private');
     }
 }
+

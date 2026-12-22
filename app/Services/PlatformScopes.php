@@ -9,13 +9,21 @@ use Illuminate\Support\Facades\DB;
 final class PlatformScopes
 {
     public const KEYS = [
-        'analytics.read', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
+        'analytics.read', 'operations.read', 'operations.write', 'companies.read', 'companies.write', 'identities.read', 'identities.write',
         'commercial.read', 'commercial.write', 'vehicles.read', 'vehicles.write', 'vehicles.private.read', 'vehicles.private.write',
         'settings.read', 'settings.write', 'moderation.read', 'moderation.write', 'health.read', 'privacy.read',
     ];
 
     private const ROUTES = [
         'GET analytics/overview' => 'analytics.read',
+        'GET analytics/drilldown' => 'analytics.read',
+        'GET console/commercial/summary' => 'commercial.read',
+        'GET console/commercial/subscriptions' => 'commercial.read',
+        'GET console/commercial/charges' => 'commercial.read',
+        'GET console/commercial/accounts' => 'commercial.read',
+        'GET console/pending' => 'operations.read',
+        'GET console/pending/history' => 'operations.read',
+        'POST console/pending/review' => 'operations.write',
         'GET analytics/activation' => 'analytics.read',
         'GET health' => 'health.read',
         'GET privacy/requests' => 'privacy.read',
@@ -126,3 +134,4 @@ final class PlatformScopes
         return $required !== null && in_array($required, self::keys((int) $request->user('api')->id), true);
     }
 }
+

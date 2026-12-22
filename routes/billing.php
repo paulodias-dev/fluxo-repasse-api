@@ -41,6 +41,14 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('health', [\App\Http\Controllers\Api\V1\PlatformHealthController::class, 'show']);
         Route::get('analytics/activation', [\App\Http\Controllers\Api\V1\PlatformActivationController::class, 'show']);
         Route::get('analytics/overview', [Analytics::class, 'overview']);
+        Route::get('analytics/drilldown', [Analytics::class, 'drilldown']);
+        Route::get('console/commercial/summary', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'summary']);
+        Route::get('console/commercial/subscriptions', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'subscriptions']);
+        Route::get('console/commercial/charges', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'charges']);
+        Route::get('console/commercial/accounts', [\App\Http\Controllers\Api\V1\PlatformCommercialConsoleController::class, 'accounts']);
+        Route::get('console/pending', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'index']);
+        Route::get('console/pending/history', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'history']);
+        Route::post('console/pending/review', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'review']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
         Route::get('users',[Platform::class,'users']);
         Route::get('workspaces', [\App\Http\Controllers\Api\V1\PlatformWorkspaceController::class, 'index']);
@@ -110,3 +118,4 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::post('gateways/{environment}/test',[Platform::class,'probe']);
     });
 });
+

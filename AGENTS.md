@@ -329,3 +329,9 @@ O histórico funcional Gemini não foi recuperado: não inventar fluxos financei
 - MFA TOTP de operador global: segredo cifrado, código de recuperação aleatório de uso único, contador antirreplay, autorização de 30 minutos vinculada ao JWT e token aleatório em header. Cadastro exige senha; operadores inscritos exigem MFA mesmo com flag desativada. AUTH_PLATFORM_MFA_REQUIRED só após testar recuperação e enrolar todos; não habilitar automaticamente. Não equivale a RBAC granular.
 - Acerto final declaratório após venda concluída, compra/venda baixadas integralmente e compromissos/estornos resolvidos. Saldo = capital confirmado em aberto + custos não reembolsados + participação no resultado (inclusive perda). Não é autorização bancária; todos devem declarar acerto externo. Snapshot/digest, bloqueio de mudanças durante proposta/acerto, reabertura por unanimidade. Sem saída parcial de sócio ou sinal pré-venda. Preservar histórico; remoção de veículo/perfil com acordo ativo segue bloqueada para evitar perda de direitos.
 - Diagnóstico estrutural atualizado; não confundir com testes executados, homologação ou percentual integral. Manter piloto secundário local/testing; compras nativas e RBAC granular não certificados.
+
+
+## Admin 2.0 — Macro 03
+- BI, comercial e central de pendências usam as fontes existentes. Não confundir MRR, coorte de cobranças aprovadas líquidas, valores simulados, dinheiro recebido e finanças de veículos. Preservar os limites de produção e escopos.
+- Drilldown exige analytics.read e o escopo do recurso. Central exige operations.read; acompanhamento exige também operations.write, MFA efetivo, senha, razão, verificação de fonte ativa, revisão esperada e auditoria. Revisar uma condição não a resolve. Não executar mutações no provedor, alterações de direitos ou disparos de contato por meio da fila.
+- Antes de merge: executar PHPUnit/SQLite/MySQL, Pint, build e QA visual. Documentar limitações e evidências reais.
