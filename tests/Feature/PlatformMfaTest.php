@@ -40,4 +40,15 @@ final class PlatformMfaTest extends TestCase {
     [, $other]=$this->operator();
     $this->withToken($other)->withHeader('X-Platform-MFA',$next)->getJson('/api/v1/platform/plans')->assertForbidden();
  }
+ public function test_optional_rollout_allows_authenticated_admin_to_save_plan_without_password_or_reason():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    $plan=DB::table('saas_plans')->insertGetId(['name'=>'Plano QA','monthly_cents'=>1000,'available'=>true]);
+    $this->putJson('/api/v1/platform/plans/'.$plan,[
+        'name'=>'Plano atualizado','monthly_cents'=>1500,'annual_cents'=>null,
+        'vehicle_limit'=>10,'photo_limit'=>20,'available'=>false,
+    ])->assertOk()->assertJsonPath('name','Plano atualizado');
+    $this->assertDatabaseHas('saas_plans',['id'=>$plan,'monthly_cents'=>1500,'available'=>false]);
+    $this->assertDatabaseHas('saas_billing_audits',['event'=>'plan_saved','resource_id'=>(string)$plan,'reason'=>'Alteração de plano pelo administrador autenticado.']);
+ }
 }

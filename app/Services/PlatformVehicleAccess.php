@@ -23,9 +23,19 @@ final class PlatformVehicleAccess
     public static function confirmation(Request $request, array $rules = []): array
     {
         self::mfa($request);
-        $data = $request->validate([...$rules, 'password' => ['required', 'string', 'max:1024'], 'reason' => ['required', 'string', 'min:10', 'max:500']]);
-        abort_unless(Hash::check($data['password'], $request->user('api')->password), 403, 'Senha inválida.');
-        abort_if(mb_strlen(trim($data['reason'])) < 10, 422, 'Justificativa insuficiente.');
+        $data = $request->validate([
+            ...$rules,
+            // Compatibility fields remain accepted when an older console sends
+            // them, but the authenticated operator no longer needs to repeat
+            // the login password or type a reason for every action.
+            'password' => ['sometimes', 'nullable', 'string', 'max:1024'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        if (filled($data['password'] ?? null)) {
+            abort_unless(Hash::check($data['password'], $request->user('api')->password), 403, 'Senha inválida.');
+        }
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $data['reason'] = $reason !== '' ? $reason : 'Intervenção administrativa pelo operador autenticado.';
         return $data;
     }
 

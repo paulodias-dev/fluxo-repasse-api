@@ -17,16 +17,16 @@ final class PlatformOperator
             return $next($request);
         }
         $authorized = PlatformMfa::authorized($request);
-        if (PlatformMfa::required($user->id) && ! $authorized) {
+        $mfaRequired = PlatformMfa::required($user->id);
+        if ($mfaRequired && ! $authorized) {
             return $this->mfaRequired();
         }
         if (! $request->routeIs('platform.capabilities')) {
             abort_unless(PlatformScopes::allows($request), 403, 'Permissão administrativa insuficiente.');
         }
-        // Rollout optional only for reads. Administrative mutations always require effective MFA.
-        if (! $request->isMethodSafe() && ! $authorized) {
-            return $this->mfaRequired();
-        }
+        // When the rollout is optional, the authenticated platform administrator can
+        // use the console normally. Enrolled/restricted operators still pass through
+        // the MFA check above before both reads and mutations are executed.
 
         return $next($request);
     }

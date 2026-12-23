@@ -141,7 +141,7 @@ final class PlatformVehicleController extends Controller
     {
         $data = $request->validate([
             'confirmed' => ['required', 'accepted'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ]);
         $actor = $request->user('api');
 
@@ -151,7 +151,8 @@ final class PlatformVehicleController extends Controller
             abort_if($row->admin_deleted_at === null, 409, 'O veículo já está ativo.');
 
             $restoredAt = now();
-            $reason = trim($data['reason']);
+            $reason = trim((string) ($data['reason'] ?? ''));
+            $reason = $reason !== '' ? $reason : 'Restauração administrativa pelo operador autenticado.';
             DB::table('repasse_cases')->where('id', $vehicle)->update([
                 'admin_deleted_at' => null,
                 'admin_deleted_by' => null,

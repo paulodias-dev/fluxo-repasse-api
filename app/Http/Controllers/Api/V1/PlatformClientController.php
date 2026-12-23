@@ -266,9 +266,18 @@ final class PlatformClientController extends Controller
         if (! PlatformMfa::authorized($request)) {
             abort(response()->json(['message' => 'Ative e confirme o segundo fator antes de editar clientes.', 'code' => 'platform_mfa_required'], 403)->header('Cache-Control', 'no-store, private'));
         }
-        $v = $request->validate([...$rules, 'password' => ['required', 'string', 'max:1024'], 'reason' => ['required', 'string', 'min:10', 'max:500']]);
-        abort_unless(Hash::check($v['password'], $request->user('api')->password), 403, 'Senha de confirmação inválida.');
-        abort_if(mb_strlen(trim($v['reason'])) < 10, 422, 'Justificativa insuficiente.');
+        $v = $request->validate([
+            ...$rules,
+            // Optional compatibility fields. MFA, role and scope checks remain
+            // mandatory for this administrative surface.
+            'password' => ['sometimes', 'nullable', 'string', 'max:1024'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        if (filled($v['password'] ?? null)) {
+            abort_unless(Hash::check($v['password'], $request->user('api')->password), 403, 'Senha de confirmação inválida.');
+        }
+        $reason = trim((string) ($v['reason'] ?? ''));
+        $v['reason'] = $reason !== '' ? $reason : 'Intervenção administrativa pelo operador autenticado.';
         return $v;
     }
 

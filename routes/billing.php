@@ -14,6 +14,7 @@ Route::post('v1/billing/native/notifications/apple', [\App\Http\Controllers\Api\
 Route::post('v1/billing/native/notifications/google-play', [\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class, 'google'])->middleware('throttle:120,1');
 Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function () {
     Route::get('billing/overview', [Company::class, 'overview'])->name('api.v1.billing.overview');
+    Route::get('billing/lookup', [\App\Http\Controllers\Api\V1\LookupBillingController::class, 'overview'])->name('api.v1.billing.lookup');
     Route::get('billing/history', [Company::class, 'history'])->name('api.v1.billing.history');
     Route::get('billing/native/catalog', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'catalog'])->name('api.v1.billing.native.catalog')->middleware('throttle:repasse-admin-read');
     Route::post('billing/native/prepare', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'prepare'])->name('api.v1.billing.native.prepare')->middleware('throttle:repasse-admin-write');
@@ -124,5 +125,13 @@ Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])-
         Route::post('vehicles/{vehicle}/restore',[Vehicles::class,'restore']);
         Route::put('gateways/{environment}',[Platform::class,'configure']);
         Route::post('gateways/{environment}/test',[Platform::class,'probe']);
+        Route::get('lookup/config', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'config']);
+        Route::get('lookup/metrics', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'metrics']);
+        Route::put('lookup/providers/{provider}', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'updateProvider']);
+        Route::post('lookup/providers/{provider}/balance', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'syncBalance']);
+        Route::put('lookup/products/{product}', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'updateProduct']);
+        Route::put('lookup/plans/{plan}/products/{product}', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'updateEntitlement']);
+        Route::get('lookup/wallets/{tenant}', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'wallet']);
+        Route::post('lookup/wallets/{tenant}/grant', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'grant']);
     });
 });

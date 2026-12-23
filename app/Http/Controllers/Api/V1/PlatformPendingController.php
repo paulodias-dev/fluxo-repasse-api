@@ -63,8 +63,11 @@ final class PlatformPendingController
         if (! PlatformMfa::authorized($request)) {
             return response()->json(['code' => 'platform_mfa_required', 'message' => 'Confirme o segundo fator para acompanhar a pendência.'], 403);
         }
-        abort_unless(Hash::check($v['password'], $request->user('api')->password), 403, 'Confirmação de senha inválida.');
-        abort_if(mb_strlen(trim($v['reason'])) < 10, 422, 'Informe uma justificativa válida.');
+        if (filled($v['password'] ?? null)) {
+            abort_unless(Hash::check($v['password'], $request->user('api')->password), 403, 'Confirmação de senha inválida.');
+        }
+        $reason = trim((string) ($v['reason'] ?? ''));
+        $v['reason'] = $reason !== '' ? $reason : 'Revisão de pendência pelo administrador autenticado.';
         $key = ['kind' => $v['kind'], 'environment' => $v['environment'], 'resource_id' => $v['resource_id']];
         $environment = $v['environment'] === 'platform' ? 'production' : $v['environment'];
 

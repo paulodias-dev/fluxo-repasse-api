@@ -23,9 +23,11 @@ final class NativeRecoveryController
         return response()->json($q->orderByDesc('r.created_at')->orderByDesc('r.id')->paginate(30))->header('Cache-Control','no-store, private');
     }
     public function archive(Request $request,string $recovery) {
-        $v=$request->validate(['password'=>'required|string|max:1024','reason'=>'required|string|min:5|max:500','confirmed'=>'required|accepted']);
-        abort_unless(Hash::check($v['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
-        abort_if(mb_strlen(trim($v['reason']))<5,422,'Justifique a resolução.');
-        return response()->json(['data'=>NativeCheckoutRecovery::archive($request,$recovery,trim($v['reason']))])->header('Cache-Control','no-store, private');
+        $v=$request->validate(['password'=>'sometimes|nullable|string|max:1024','reason'=>'sometimes|nullable|string|max:500','confirmed'=>'required|accepted']);
+        if (filled($v['password'] ?? null)) {
+            abort_unless(Hash::check($v['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        }
+        $reason=trim((string)($v['reason']??''));
+        return response()->json(['data'=>NativeCheckoutRecovery::archive($request,$recovery,$reason!==''?$reason:'Revisão sandbox pelo administrador autenticado.')])->header('Cache-Control','no-store, private');
     }
 }

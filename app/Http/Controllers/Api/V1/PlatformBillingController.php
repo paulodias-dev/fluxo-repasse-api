@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Services\MercadoSubscriptions;
 
 final class PlatformBillingController
@@ -67,14 +68,29 @@ final class PlatformBillingController
 
     private function confirm(Request $request):string
     {
-        $data=$request->validate(['password'=>'required|string|max:1024','reason'=>'required|string|min:5|max:500']);
-        abort_unless(\Illuminate\Support\Facades\Hash::check($data['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
-        abort_if(mb_strlen(trim($data['reason']))<5,422,'Justifique a alteração.');
-        return trim($data['reason']);
+        $data=$request->validate([
+            // Optional compatibility fields: the authenticated admin and scope
+            // already establish the authorization for the console action.
+            'password'=>'sometimes|nullable|string|max:1024',
+            'reason'=>'sometimes|nullable|string|max:500',
+        ]);
+        if (filled($data['password'] ?? null)) {
+            abort_unless(\Illuminate\Support\Facades\Hash::check($data['password'],$request->user('api')->password),403,'Confirmação de senha inválida.');
+        }
+        $reason=trim((string)($data['reason']??''));
+        return $reason!==''?$reason:'Alteração comercial pelo administrador autenticado.';
+    }
+    private function planChangeReason(Request $request): string
+    {
+        $data=$request->validate(['reason'=>'sometimes|nullable|string|max:500']);
+        $reason=trim((string)($data['reason']??''));
+        return $reason!==''?$reason:'Alteração de plano pelo administrador autenticado.';
     }
     public function save(Request $request, ?int $plan = null)
     {
-        $reason=$this->confirm($request);
+        // The platform role, scope policy and (when enabled) MFA already authorize
+        // this operation. A second password prompt only duplicated the login flow.
+        $reason=$this->planChangeReason($request);
         $v = $request->validate(['name'=>'required|string|max:120','monthly_cents'=>'required|integer|min:0|max:99999999',
             'vehicle_limit'=>'present|nullable|integer|min:0|max:1000000','photo_limit'=>'present|nullable|integer|min:0|max:1000000',
             'available'=>'required|boolean','annual_cents'=>'sometimes|nullable|integer|min:1|max:999999999',
@@ -98,6 +114,19 @@ final class PlatformBillingController
             if((int)$v['monthly_cents']===0)$v['annual_cents']=null;
             abort_if($row->default_free && ($v['monthly_cents'] || ! $v['available']),422,'O plano inicial deve ser gratuito e disponível.');
             DB::table('saas_plans')->where('id',$plan)->update($v);
+        }
+        if (Schema::hasTable('lookup_products') && Schema::hasTable('lookup_plan_entitlements')) {
+            foreach (DB::table('lookup_products')->pluck('code') as $productCode) {
+                DB::table('lookup_plan_entitlements')->insertOrIgnore([
+                    'plan_id' => $plan,
+                    'product_code' => $productCode,
+                    'enabled' => false,
+                    'included_units' => 0,
+                    'renewal_period' => 'lifetime',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
         }
         $after=DB::table('saas_plans')->find($plan);
         \App\Services\BillingAudit::record($request,'plan_saved','plan',(string)$plan,$before,(array)$after,$reason);

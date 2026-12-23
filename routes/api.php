@@ -335,6 +335,8 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:vehicle-catalog')->name('api.v1.vehicle.lookup.catalog');
         Route::get('/quote', [VehicleLookupController::class, 'quote'])
             ->middleware('throttle:vehicle-catalog')->name('api.v1.vehicle.lookup.quote');
+        Route::get('/paid/{product}', [VehicleLookupController::class, 'paid'])
+            ->middleware('throttle:vehicle-plate')->name('api.v1.vehicle.lookup.paid');
     });
 
     Route::prefix('repasse-cases')->middleware([

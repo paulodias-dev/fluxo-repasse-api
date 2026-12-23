@@ -13,7 +13,11 @@ final class VehicleLookupService
     private const FIPE_URL = 'https://fipe.parallelum.com.br/api/v2';
     private const PLATE_URL = 'https://api.placaefipe.com.br/v1/placas';
 
-    public function __construct(private readonly VehicleCatalogStore $catalogStore) {}
+    public function __construct(
+        private readonly VehicleCatalogStore $catalogStore,
+        private readonly LookupCreditService $lookupCredits,
+        private readonly LookupProviderRegistry $lookupProviders,
+    ) {}
 
     public static function normalizePlate(?string $value): ?string
     {
@@ -24,7 +28,94 @@ final class VehicleLookupService
         return preg_match('/^[A-Z]{3}(?:[0-9]{4}|[0-9][A-Z][0-9]{2})$/', $plate) ? $plate : null;
     }
 
-    public function plate(string $plate, int $userId): array
+    public function plate(string $plate, int $userId, ?string $requestKey = null): array
+    {
+        if ($this->lookupCredits->isMetered('plate_registration')) {
+            return $this->meteredPlate($plate, $userId, $requestKey);
+        }
+
+        return $this->legacyPlate($plate, $userId);
+    }
+
+    public function paid(string $productCode, string $value, int $userId, ?string $requestKey = null): array
+    {
+        $run = $this->lookupCredits->run($productCode, $value, $userId,
+            fn (object $product): array => $this->lookupProviders->lookup($product, $value), $requestKey);
+        if ($run['status'] !== 'matched') {
+            return [
+                'status' => $run['status'],
+                'product' => $productCode,
+                'data' => null,
+                'message' => $run['message'] ?? 'Consulta indisponível.',
+                'consumption' => $run['consumption'] ?? null,
+            ];
+        }
+
+        return [
+            'status' => 'matched',
+            'product' => $productCode,
+            'data' => $run['payload'],
+            'consumption' => $run['consumption'],
+        ];
+    }
+
+    private function meteredPlate(string $plate, int $userId, ?string $requestKey = null): array
+    {
+        $run = $this->lookupCredits->run('plate_registration', $plate, $userId,
+            fn (object $product): array => $this->lookupProviders->lookup($product, $plate), $requestKey);
+        if ($run['status'] === 'credit_required') {
+            return [
+                'status' => 'credit_required', 'plate' => $plate, 'vehicle' => null,
+                'quote' => null, 'alternatives' => [], 'message' => $run['message'],
+                'consumption' => $run['consumption'],
+            ];
+        }
+        if ($run['status'] === 'not_found') {
+            return ['status' => 'not_found', 'plate' => $plate, 'vehicle' => null,
+                'quote' => null, 'alternatives' => [], 'message' => 'Placa não encontrada.',
+                'consumption' => $run['consumption'] ?? null];
+        }
+        if ($run['status'] !== 'matched' || ! is_array($run['payload'] ?? null)) {
+            return ['status' => 'unavailable', 'plate' => $plate, 'vehicle' => null,
+                'quote' => null, 'alternatives' => [],
+                'message' => $run['message'] ?? 'Consulta indisponível no momento. Continue pelo cadastro guiado.',
+                'consumption' => $run['consumption'] ?? null];
+        }
+
+        $raw = $this->platePayload($run['payload']);
+        $vehicle = [
+            'brand' => $this->safeText($raw['marca'] ?? null, 100),
+            'model' => $this->safeText($raw['modelo'] ?? null, 120),
+            'version' => $this->safeText($raw['versao'] ?? null, 180),
+            'model_year' => $this->validYear($raw['ano_modelo'] ?? null),
+            'vehicle_type' => null,
+        ];
+        $fipe = is_array($raw['fipe'] ?? null) ? $raw['fipe'] : [];
+        $alternatives = is_array($fipe['versoes'] ?? null) ? $fipe['versoes'] : [];
+        $quote = null;
+        $fipeValue = $this->moneyNumber($fipe['valor'] ?? null);
+        if ($alternatives === [] && is_string($fipe['codigo'] ?? null)
+            && preg_match('/^[0-9]{6}-[0-9]$/', $fipe['codigo'])
+            && $fipeValue !== null && $fipeValue > 0 && is_string($fipe['referencia'] ?? null)
+            && $vehicle['brand'] && $vehicle['model'] && $vehicle['model_year']) {
+            $quote = $this->issueQuote($userId, [
+                'brand' => $vehicle['brand'], 'model' => $vehicle['model'],
+                'model_year' => $vehicle['model_year'], 'vehicle_type' => null,
+                'vehicle_version' => $vehicle['version'], 'fipe_code' => $fipe['codigo'],
+                'fipe_price_cents' => (int) round($fipeValue * 100),
+                'fipe_reference_month' => $this->safeText($fipe['referencia'], 60),
+                'fipe_source' => 'lookup_provider',
+            ]);
+        }
+        return ['status' => $alternatives !== [] ? 'ambiguous' : 'matched',
+            'plate' => $plate, 'vehicle' => $vehicle, 'quote' => $quote,
+            'alternatives' => array_slice(array_map(fn ($item) => [
+                'label' => $this->safeText($item['versao'] ?? $item['modelo'] ?? null, 180),
+            ], array_filter($alternatives, 'is_array')), 0, 15),
+            'consumption' => $run['consumption'] ?? null];
+    }
+
+    private function legacyPlate(string $plate, int $userId): array
     {
         $tenant = TenantContext::requireId();
         $secret = (string) config('services.vehicle_plate.token');
@@ -102,6 +193,55 @@ final class VehicleLookupService
             return ['status' => 'unavailable', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [], 'message' => 'Consulta indisponível no momento. Continue pelo cadastro guiado.'];
         }
+    }
+
+    private function platePayload(array $payload): array
+    {
+        $raw = $this->unwrapPayload($payload);
+        $fipe = $raw['fipe'] ?? $raw['fipe_data'] ?? [];
+        if (! is_array($fipe)) $fipe = [];
+        return [
+            'marca' => $raw['marca'] ?? $raw['brand'] ?? $raw['marca_modelo'] ?? null,
+            'modelo' => $raw['modelo'] ?? $raw['model'] ?? null,
+            'versao' => $raw['versao'] ?? $raw['version'] ?? null,
+            'ano_modelo' => $raw['ano_modelo'] ?? $raw['model_year'] ?? $raw['ano'] ?? null,
+            'fipe' => [
+                'codigo' => $fipe['codigo'] ?? $fipe['code'] ?? $fipe['codeFipe'] ?? null,
+                'valor' => $fipe['valor'] ?? $fipe['price'] ?? $fipe['preco'] ?? null,
+                'referencia' => $fipe['referencia'] ?? $fipe['referenceMonth'] ?? $fipe['reference'] ?? null,
+                'versoes' => is_array($fipe['versoes'] ?? null) ? $fipe['versoes'] : [],
+            ],
+        ];
+    }
+
+    private function unwrapPayload(array $payload, int $depth = 0): array
+    {
+        if ($depth > 3) return $payload;
+        foreach (['data', 'resultado', 'result', 'vehicle', 'veiculo'] as $key) {
+            $value = $payload[$key] ?? null;
+            if (is_array($value) && ! array_is_list($value)) {
+                return $this->unwrapPayload($value, $depth + 1);
+            }
+            if (is_array($value) && array_is_list($value) && isset($value[0]) && is_array($value[0])) {
+                return $this->unwrapPayload($value[0], $depth + 1);
+            }
+        }
+        return $payload;
+    }
+
+    private function moneyNumber(mixed $value): ?float
+    {
+        if (is_int($value) || is_float($value)) return (float) $value;
+        if (! is_string($value) || trim($value) === '') return null;
+        $value = preg_replace('/[^0-9,.]/', '', $value);
+        if ($value === '') return null;
+        if (str_contains($value, ',') && str_contains($value, '.')) {
+            $value = str_replace('.', '', $value);
+            $value = str_replace(',', '.', $value);
+        } elseif (str_contains($value, ',')) {
+            $value = str_replace(',', '.', $value);
+        }
+        return is_numeric($value) ? (float) $value : null;
     }
 
     public function catalog(string $type, string $resource, ?string $brand = null,

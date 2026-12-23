@@ -21,8 +21,8 @@ final class PendingReviewRequest extends FormRequest
             'resource_id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/D'],
             'state' => ['required', 'in:open,in_progress,reviewed'],
             'revision' => ['required', 'integer', 'min:0', 'max:2147483646'],
-            'reason' => ['required', 'string', 'min:10', 'max:500'],
-            'password' => ['required', 'string', 'max:1024'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'password' => ['sometimes', 'nullable', 'string', 'max:1024'],
         ];
     }
 }
