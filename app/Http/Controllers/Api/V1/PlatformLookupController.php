@@ -119,7 +119,7 @@ final class PlatformLookupController
             'name' => ['required', 'string', 'max:140'],
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'provider_code' => ['required', 'string', 'exists:lookup_providers,code'],
-            'endpoint' => ['required', 'string', 'max:180', 'regex:/^[A-Za-z0-9_\/-]+(?:\{value\})?$/'],
+            'endpoint' => ['required', 'string', 'max:180', 'regex:/^(?:\{value\}|[A-Za-z0-9_\/-]+(?:\{value\})?)$/'],
             'enabled' => ['required', 'boolean'],
             'user_visible' => ['required', 'boolean'],
             'free_allowed' => ['required', 'boolean'],
@@ -128,6 +128,8 @@ final class PlatformLookupController
             'sale_price_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'cache_ttl_minutes' => ['required', 'integer', 'min:1', 'max:10080'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
+        ], [
+            'endpoint.regex' => 'O endpoint deve ser {value} ou um caminho terminado em {value}.',
         ]);
 
         return DB::transaction(function () use ($request, $product, $data, $reason) {
@@ -156,7 +158,7 @@ final class PlatformLookupController
             'included_units' => ['required', 'integer', 'min:0', 'max:1000000'],
             'renewal_period' => ['required', 'in:lifetime,monthly'],
         ]);
-        abort_unless(DB::table('saas_plans')->whereKey($plan)->exists(), 404);
+        abort_unless(DB::table('saas_plans')->where('id', $plan)->exists(), 404);
         abort_unless(DB::table('lookup_products')->where('code', $product)->exists(), 404);
         $before = DB::table('lookup_plan_entitlements')->where('plan_id', $plan)->where('product_code', $product)->first();
         DB::table('lookup_plan_entitlements')->updateOrInsert(
@@ -172,7 +174,7 @@ final class PlatformLookupController
 
     public function wallet(int $tenant)
     {
-        abort_unless(DB::table('tenants')->whereKey($tenant)->exists(), 404);
+        abort_unless(DB::table('tenants')->where('id', $tenant)->exists(), 404);
 
         return response()->json(['data' => $this->credits->overview($tenant)]);
     }
@@ -181,7 +183,7 @@ final class PlatformLookupController
     {
         $reason = $this->confirm($request);
         $data = $request->validate(['units' => ['required', 'integer', 'min:1', 'max:1000000']]);
-        abort_unless(DB::table('tenants')->whereKey($tenant)->exists(), 404);
+        abort_unless(DB::table('tenants')->where('id', $tenant)->exists(), 404);
         $result = $this->credits->grant($tenant, (int) $data['units'], (int) $request->user('api')->id, $reason);
         BillingAudit::record($request, 'lookup_wallet_granted', 'tenant', (string) $tenant, null, ['units' => (int) $data['units']], $reason);
 

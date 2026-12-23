@@ -60,4 +60,40 @@ final class PlatformMfaTest extends TestCase {
     ])->assertOk()->assertJsonPath('data.code','placaefipe');
     $this->assertDatabaseHas('saas_billing_audits',['event'=>'lookup_provider_saved','resource_id'=>'placaefipe','reason'=>'Alteração de consultas pelo administrador autenticado.']);
  }
+ public function test_lookup_product_accepts_value_placeholder_and_returns_portuguese_endpoint_error():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    $product=DB::table('lookup_products')->where('code','plate_registration')->firstOrFail();
+    $payload=[
+        'name'=>$product->name,
+        'description'=>$product->description,
+        'provider_code'=>$product->provider_code,
+        'endpoint'=>'{value}',
+        'enabled'=>(bool)$product->enabled,
+        'user_visible'=>(bool)$product->user_visible,
+        'free_allowed'=>(bool)$product->free_allowed,
+        'charge_on_not_found'=>(bool)$product->charge_on_not_found,
+        'provider_cost_units'=>(string)$product->provider_cost_units,
+        'sale_price_cents'=>(int)$product->sale_price_cents,
+        'cache_ttl_minutes'=>(int)$product->cache_ttl_minutes,
+        'sort_order'=>(int)$product->sort_order,
+    ];
+    $this->putJson('/api/v1/platform/lookup/products/plate_registration',$payload)
+        ->assertOk()->assertJsonPath('data.endpoint','/{value}');
+    $payload['endpoint']='endpoint inválido';
+    $this->putJson('/api/v1/platform/lookup/products/plate_registration',$payload)
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.endpoint.0','O endpoint deve ser {value} ou um caminho terminado em {value}.');
+ }
+ public function test_lookup_entitlement_can_be_activated_without_password_or_reason():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    $plan=DB::table('saas_plans')->orderBy('id')->firstOrFail();
+    $this->putJson('/api/v1/platform/lookup/plans/'.$plan->id.'/products/plate_registration',[
+        'enabled'=>true,'included_units'=>10,'renewal_period'=>'lifetime',
+    ])->assertOk()->assertJsonPath('data.enabled',1);
+    $this->assertDatabaseHas('lookup_plan_entitlements',[
+        'plan_id'=>$plan->id,'product_code'=>'plate_registration','enabled'=>true,'included_units'=>10,
+    ]);
+ }
 }
