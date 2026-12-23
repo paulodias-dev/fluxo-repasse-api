@@ -100,6 +100,7 @@ final class PlatformScopes
         'GET vehicles/{vehicle}/image' => 'vehicles.private.read',
         'GET vehicles/{vehicle}/history' => 'vehicles.read',
         'DELETE vehicles/{vehicle}' => 'vehicles.write',
+        'POST vehicles/{vehicle}/restore' => 'vehicles.write',
         'GET moderation/reports' => 'moderation.read',
         'POST moderation/reports/{report}/resolve' => 'moderation.write',
         'GET marketplace/listings' => 'moderation.read',
@@ -163,7 +164,7 @@ final class PlatformScopes
     public static function keys(int $user): array
     {
         $row = DB::table('platform_operator_scopes')->where('user_id', $user)->first();
-        if (! $row) {
+        if (!$row) {
             return self::KEYS;
         }
         $keys = json_decode($row->scopes, true);
@@ -183,4 +184,3 @@ final class PlatformScopes
         return $required !== [] && array_diff($required, self::keys((int) $request->user('api')->id)) === [];
     }
 }
-

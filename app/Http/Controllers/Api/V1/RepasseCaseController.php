@@ -6,6 +6,7 @@ use App\Support\TenantDB;
 use App\Services\RepasseFinancialOverview;
 use App\Services\VehicleLookupService;
 use App\Services\VehicleFuelTracking;
+use App\Services\VehicleCashLedger;
 use App\Support\TenantContext;
 
 use App\Http\Controllers\Controller;
@@ -27,9 +28,13 @@ final class RepasseCaseController extends Controller
         'completed',
     ];
 
-    public function __construct(private readonly RepasseFinancialOverview $repasseOverview,
+    public function __construct(
+        private readonly RepasseFinancialOverview $repasseOverview,
         private readonly VehicleLookupService $vehicleLookup,
-        private readonly VehicleFuelTracking $fuelTracking) {}
+        private readonly VehicleFuelTracking $fuelTracking,
+        private readonly VehicleCashLedger $cashLedger
+    ) {
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -39,8 +44,20 @@ final class RepasseCaseController extends Controller
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = TenantDB::table('repasse_cases')->select([
-            'id', 'title', 'description', 'status', 'operational_status', 'plate', 'brand', 'model', 'purpose',
-            'purchased_on', 'purchase_amount_cents', 'sale_amount_cents', 'created_at', 'updated_at',
+            'id',
+            'title',
+            'description',
+            'status',
+            'operational_status',
+            'plate',
+            'brand',
+            'model',
+            'purpose',
+            'purchased_on',
+            'purchase_amount_cents',
+            'sale_amount_cents',
+            'created_at',
+            'updated_at',
         ]);
         $query->whereNull('admin_deleted_at');
         if (($filters['status'] ?? 'all') !== 'all') {
@@ -49,12 +66,12 @@ final class RepasseCaseController extends Controller
         if (trim($filters['search'] ?? '') !== '') {
             $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
             $query->where(function ($search) use ($term): void {
-                $search->where('title', 'like', '%'.$term.'%')
-                    ->orWhere('plate', 'like', '%'.$term.'%')
-                    ->orWhere('chassis', 'like', '%'.$term.'%')
-                    ->orWhere('brand', 'like', '%'.$term.'%')
-                    ->orWhere('model', 'like', '%'.$term.'%')
-                    ->orWhere('purchase_location', 'like', '%'.$term.'%');
+                $search->where('title', 'like', '%' . $term . '%')
+                    ->orWhere('plate', 'like', '%' . $term . '%')
+                    ->orWhere('chassis', 'like', '%' . $term . '%')
+                    ->orWhere('brand', 'like', '%' . $term . '%')
+                    ->orWhere('model', 'like', '%' . $term . '%')
+                    ->orWhere('purchase_location', 'like', '%' . $term . '%');
             });
         }
         return response()->json($query->orderByDesc('id')->paginate(15))
@@ -74,10 +91,15 @@ final class RepasseCaseController extends Controller
     private function closeoutSnapshot(int $case): array
     {
         $vehicle = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->first([
-            'id', 'title', 'status', 'updated_at', 'purchase_amount_cents',
-            'sale_amount_cents', 'sold_on',
+            'id',
+            'title',
+            'status',
+            'updated_at',
+            'purchase_amount_cents',
+            'sale_amount_cents',
+            'sold_on',
         ]);
-        if (! $vehicle) {
+        if (!$vehicle) {
             abort(404);
         }
 
@@ -205,10 +227,10 @@ final class RepasseCaseController extends Controller
     {
         $vehicle = TenantDB::table('repasse_cases')->where('id', $case)
             ->lockForUpdate()->first();
-        if (! $vehicle) {
+        if (!$vehicle) {
             abort(404);
         }
-        \App\Services\VehicleSociety::assertMutable((int)$vehicle->tenant_id,$case);
+        \App\Services\VehicleSociety::assertMutable((int) $vehicle->tenant_id, $case);
         if ($vehicle->status !== 'draft') {
             throw ValidationException::withMessages([
                 'status' => 'Veículo já concluído. Reabra para editar.',
@@ -216,10 +238,10 @@ final class RepasseCaseController extends Controller
         }
 
         $review = $this->closeoutSnapshot($case);
-        if (! hash_equals($this->closeoutHash($review), $expectedSha)) {
+        if (!hash_equals($this->closeoutHash($review), $expectedSha)) {
             abort(409, 'Os custos ou pendências mudaram. Confira novamente antes de concluir.');
         }
-        if ($this->hasOpenCloseoutItems($review) && ! $acknowledge) {
+        if ($this->hasOpenCloseoutItems($review) && !$acknowledge) {
             throw ValidationException::withMessages([
                 'acknowledge_pending' => 'Confirme a ciência das pendências antes de concluir.',
             ]);
@@ -235,7 +257,8 @@ final class RepasseCaseController extends Controller
     public function completeVehicle(Request $request, int $case): JsonResponse
     {
         $this->rejectUnknown($request, [
-            'expected_closeout_sha256', 'acknowledge_pending',
+            'expected_closeout_sha256',
+            'acknowledge_pending',
         ]);
         $data = $request->validate([
             'expected_closeout_sha256' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
@@ -244,7 +267,9 @@ final class RepasseCaseController extends Controller
         $pending = DB::transaction(function () use ($request, $case, $data): bool {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $review = $this->verifyCloseout(
-                $case, $data['expected_closeout_sha256'], $data['acknowledge_pending']
+                $case,
+                $data['expected_closeout_sha256'],
+                $data['acknowledge_pending']
             );
             TenantDB::table('repasse_cases')->where('id', $case)->update([
                 'status' => 'archived',
@@ -273,8 +298,14 @@ final class RepasseCaseController extends Controller
     public function completeSale(Request $request, int $case): JsonResponse
     {
         $this->rejectUnknown($request, [
-            'sale_amount_cents', 'sold_on', 'buyer_name', 'buyer_cpf', 'buyer_phone',
-            'expected_closeout_sha256', 'acknowledge_pending', 'odometer_at_sale_km',
+            'sale_amount_cents',
+            'sold_on',
+            'buyer_name',
+            'buyer_cpf',
+            'buyer_phone',
+            'expected_closeout_sha256',
+            'acknowledge_pending',
+            'odometer_at_sale_km',
         ]);
         $request->merge([
             'buyer_cpf' => $request->filled('buyer_cpf')
@@ -295,18 +326,25 @@ final class RepasseCaseController extends Controller
 
         $result = DB::transaction(function () use ($request, $case, $data): array {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
-            $review = $this->verifyCloseout($case, $data['expected_closeout_sha256'],
-                $data['acknowledge_pending']);
+            $review = $this->verifyCloseout(
+                $case,
+                $data['expected_closeout_sha256'],
+                $data['acknowledge_pending']
+            );
 
             $commercial = TenantDB::table('repasse_cases')->where('id', $case)
                 ->first(['purchased_on', 'odometer_at_purchase_km']);
             $purchasedOn = $commercial?->purchased_on;
             $this->assertSaleCoherence(
-                $data['sold_on'], $purchasedOn, $data['sale_amount_cents']
+                $data['sold_on'],
+                $purchasedOn,
+                $data['sale_amount_cents']
             );
-            if (($data['odometer_at_sale_km'] ?? null) !== null
+            if (
+                ($data['odometer_at_sale_km'] ?? null) !== null
                 && $commercial?->odometer_at_purchase_km !== null
-                && (int) $data['odometer_at_sale_km'] < (int) $commercial->odometer_at_purchase_km) {
+                && (int) $data['odometer_at_sale_km'] < (int) $commercial->odometer_at_purchase_km
+            ) {
                 throw ValidationException::withMessages([
                     'odometer_at_sale_km' => 'A quilometragem da venda não pode ser menor que a da compra.',
                 ]);
@@ -335,6 +373,16 @@ final class RepasseCaseController extends Controller
                 $updates['odometer_at_sale_km'] = $data['odometer_at_sale_km'];
             }
             TenantDB::table('repasse_cases')->where('id', $case)->update($updates);
+            $profile = TenantDB::table('repasse_cases')->where('id', $case)->first([
+                'id', 'purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on',
+            ]);
+            $this->cashLedger->settleDeclaredProfile(
+                $case,
+                $profile,
+                (int) $request->user('api')->id,
+                null,
+                true,
+            );
 
             // Um só evento auditável para uma única ação de usuário.
             $this->record($case, $request, 'case_sale_completed');
@@ -357,11 +405,31 @@ final class RepasseCaseController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $this->rejectUnknown($request, ['title', 'description', 'plate', 'chassis', 'brand',
-            'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'purpose',
-            'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
-            'purchase_amount_cents', 'sale_amount_cents', 'request_key', 'fipe_quote_token',
-            'odometer_at_purchase_km', 'fuel_type', 'operational_status']);
+        $this->rejectUnknown($request, [
+            'title',
+            'description',
+            'plate',
+            'chassis',
+            'brand',
+            'model',
+            'model_year',
+            'vehicle_type',
+            'vehicle_version',
+            'purchase_location',
+            'purpose',
+            'seller_name',
+            'buyer_name',
+            'purchased_on',
+            'delivered_on',
+            'sold_on',
+            'purchase_amount_cents',
+            'sale_amount_cents',
+            'request_key',
+            'fipe_quote_token',
+            'odometer_at_purchase_km',
+            'fuel_type',
+            'operational_status'
+        ]);
         $data = $request->validate([
             'title' => ['required', 'string', 'min:2', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
@@ -374,9 +442,20 @@ final class RepasseCaseController extends Controller
             'vehicle_type' => ['sometimes', 'nullable', Rule::in(['cars', 'motorcycles', 'trucks'])],
             'vehicle_version' => ['sometimes', 'nullable', 'string', 'max:180'],
             'odometer_at_purchase_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
-            'fuel_type' => ['sometimes', 'nullable', Rule::in([
-                'gasolina', 'etanol', 'flex', 'diesel', 'gnv', 'hibrido', 'eletrico', 'outro',
-            ])],
+            'fuel_type' => [
+                'sometimes',
+                'nullable',
+                Rule::in([
+                    'gasolina',
+                    'etanol',
+                    'flex',
+                    'diesel',
+                    'gnv',
+                    'hibrido',
+                    'eletrico',
+                    'outro',
+                ])
+            ],
             'purchase_location' => ['sometimes', 'nullable', 'string', 'max:180'],
             'seller_name' => ['sometimes', 'nullable', 'string', 'max:180'],
             'buyer_name' => ['sometimes', 'nullable', 'string', 'max:180'],
@@ -394,18 +473,20 @@ final class RepasseCaseController extends Controller
             throw ValidationException::withMessages(['title' => 'Identificação inválida.']);
         }
         $data['plate'] = $this->validatedPlate($data['plate'] ?? null);
-        $this->assertSaleCoherence($data['sold_on'] ?? null,
-            $data['purchased_on'] ?? null, $data['sale_amount_cents'] ?? null);
+        $this->assertSaleCoherence(
+            $data['sold_on'] ?? null,
+            $data['purchased_on'] ?? null,
+            $data['sale_amount_cents'] ?? null
+        );
 
         $requestKey = $data['request_key'] ?? null;
         $quoteToken = $data['fipe_quote_token'] ?? null;
         unset($data['request_key'], $data['fipe_quote_token']);
         ksort($data);
         $payloadHash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
-            .'|'.(string) $quoteToken);
+            . '|' . (string) $quoteToken);
 
-        $created = DB::transaction(function () use ($request, $data, $requestKey,
-            $payloadHash, $quoteToken): array {
+        $created = DB::transaction(function () use ($request, $data, $requestKey, $payloadHash, $quoteToken): array {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $tenant = TenantContext::requireId();
             // Serializa criações/edições de placa por empresa; evita race de duplicidade.
@@ -414,7 +495,7 @@ final class RepasseCaseController extends Controller
                 $existing = TenantDB::table('vehicle_create_requests')
                     ->where('request_key', $requestKey)->first();
                 if ($existing) {
-                    if (! hash_equals($existing->payload_sha256, $payloadHash)) {
+                    if (!hash_equals($existing->payload_sha256, $payloadHash)) {
                         abort(409, 'Esta tentativa de cadastro já foi usada com outros dados.');
                     }
                     return ['id' => (int) $existing->repasse_case_id, 'new' => false];
@@ -429,9 +510,12 @@ final class RepasseCaseController extends Controller
             }
             $fipe = [];
             if ($quoteToken !== null) {
-                $quote = $this->vehicleLookup->claimQuote($quoteToken,
-                    (int) $request->user('api')->id, $data);
-                if (! $quote) {
+                $quote = $this->vehicleLookup->claimQuote(
+                    $quoteToken,
+                    (int) $request->user('api')->id,
+                    $data
+                );
+                if (!$quote) {
                     throw ValidationException::withMessages([
                         'fipe_quote_token' => 'Referência FIPE expirada ou incompatível. Consulte novamente ou salve sem FIPE.',
                     ]);
@@ -454,32 +538,60 @@ final class RepasseCaseController extends Controller
                 'operational_status' => $data['operational_status'] ?? 'ready_for_sale',
                 'created_by' => $request->user('api')->id,
                 'updated_by' => $request->user('api')->id,
-                'created_at' => now(), 'updated_at' => now(),
-            ] + array_intersect_key($data, array_flip([
-                'plate', 'chassis', 'brand', 'model', 'model_year', 'purpose',
-                'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name',
-                'buyer_name', 'purchased_on', 'delivered_on', 'sold_on',
-                'purchase_amount_cents', 'sale_amount_cents',
-                'odometer_at_purchase_km', 'fuel_type',
-            ])) + $fipe);
-            if ($requestKey !== null) TenantDB::table('vehicle_create_requests')->insert([
-                'request_key' => $requestKey, 'payload_sha256' => $payloadHash,
-                'repasse_case_id' => $id, 'created_by' => $request->user('api')->id,
                 'created_at' => now(),
+                'updated_at' => now(),
+            ] + array_intersect_key($data, array_flip([
+                    'plate',
+                    'chassis',
+                    'brand',
+                    'model',
+                    'model_year',
+                    'purpose',
+                    'vehicle_type',
+                    'vehicle_version',
+                    'purchase_location',
+                    'seller_name',
+                    'buyer_name',
+                    'purchased_on',
+                    'delivered_on',
+                    'sold_on',
+                    'purchase_amount_cents',
+                    'sale_amount_cents',
+                    'odometer_at_purchase_km',
+                    'fuel_type',
+                ])) + $fipe);
+            if ($requestKey !== null)
+                TenantDB::table('vehicle_create_requests')->insert([
+                    'request_key' => $requestKey,
+                    'payload_sha256' => $payloadHash,
+                    'repasse_case_id' => $id,
+                    'created_by' => $request->user('api')->id,
+                    'created_at' => now(),
+                ]);
+            $profile = TenantDB::table('repasse_cases')->where('id', $id)->first([
+                'id', 'purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on',
             ]);
+            $this->cashLedger->settleDeclaredProfile(
+                $id,
+                $profile,
+                (int) $request->user('api')->id,
+            );
             $this->record($id, $request, 'case_created');
-            \App\Services\ActivationMilestones::record($tenant,'vehicle_created');
+            \App\Services\ActivationMilestones::record($tenant, 'vehicle_created');
             return ['id' => $id, 'new' => true];
         }, 3);
 
-        return response()->json(['data' => $this->details($created['id']),
-            'created' => $created['new']], $created['new'] ? 201 : 200)
+        return response()->json([
+            'data' => $this->details($created['id']),
+            'created' => $created['new']
+        ], $created['new'] ? 201 : 200)
             ->header('Cache-Control', 'no-store, private');
     }
 
     private function validatedPlate(?string $plate): ?string
     {
-        if ($plate === null || trim($plate) === '') return null;
+        if ($plate === null || trim($plate) === '')
+            return null;
         $normalized = VehicleLookupService::normalizePlate($plate);
         if ($normalized === null) {
             throw ValidationException::withMessages([
@@ -494,7 +606,8 @@ final class RepasseCaseController extends Controller
         $query = TenantDB::table('repasse_cases')
             ->where('plate', $plate)->where('status', 'draft')
             ->whereNull('sold_on')->whereNull('admin_deleted_at');
-        if ($exceptId !== null) $query->where('id', '!=', $exceptId);
+        if ($exceptId !== null)
+            $query->where('id', '!=', $exceptId);
         if ($query->exists()) {
             throw ValidationException::withMessages([
                 'plate' => 'Já existe um veículo ativo com esta placa na sua empresa.',
@@ -512,26 +625,37 @@ final class RepasseCaseController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
             'status' => ['sometimes', Rule::in(['draft', 'archived'])],
             'operational_status' => ['sometimes', Rule::in(self::OPERATIONAL_STATUSES)],
-            'plate' => ['sometimes', 'nullable', 'string','max:10'],
+            'plate' => ['sometimes', 'nullable', 'string', 'max:10'],
             'purpose' => ['sometimes', 'required', 'string', Rule::in(['personal', 'commercial'])],
-            'chassis' => ['sometimes', 'nullable', 'string','max:30'],
-            'brand' => ['sometimes', 'nullable', 'string','max:100'],
-            'model' => ['sometimes', 'nullable', 'string','max:120'],
-            'model_year' => ['sometimes', 'nullable', 'integer','min:1900','max:2100'],
+            'chassis' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'brand' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'model' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'model_year' => ['sometimes', 'nullable', 'integer', 'min:1900', 'max:2100'],
             'vehicle_type' => ['sometimes', 'nullable', Rule::in(['cars', 'motorcycles', 'trucks'])],
             'vehicle_version' => ['sometimes', 'nullable', 'string', 'max:180'],
             'odometer_at_purchase_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
-            'fuel_type' => ['sometimes', 'nullable', Rule::in([
-                'gasolina', 'etanol', 'flex', 'diesel', 'gnv', 'hibrido', 'eletrico', 'outro',
-            ])],
-            'purchase_location' => ['sometimes', 'nullable', 'string','max:180'],
-            'seller_name' => ['sometimes', 'nullable', 'string','max:180'],
-            'buyer_name' => ['sometimes', 'nullable', 'string','max:180'],
+            'fuel_type' => [
+                'sometimes',
+                'nullable',
+                Rule::in([
+                    'gasolina',
+                    'etanol',
+                    'flex',
+                    'diesel',
+                    'gnv',
+                    'hibrido',
+                    'eletrico',
+                    'outro',
+                ])
+            ],
+            'purchase_location' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'seller_name' => ['sometimes', 'nullable', 'string', 'max:180'],
+            'buyer_name' => ['sometimes', 'nullable', 'string', 'max:180'],
             'purchased_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'delivered_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'sold_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'purchase_amount_cents' => ['sometimes', 'nullable', 'integer','min:0','max:999999999999'],
-            'sale_amount_cents' => ['sometimes', 'nullable', 'integer','min:0','max:999999999999'],
+            'purchase_amount_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
+            'sale_amount_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
         ]);
         $requestKey = $data['request_key'] ?? null;
         $expectedUpdatedAt = $data['expected_updated_at'] ?? null;
@@ -547,9 +671,7 @@ final class RepasseCaseController extends Controller
             'case' => $case,
             'payload' => $data,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        $changed = DB::transaction(function () use (
-            $request, $case, $data, $requestKey, $expectedUpdatedAt, $intentHash
-        ): bool {
+        $changed = DB::transaction(function () use ($request, $case, $data, $requestKey, $expectedUpdatedAt, $intentHash): bool {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
             $tenantId = TenantContext::requireId();
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
@@ -566,7 +688,8 @@ final class RepasseCaseController extends Controller
                 }
             }
             $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
-            if (! $current) abort(404);
+            if (!$current)
+                abort(404);
             if ($expectedUpdatedAt !== null) {
                 $expected = \Illuminate\Support\Carbon::parse($expectedUpdatedAt);
                 $actual = \Illuminate\Support\Carbon::parse((string) $current->updated_at);
@@ -584,23 +707,28 @@ final class RepasseCaseController extends Controller
             $newStatus = $data['status'] ?? $current->status;
             $currentOperationalStatus = $current->operational_status ?? 'ready_for_sale';
             $newOperationalStatus = $data['operational_status'] ?? $currentOperationalStatus;
-            if ($current->status === 'archived' && $newStatus === 'draft' &&
+            if (
+                $current->status === 'archived' && $newStatus === 'draft' &&
                 DB::table('vehicle_ownership_transfers')
-                    ->where('source_vehicle_id', $case)->exists()) {
-                throw ValidationException::withMessages(['status' =>
-                    'Veículo transferido: a ficha original é arquivo permanente e não pode ser reaberta.']);
+                    ->where('source_vehicle_id', $case)->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'status' =>
+                        'Veículo transferido: a ficha original é arquivo permanente e não pode ser reaberta.'
+                ]);
             }
             $sold = array_key_exists('sold_on', $data) ? $data['sold_on'] : $current->sold_on;
-            if ($newStatus === 'draft' && ! $sold && ($current->status !== 'draft' || $current->sold_on)) {
+            if ($newStatus === 'draft' && !$sold && ($current->status !== 'draft' || $current->sold_on)) {
                 \App\Services\CompanyPlan::check();
             }
             if (trim((string) $current->plate) !== '' && $newPlate === null) {
                 throw ValidationException::withMessages(['plate' => 'Não é permitido remover uma placa já cadastrada.']);
             }
-            if ($newStatus === 'draft' && ! $sold && $newPlate === null && ($current->status !== 'draft' || $current->sold_on)) {
+            if ($newStatus === 'draft' && !$sold && $newPlate === null && ($current->status !== 'draft' || $current->sold_on)) {
                 throw ValidationException::withMessages(['plate' => 'Informe a placa antes de reativar o veículo.']);
             }
-            if ($newPlate && $newStatus === 'draft' && ! $sold) $this->assertNoDuplicateActivePlate($newPlate, $case);
+            if ($newPlate && $newStatus === 'draft' && !$sold)
+                $this->assertNoDuplicateActivePlate($newPlate, $case);
             $description = array_key_exists('description', $data) ? $data['description'] : $current->description;
             $status = $data['status'] ?? $current->status;
             if ($status === 'archived' && $current->status !== 'archived') {
@@ -610,47 +738,82 @@ final class RepasseCaseController extends Controller
             }
 
             if (array_intersect(array_keys($data), ['sold_on', 'purchased_on', 'sale_amount_cents']) !== []) {
-                $value = static fn (string $field) => array_key_exists($field, $data)
+                $value = static fn(string $field) => array_key_exists($field, $data)
                     ? $data[$field] : $current->{$field};
                 $this->assertSaleCoherence(
-                    $value('sold_on'), $value('purchased_on'), $value('sale_amount_cents')
+                    $value('sold_on'),
+                    $value('purchased_on'),
+                    $value('sale_amount_cents')
                 );
             }
             $profileUpdates = [];
-            foreach (['plate', 'chassis', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version', 'purchase_location', 'seller_name', 'buyer_name', 'purchased_on', 'delivered_on', 'sold_on', 'purchase_amount_cents', 'sale_amount_cents',
-                'odometer_at_purchase_km', 'fuel_type', 'purpose'] as $field) {
-                if (array_key_exists($field, $data) &&
-                    (string) ($data[$field] ?? '') !== (string) ($current->{$field} ?? '')) {
+            foreach ([
+                'plate',
+                'chassis',
+                'brand',
+                'model',
+                'model_year',
+                'vehicle_type',
+                'vehicle_version',
+                'purchase_location',
+                'seller_name',
+                'buyer_name',
+                'purchased_on',
+                'delivered_on',
+                'sold_on',
+                'purchase_amount_cents',
+                'sale_amount_cents',
+                'odometer_at_purchase_km',
+                'fuel_type',
+                'purpose'
+            ] as $field) {
+                if (
+                    array_key_exists($field, $data) &&
+                    (string) ($data[$field] ?? '') !== (string) ($current->{$field} ?? '')
+                ) {
                     $profileUpdates[$field] = $data[$field];
                 }
             }
-            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id,$case);
+            \App\Services\VehicleSociety::assertMutable((int) $current->tenant_id, $case);
             \App\Services\VehicleCashLedger::assertProfileChange($case, array_keys($profileUpdates));
             // Do not allow edits that contradict existing active full/partial fill-ups.
             $this->fuelTracking->validateVehicleProfileChange($case, $current, $profileUpdates);
-            if (array_intersect(
-                array_keys($profileUpdates),
-                ['purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on']
-            ) !== []) {
+            if (
+                array_intersect(
+                    array_keys($profileUpdates),
+                    ['purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on']
+                ) !== []
+            ) {
                 $this->assertNoApprovedSettlement($case);
             }
             // Identificação alterada? Não manter referência FIPE da versão anterior.
-            if (array_intersect(array_keys($profileUpdates),
-                ['plate', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version']) !== []) {
+            if (
+                array_intersect(
+                    array_keys($profileUpdates),
+                    ['plate', 'brand', 'model', 'model_year', 'vehicle_type', 'vehicle_version']
+                ) !== []
+            ) {
                 $profileUpdates += [
-                    'fipe_code' => null, 'fipe_reference_month' => null,
-                    'fipe_price_cents' => null, 'fipe_source' => null, 'fipe_queried_at' => null,
+                    'fipe_code' => null,
+                    'fipe_reference_month' => null,
+                    'fipe_price_cents' => null,
+                    'fipe_source' => null,
+                    'fipe_queried_at' => null,
                 ];
             }
-            if ($current->status === 'archived' && $status === 'archived' &&
+            if (
+                $current->status === 'archived' && $status === 'archived' &&
                 ($title !== $current->title || $description !== $current->description || $profileUpdates !== []
-                    || $newOperationalStatus !== $currentOperationalStatus)) {
+                    || $newOperationalStatus !== $currentOperationalStatus)
+            ) {
                 throw ValidationException::withMessages(['status' => 'Reabra o dossiê para editar.']);
             }
             $operationalStatusChanged = $newOperationalStatus !== $currentOperationalStatus;
-            if ($title === $current->title && $description === $current->description
+            if (
+                $title === $current->title && $description === $current->description
                 && $status === $current->status && $profileUpdates === []
-                && ! $operationalStatusChanged) {
+                && !$operationalStatusChanged
+            ) {
                 if ($requestKey !== null) {
                     TenantDB::table('vehicle_update_requests')->insert([
                         'tenant_id' => $tenantId,
@@ -664,10 +827,26 @@ final class RepasseCaseController extends Controller
                 return false;
             }
             TenantDB::table('repasse_cases')->where('id', $case)->update([
-                'title' => $title, 'description' => $description, 'status' => $status,
+                'title' => $title,
+                'description' => $description,
+                'status' => $status,
                 'operational_status' => $newOperationalStatus,
-                'updated_by' => $request->user('api')->id, 'updated_at' => now(),
+                'updated_by' => $request->user('api')->id,
+                'updated_at' => now(),
             ] + $profileUpdates);
+            $profile = TenantDB::table('repasse_cases')->where('id', $case)->first([
+                'id', 'purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on',
+            ]);
+            $this->cashLedger->settleDeclaredProfile(
+                $case,
+                $profile,
+                (int) $request->user('api')->id,
+                null,
+                array_intersect(
+                    array_keys($profileUpdates),
+                    ['purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on']
+                ) !== [],
+            );
             $event = $status !== $current->status
                 ? ($status === 'archived' ? 'case_archived' : 'case_reopened')
                 : ($operationalStatusChanged ? 'vehicle_operational_status_changed' : 'case_updated');
@@ -688,6 +867,266 @@ final class RepasseCaseController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * Edita exclusivamente o perfil comercial da compra.
+     *
+     * A ficha cadastral não deve alterar valores financeiros por acidente.
+     * Baixas ativas precisam ser estornadas explicitamente antes da alteração;
+     * depois do salvamento, a baixa declarativa integral é recriada de forma
+     * idempotente quando valor e data continuam informados.
+     */
+    public function updatePurchaseProfile(Request $request, int $case): JsonResponse
+    {
+        $this->rejectUnknown($request, [
+            'purchase_amount_cents',
+            'purchased_on',
+            'odometer_at_purchase_km',
+            'reason',
+            'request_key',
+            'expected_updated_at',
+        ]);
+        $data = $request->validate([
+            'purchase_amount_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
+            'purchased_on' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'odometer_at_purchase_km' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9999999'],
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'request_key' => ['required', 'uuid'],
+            'expected_updated_at' => ['sometimes', 'nullable', 'date'],
+        ]);
+        $reason = trim((string) $data['reason']);
+        if (mb_strlen($reason) < 5) {
+            throw ValidationException::withMessages(['reason' => 'Justifique a alteração da compra.']);
+        }
+
+        $requestKey = (string) $data['request_key'];
+        $expectedUpdatedAt = $data['expected_updated_at'] ?? null;
+        unset($data['reason'], $data['request_key'], $data['expected_updated_at']);
+        ksort($data);
+        $intentHash = hash('sha256', json_encode([
+            'case' => $case,
+            'profile' => $data,
+            'reason' => $reason,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+
+        $changed = DB::transaction(function () use (
+            $request,
+            $case,
+            $data,
+            $requestKey,
+            $expectedUpdatedAt,
+            $intentHash,
+            $reason,
+        ): bool {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'));
+            $tenantId = TenantContext::requireId();
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+
+            $existingRequest = TenantDB::table('vehicle_update_requests')
+                ->where('request_key', $requestKey)->lockForUpdate()->first();
+            if ($existingRequest) {
+                abort_unless(
+                    hash_equals($existingRequest->intent_sha256, $intentHash),
+                    409,
+                    'Esta tentativa de edição já foi usada com outros dados.'
+                );
+                return false;
+            }
+
+            $current = TenantDB::table('repasse_cases')
+                ->where('id', $case)->whereNull('admin_deleted_at')
+                ->lockForUpdate()->first();
+            if (!$current) {
+                abort(404);
+            }
+            if ($current->status !== 'draft') {
+                throw ValidationException::withMessages([
+                    'status' => 'Reabra o veículo antes de editar os dados da compra.',
+                ]);
+            }
+            if ($expectedUpdatedAt !== null) {
+                $expected = \Illuminate\Support\Carbon::parse($expectedUpdatedAt);
+                $actual = \Illuminate\Support\Carbon::parse((string) $current->updated_at);
+                abort_unless(
+                    $expected->equalTo($actual),
+                    409,
+                    'O veículo foi alterado por outra operação. Atualize a ficha antes de salvar novamente.'
+                );
+            }
+
+            $profileUpdates = [];
+            foreach (['purchase_amount_cents', 'purchased_on', 'odometer_at_purchase_km'] as $field) {
+                if (
+                    array_key_exists($field, $data) &&
+                    (string) ($data[$field] ?? '') !== (string) ($current->{$field} ?? '')
+                ) {
+                    $profileUpdates[$field] = $data[$field];
+                }
+            }
+
+            $nextPurchaseAmount = array_key_exists('purchase_amount_cents', $data)
+                ? $data['purchase_amount_cents']
+                : $current->purchase_amount_cents;
+            $nextPurchasedOn = array_key_exists('purchased_on', $data)
+                ? $data['purchased_on']
+                : $current->purchased_on;
+            if (($nextPurchaseAmount === null) !== ($nextPurchasedOn === null)) {
+                throw ValidationException::withMessages([
+                    'purchase_amount_cents' => 'Valor e data da compra devem ser informados juntos.',
+                ]);
+            }
+
+            \App\Services\VehicleSociety::assertMutable((int) $current->tenant_id, $case);
+            if (array_intersect(array_keys($profileUpdates), ['purchase_amount_cents', 'purchased_on']) !== []) {
+                \App\Services\VehicleCashLedger::assertProfileChange(
+                    $case,
+                    ['purchase_amount_cents', 'purchased_on'],
+                );
+                $this->assertNoApprovedSettlement($case);
+            }
+            $this->fuelTracking->validateVehicleProfileChange($case, $current, $profileUpdates);
+
+            if ($profileUpdates !== []) {
+                TenantDB::table('repasse_cases')->where('id', $case)->update([
+                    ...$profileUpdates,
+                    'updated_by' => $request->user('api')->id,
+                    'updated_at' => now(),
+                ]);
+                $profile = TenantDB::table('repasse_cases')->where('id', $case)->first([
+                    'id', 'purchase_amount_cents', 'purchased_on', 'sale_amount_cents', 'sold_on',
+                ]);
+                $this->cashLedger->settleDeclaredProfile(
+                    $case,
+                    $profile,
+                    (int) $request->user('api')->id,
+                    ['purchase'],
+                    true,
+                );
+                $this->record($case, $request, 'vehicle_purchase_profile_updated', [
+                    'reason' => $reason,
+                    'changed_fields' => array_keys($profileUpdates),
+                ]);
+            }
+
+            TenantDB::table('vehicle_update_requests')->insert([
+                'tenant_id' => $tenantId,
+                'request_key' => $requestKey,
+                'intent_sha256' => $intentHash,
+                'repasse_case_id' => $case,
+                'created_by' => $request->user('api')->id,
+                'created_at' => now(),
+            ]);
+            return $profileUpdates !== [];
+        });
+
+        return response()->json([
+            'data' => $this->details($case),
+            'changed' => $changed,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function destroy(Request $request, int $case): JsonResponse
+    {
+        $this->rejectUnknown($request, ['confirmed', 'reason']);
+        $data = $request->validate([
+            'confirmed' => ['required', 'accepted'],
+            'reason' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        $actor = $request->user('api');
+
+        DB::transaction(function () use ($request, $case, $data, $actor): void {
+            \App\Services\WorkspacePilot::guardSecondaryWrite($actor, 'cases.manage');
+            $current = TenantDB::table('repasse_cases')
+                ->where('id', $case)
+                ->whereNull('admin_deleted_at')
+                ->lockForUpdate()
+                ->first();
+            if (!$current)
+                abort(404);
+
+            $isOwner = (int) $current->created_by === (int) $actor->id;
+            $isTenantAdmin = $actor->roles()
+                ->where('roles.tenant_id', (int) $current->tenant_id)
+                ->where('roles.slug', 'tenant_admin')
+                ->exists();
+            $isPlatformAdmin = \App\Services\WorkspacePilot::isOperator($actor);
+            abort_unless(
+                $isOwner || $isTenantAdmin || $isPlatformAdmin,
+                403,
+                'Somente o usuário que cadastrou o veículo ou um administrador pode excluí-lo.'
+            );
+
+            abort_if(
+                DB::table('vehicle_society_agreements')
+                    ->where('tenant_id', $current->tenant_id)
+                    ->where('vehicle_id', $case)
+                    ->whereIn('state', ['pending', 'active'])
+                    ->exists(),
+                422,
+                'Resolva a sociedade antes de remover o veículo.'
+            );
+
+            $deletedAt = now();
+            $reason = trim((string) ($data['reason'] ?? ''));
+            if ($reason === '') {
+                $reason = $isOwner
+                    ? 'Exclusão confirmada pelo usuário que cadastrou o veículo.'
+                    : 'Exclusão confirmada por administrador da empresa.';
+            }
+
+            TenantDB::table('repasse_cases')->where('id', $case)->update([
+                'admin_deleted_at' => $deletedAt,
+                'admin_deleted_by' => $actor->id,
+                'admin_deletion_reason' => $reason,
+                'updated_at' => $deletedAt,
+            ]);
+
+            DB::table('vehicle_access_grants')
+                ->where('vehicle_id', $case)
+                ->where('status', 'active')
+                ->whereNull('revoked_at')
+                ->update([
+                    'status' => 'revoked',
+                    'revoked_at' => $deletedAt,
+                    'updated_at' => $deletedAt,
+                ]);
+            DB::table('vehicle_collaboration_requests')
+                ->where('vehicle_id', $case)
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'revoked',
+                    'resolved_at' => $deletedAt,
+                    'updated_at' => $deletedAt,
+                ]);
+            DB::table('collab_conversation_members')
+                ->whereIn('conversation_id', DB::table('collab_conversations')
+                    ->where('vehicle_id', $case)->select('id'))
+                ->whereNull('removed_at')
+                ->update([
+                    'removed_at' => $deletedAt,
+                    'updated_at' => $deletedAt,
+                ]);
+
+            TenantDB::table('repasse_case_events')->insert([
+                'repasse_case_id' => $case,
+                'actor_user_id' => $actor->id,
+                'event_type' => 'vehicle_deleted',
+                'details' => json_encode([
+                    'reason' => $reason,
+                    'previous_status' => $current->status,
+                    'owner_id' => $current->created_by,
+                    'deleted_by_role' => $isOwner ? 'owner' : 'administrator',
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'created_at' => $deletedAt,
+            ]);
+        });
+
+        return response()->json([
+            'deleted' => true,
+            'soft_delete' => true,
+            'id' => $case,
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function attach(Request $request, int $case): JsonResponse
     {
         // Check access before validating a supplied participant ID.
@@ -699,27 +1138,32 @@ final class RepasseCaseController extends Controller
         ]);
         DB::transaction(function () use ($request, $case, $data): void {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'cases.manage');
-            if ((int)$request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
+            if ((int) $request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
                 abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
             }
             $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
-            if (! $current) abort(404);
-            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id, $case);
+            if (!$current)
+                abort(404);
+            \App\Services\VehicleSociety::assertMutable((int) $current->tenant_id, $case);
             if ($current->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Dossiê arquivado.']);
             }
             $party = TenantDB::table('parties')->where('id', $data['party_id'])->lockForUpdate()->first();
-            if (! $party || ! $party->is_active) {
+            if (!$party || !$party->is_active) {
                 throw ValidationException::withMessages(['party_id' => 'Cadastro deve estar ativo.']);
             }
-            if (TenantDB::table('repasse_case_parties')->where('repasse_case_id', $case)
-                ->where('party_id', $data['party_id'])->exists()) {
+            if (
+                TenantDB::table('repasse_case_parties')->where('repasse_case_id', $case)
+                    ->where('party_id', $data['party_id'])->exists()
+            ) {
                 throw ValidationException::withMessages(['party_id' => 'Cadastro já associado.']);
             }
             TenantDB::table('repasse_case_parties')->insert([
-                'repasse_case_id' => $case, 'party_id' => $data['party_id'],
+                'repasse_case_id' => $case,
+                'party_id' => $data['party_id'],
                 'description' => $data['description'] ?? null,
-                'created_at' => now(), 'updated_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
             $this->record($case, $request, 'party_attached');
         });
@@ -732,12 +1176,13 @@ final class RepasseCaseController extends Controller
         abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
         DB::transaction(function () use ($request, $case, $party): void {
             \App\Services\WorkspacePilot::guardSecondaryWrite($request->user('api'), 'cases.manage');
-            if ((int)$request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
+            if ((int) $request->user('api')->tenant_id !== \App\Support\TenantContext::requireId()) {
                 abort_unless($request->user('api')->hasPermission('parties.manage'), 403);
             }
             $current = TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->lockForUpdate()->first();
-            if (! $current) abort(404);
-            \App\Services\VehicleSociety::assertMutable((int)$current->tenant_id, $case);
+            if (!$current)
+                abort(404);
+            \App\Services\VehicleSociety::assertMutable((int) $current->tenant_id, $case);
             if ($current->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Dossiê arquivado.']);
             }
@@ -755,7 +1200,8 @@ final class RepasseCaseController extends Controller
             }
             $deleted = TenantDB::table('repasse_case_parties')->where('repasse_case_id', $case)
                 ->where('party_id', $party)->delete();
-            if (! $deleted) abort(404);
+            if (!$deleted)
+                abort(404);
             $this->record($case, $request, 'party_detached');
         });
         return response()->json(['data' => $this->details($case)])
@@ -765,7 +1211,8 @@ final class RepasseCaseController extends Controller
     public function events(Request $request, int $case): JsonResponse
     {
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
-        if (! TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->exists()) abort(404);
+        if (!TenantDB::table('repasse_cases')->where('id', $case)->whereNull('admin_deleted_at')->exists())
+            abort(404);
         return response()->json([
             'events' => TenantDB::table('repasse_case_events')->where('repasse_case_id', $case)
                 ->select('id', 'event_type', 'actor_user_id', 'created_at')
@@ -776,16 +1223,21 @@ final class RepasseCaseController extends Controller
     private function details(int $id): array
     {
         $case = TenantDB::table('repasse_cases')->where('id', $id)->whereNull('admin_deleted_at')->first();
-        if (! $case) abort(404);
+        if (!$case)
+            abort(404);
         $canParties = request()->user('api')?->hasPermission('parties.manage') === true;
-        $partyEditable = $canParties && $case->status === 'draft' && !DB::table('vehicle_society_closeouts')->where('tenant_id',$case->tenant_id)->where('vehicle_id',$id)->whereIn('state',['pending','confirmed','reopening'])->exists();
+        $partyEditable = $canParties && $case->status === 'draft' && !DB::table('vehicle_society_closeouts')->where('tenant_id', $case->tenant_id)->where('vehicle_id', $id)->whereIn('state', ['pending', 'confirmed', 'reopening'])->exists();
         $parties = $canParties ? TenantDB::table('repasse_case_parties as cp')
             ->join('parties as p', 'p.id', '=', 'cp.party_id')
             ->where('cp.repasse_case_id', $id)
             ->select('cp.party_id', 'cp.description', 'p.name', 'p.type', 'p.is_active', 'p.is_supplier')
-            ->orderBy('cp.id')->get()->map(fn ($p) => [
-                'party_id' => $p->party_id, 'description' => $p->description,
-                'name' => $p->name, 'type' => $p->type, 'is_active' => (bool) $p->is_active, 'is_supplier' => (bool) $p->is_supplier,
+            ->orderBy('cp.id')->get()->map(fn($p) => [
+                'party_id' => $p->party_id,
+                'description' => $p->description,
+                'name' => $p->name,
+                'type' => $p->type,
+                'is_active' => (bool) $p->is_active,
+                'is_supplier' => (bool) $p->is_supplier,
             ]) : [];
         $imageDocumentId = TenantDB::table('repasse_case_evidence')
             ->where('repasse_case_id', $id)
@@ -798,11 +1250,16 @@ final class RepasseCaseController extends Controller
             ->orderByDesc('id')
             ->value('id');
         return [
-            'id' => $case->id, 'title' => $case->title, 'description' => $case->description,
-            'status' => $case->status, 'operational_status' => $case->operational_status ?? 'ready_for_sale',
+            'id' => $case->id,
+            'title' => $case->title,
+            'description' => $case->description,
+            'created_by' => $case->created_by === null ? null : (int) $case->created_by,
+            'status' => $case->status,
+            'operational_status' => $case->operational_status ?? 'ready_for_sale',
             'created_at' => $case->created_at,
-            'updated_at' => $case->updated_at, 'parties' => $parties,
-            'party_management' => ['visible'=>$canParties,'editable'=>$partyEditable],
+            'updated_at' => $case->updated_at,
+            'parties' => $parties,
+            'party_management' => ['visible' => $canParties, 'editable' => $partyEditable],
             'plate' => $case->plate,
             'purpose' => $case->purpose,
             'chassis' => $case->chassis,
@@ -841,8 +1298,10 @@ final class RepasseCaseController extends Controller
      */
     private function assertNoApprovedSettlement(int $case): void
     {
-        if (TenantDB::table('repasse_settlements')->where('repasse_case_id', $case)
-            ->where('status', 'approved')->exists()) {
+        if (
+            TenantDB::table('repasse_settlements')->where('repasse_case_id', $case)
+                ->where('status', 'approved')->exists()
+        ) {
             throw ValidationException::withMessages([
                 'sale_amount_cents' => 'Há distribuição aprovada vinculada a este veículo. Estorne as parcelas e cancele a distribuição antes de alterar compra ou venda.',
             ]);
@@ -850,7 +1309,9 @@ final class RepasseCaseController extends Controller
     }
 
     private function assertSaleCoherence(
-        ?string $soldOn, ?string $purchasedOn, int|string|null $saleCents
+        ?string $soldOn,
+        ?string $purchasedOn,
+        int|string|null $saleCents
     ): void {
         if ($soldOn === null) {
             return; // An undated sale amount remains a projection, not a recorded sale.
@@ -882,11 +1343,16 @@ final class RepasseCaseController extends Controller
         }
     }
 
-    private function record(int $case, Request $request, string $event): void
+    private function record(int $case, Request $request, string $event, array $details = []): void
     {
         TenantDB::table('repasse_case_events')->insert([
-            'repasse_case_id' => $case, 'actor_user_id' => $request->user('api')->id,
-            'event_type' => $event, 'created_at' => now(),
+            'repasse_case_id' => $case,
+            'actor_user_id' => $request->user('api')->id,
+            'event_type' => $event,
+            'details' => $details === []
+                ? null
+                : json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'created_at' => now(),
         ]);
     }
 }

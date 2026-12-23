@@ -25,7 +25,8 @@ final class VehicleSaleCompletionTest extends TestCase
         $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
         if ($allowed) {
             $role = Role::query()->firstOrCreate(
-                ['slug' => 'sale_completion_operator'], ['name' => 'Operador de frota']
+                ['slug' => 'sale_completion_operator', 'tenant_id' => $user->tenant_id],
+                ['name' => 'Operador de frota']
             );
             $permission = Permission::query()->firstOrCreate(['key' => 'cases.manage']);
             $role->permissions()->syncWithoutDetaching([$permission->id]);
@@ -81,8 +82,8 @@ final class VehicleSaleCompletionTest extends TestCase
 
         $review = $this->review($token, $id);
         $this->assertSame(64, strlen($review['review_sha256']));
-        $this->assertSame(3000000, $review['purchase_remaining_cents']);
-        $this->assertSame(0, $review['purchase_paid_cents']);
+        $this->assertSame(0, $review['purchase_remaining_cents']);
+        $this->assertSame(3000000, $review['purchase_paid_cents']);
         $this->assertNull($review['sale_remaining_cents']);
         $this->assertSame(1, $review['open_tasks_count']);
         $this->assertSame(1, $review['expense_planned_count']);
@@ -123,8 +124,8 @@ final class VehicleSaleCompletionTest extends TestCase
             ->assertJsonPath('data.roi_bps', 4219)->assertJsonPath('data.sale_margin_bps', 3000)
             ->assertJsonPath('data.period_entries.expense_planned_cents', 30000)
             ->assertJsonPath('data.period_entries.expense_realized_cents', 200000)
-            ->assertJsonPath('data.period_cash.sale_received_cents', 0)
-            ->assertJsonPath('data.period_cash.net_cents', -150000);
+            ->assertJsonPath('data.period_cash.sale_received_cents', 4500000)
+            ->assertJsonPath('data.period_cash.net_cents', 1350000);
         $this->assertDatabaseCount('repasse_case_financial_entries', 3);
         $this->assertDatabaseHas('repasse_case_events', [
             'repasse_case_id' => $id, 'event_type' => 'case_sale_completed',
@@ -143,7 +144,9 @@ final class VehicleSaleCompletionTest extends TestCase
     public function test_closeout_snapshot_distinguishes_purchase_and_sale_cash_and_invalidates_after_payment(): void
     {
         $token = $this->token();
-        $id = $this->vehicle($token);
+        $id = $this->vehicle($token, [
+            'purchased_on' => null,
+        ]);
         $base = "/api/v1/repasse-cases/{$id}";
         $before = $this->review($token, $id);
         $this->withToken($token)->postJson($base.'/finance/cash', [
@@ -159,8 +162,8 @@ final class VehicleSaleCompletionTest extends TestCase
             'expected_closeout_sha256' => $after['review_sha256'], 'acknowledge_pending' => true,
         ])->assertOk()->assertJsonPath('data.operational_status', 'sold');
         $closed = $this->review($token, $id);
-        $this->assertSame(4500000, $closed['sale_remaining_cents']);
-        $this->assertSame(0, $closed['sale_received_cents']);
+        $this->assertSame(0, $closed['sale_remaining_cents']);
+        $this->assertSame(4500000, $closed['sale_received_cents']);
     }
 
     public function test_stale_review_conflict_and_invalid_date_never_record_partial_sale(): void

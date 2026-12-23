@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\TenantDB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 final class VehicleCashLedger
 {
@@ -36,7 +37,110 @@ final class VehicleCashLedger
         }
     }
 
-    /** Cash is explicitly declared, never inferred from a purchase/sale date. */
+    /**
+     * Registra a baixa declarativa integral dos valores comerciais informados.
+     *
+     * Isso não representa pagamento bancário: apenas registra no livro
+     * declarativo que a compra/venda foi informada com valor e data. A rotina
+     * é idempotente por veículo e fonte, preserva estornos e nunca completa
+     * silenciosamente uma baixa parcial já existente.
+     */
+    public function settleDeclaredProfile(
+        int $case,
+        object $vehicle,
+        int $actor,
+        ?array $onlySources = null,
+        bool $forceAfterReversal = false,
+    ): array
+    {
+        $created = [];
+        $sources = [
+            'purchase' => [
+                'amount_cents' => $vehicle->purchase_amount_cents ?? null,
+                'effective_on' => $vehicle->purchased_on ?? null,
+            ],
+            'sale' => [
+                'amount_cents' => $vehicle->sale_amount_cents ?? null,
+                'effective_on' => $vehicle->sold_on ?? null,
+            ],
+        ];
+        if ($onlySources !== null) {
+            $sources = array_intersect_key($sources, array_flip($onlySources));
+        }
+
+        foreach ($sources as $source => $profile) {
+            $amount = $profile['amount_cents'] === null
+                ? null : (int) $profile['amount_cents'];
+            $effectiveOn = $profile['effective_on'];
+            if ($amount === null || $amount <= 0 || $effectiveOn === null || $effectiveOn === '') {
+                continue;
+            }
+
+            $history = self::movements($case, $source)
+                ->lockForUpdate()
+                ->get(['id', 'amount_cents', 'reversed_at']);
+            $active = $history->whereNull('reversed_at');
+            if ((int) $active->sum('amount_cents') > 0) {
+                continue;
+            }
+            // Um estorno explícito é uma decisão operacional. Não recriar a
+            // baixa apenas porque a tela foi aberta ou atualizada; a nova
+            // baixa só pode nascer após uma alteração real do perfil.
+            if (!$forceAfterReversal && $history->isNotEmpty()) {
+                continue;
+            }
+
+            $requestKey = (string) Str::uuid();
+            $intentHash = hash('sha256', json_encode([
+                'case' => $case,
+                'source' => $source,
+                'amount_cents' => $amount,
+                'effective_on' => $effectiveOn,
+                'automatic' => true,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+            $movementId = TenantDB::table('vehicle_cash_movements')->insertGetId([
+                'repasse_case_id' => $case,
+                'entry_id' => null,
+                'source' => $source,
+                'kind' => $source === 'sale' ? 'income' : 'expense',
+                'amount_cents' => $amount,
+                'effective_on' => $effectiveOn,
+                'original_due_on' => null,
+                'request_key' => $requestKey,
+                'intent_sha256' => $intentHash,
+                'created_by' => $actor,
+                'counterparty_user_id' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            TenantDB::table('repasse_case_events')->insert([
+                'repasse_case_id' => $case,
+                'actor_user_id' => $actor,
+                'event_type' => 'vehicle_profile_cash_recorded',
+                'details' => json_encode([
+                    'source' => $source,
+                    'amount_cents' => $amount,
+                    'effective_on' => $effectiveOn,
+                    'automatic' => true,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+            ]);
+
+            $created[] = [
+                'id' => (int) $movementId,
+                'source' => $source,
+                'amount_cents' => $amount,
+            ];
+        }
+
+        return $created;
+    }
+
+    /**
+     * Cash remains declarative: profile values are recognized only through
+     * the explicit automatic settlement routine, never as bank balance.
+     */
     public function overview(?int $case, ?string $from, ?string $to): array
     {
         $cash = TenantDB::table('vehicle_cash_movements as m')->join('repasse_cases as c', 'c.id', '=', 'm.repasse_case_id')

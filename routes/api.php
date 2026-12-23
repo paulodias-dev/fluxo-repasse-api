@@ -103,7 +103,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'store'])->middleware('throttle:repasse-password');
             Route::delete('/privacy/deletion', [\App\Http\Controllers\Api\V1\AccountDeletionController::class, 'cancel'])->middleware('throttle:repasse-password');
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');
-            Route::get('/activation', [\App\Http\Controllers\Api\V1\WorkspaceActivationController::class,'show'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.activation');
+            Route::get('/activation', [\App\Http\Controllers\Api\V1\WorkspaceActivationController::class, 'show'])->middleware('throttle:repasse-admin-read')->name('api.v1.auth.activation');
             Route::get('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'index'])
                 ->middleware('throttle:repasse-admin-read')->name('api.v1.auth.workspaces.index');
             Route::post('/workspaces', [\App\Http\Controllers\Api\V1\WorkspaceMembershipController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.auth.workspaces.store');
@@ -121,8 +121,8 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/usage-profile', [AuthController::class, 'updateUsageProfile'])
                 ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.usage-profile.update');
             Route::patch('/preferences', [AuthController::class, 'updatePreferences'])
-            ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.preferences.update');
-        Route::post('/profile', [AuthController::class, 'updateProfile'])
+                ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.preferences.update');
+            Route::post('/profile', [AuthController::class, 'updateProfile'])
                 ->middleware('throttle:repasse-admin-write')->name('api.v1.auth.profile.update');
             Route::get('/access', [AuthController::class, 'access'])
                 ->middleware('throttle:repasse-admin-read')->name('api.v1.auth.access');
@@ -133,13 +133,13 @@ Route::prefix('v1')->group(function (): void {
     });
     // Macro 60 — contatos e conversas são por usuário, inclusive entre tenants.
     // NENHUMA rota altera o tenant do JWT. Recursos cruzados usam ACL específica.
-    Route::prefix('mobile')->middleware(['bearer.only','auth:api','session.current'])->group(function (): void {
+    Route::prefix('mobile')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function (): void {
         Route::get('/devices', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'index'])->middleware('throttle:repasse-admin-read');
         Route::post('/devices', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'store'])->middleware('throttle:repasse-admin-write');
         Route::delete('/devices/all', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'destroyAll'])->middleware('throttle:repasse-admin-write');
         Route::delete('/devices/{device}', [\App\Http\Controllers\Api\V1\MobileDeviceController::class, 'destroy'])->whereUuid('device')->middleware('throttle:repasse-admin-write');
     });
-    Route::prefix('connections')->middleware(['bearer.only','auth:api','session.current'])
+    Route::prefix('connections')->middleware(['bearer.only', 'auth:api', 'session.current'])
         ->group(function (): void {
             Route::put('/devices', [NativeDeviceController::class, 'store'])->middleware('throttle:repasse-admin-write');
             Route::delete('/devices', [NativeDeviceController::class, 'destroy'])->middleware('throttle:repasse-admin-write');
@@ -178,7 +178,10 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::prefix('marketplace/my-listings')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
     ])->group(function (): void {
         Route::get('/', [MarketplaceController::class, 'mine'])->name('api.v1.marketplace.mine');
         Route::post('/', [MarketplaceController::class, 'store'])
@@ -200,7 +203,10 @@ Route::prefix('v1')->group(function (): void {
             ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.pause');
     });
     Route::prefix('vehicles/{vehicle}/collaboration')->middleware([
-        'bearer.only','auth:api','session.current','permission:cases.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
     ])->group(function (): void {
         Route::get('/', [VehicleCollaborationController::class, 'forVehicle']);
         Route::post('/invite', [VehicleCollaborationController::class, 'invite'])
@@ -213,14 +219,14 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:repasse-admin-write');
     });
     // Sociedade usa ACL própria por participante, não troca o tenant do JWT.
-    Route::prefix('societies')->middleware(['bearer.only','auth:api','session.current'])
+    Route::prefix('societies')->middleware(['bearer.only', 'auth:api', 'session.current'])
         ->group(function (): void {
             Route::get('/', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'directory']);
             Route::get('/{vehicle}', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'show']);
-            Route::get('/{vehicle}/closeout/preview',[\App\Http\Controllers\Api\V1\SocietyCloseoutController::class,'preview'])->middleware('throttle:repasse-admin-read');
-            Route::post('/{vehicle}/closeout',[\App\Http\Controllers\Api\V1\SocietyCloseoutController::class,'propose'])->middleware('throttle:repasse-admin-write');
-            Route::post('/{vehicle}/closeout/{closeout}/respond',[\App\Http\Controllers\Api\V1\SocietyCloseoutController::class,'respond'])->middleware('throttle:repasse-admin-write');
-            Route::post('/{vehicle}/closeout/{closeout}/reopen',[\App\Http\Controllers\Api\V1\SocietyCloseoutController::class,'reopen'])->middleware('throttle:repasse-admin-write');
+            Route::get('/{vehicle}/closeout/preview', [\App\Http\Controllers\Api\V1\SocietyCloseoutController::class, 'preview'])->middleware('throttle:repasse-admin-read');
+            Route::post('/{vehicle}/closeout', [\App\Http\Controllers\Api\V1\SocietyCloseoutController::class, 'propose'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/closeout/{closeout}/respond', [\App\Http\Controllers\Api\V1\SocietyCloseoutController::class, 'respond'])->middleware('throttle:repasse-admin-write');
+            Route::post('/{vehicle}/closeout/{closeout}/reopen', [\App\Http\Controllers\Api\V1\SocietyCloseoutController::class, 'reopen'])->middleware('throttle:repasse-admin-write');
             Route::get('/{vehicle}/costs', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'costs'])->middleware('throttle:repasse-admin-read');
             Route::post('/{vehicle}/agreements', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'propose'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/agreements/{agreement}/respond', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'respond'])->middleware('throttle:repasse-admin-write');
@@ -229,7 +235,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{vehicle}/movements/{movement}/resolve', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'resolveMovement'])->middleware('throttle:repasse-admin-write');
             Route::post('/{vehicle}/movements/{movement}/reverse', [\App\Http\Controllers\Api\V1\VehicleSocietyController::class, 'reverse'])->middleware('throttle:repasse-admin-write');
         });
-    Route::prefix('shared-vehicles')->middleware(['bearer.only','auth:api','session.current'])
+    Route::prefix('shared-vehicles')->middleware(['bearer.only', 'auth:api', 'session.current'])
         ->group(function (): void {
             Route::get('/{grantId}', [SharedVehicleController::class, 'show']);
             Route::patch('/{grantId}', [SharedVehicleController::class, 'update'])
@@ -241,7 +247,7 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('throttle:repasse-admin-write');
             Route::get('/{grantId}/documents/{document}', [SharedVehicleController::class, 'download']);
         });
-    Route::prefix('collaboration-transfers')->middleware(['bearer.only','auth:api','session.current'])
+    Route::prefix('collaboration-transfers')->middleware(['bearer.only', 'auth:api', 'session.current'])
         ->group(function (): void {
             Route::get('/{transfer}/history', [SharedVehicleController::class, 'oldHistory']);
             Route::get('/{transfer}/documents/{document}', [SharedVehicleController::class, 'oldDocument']);
@@ -249,7 +255,10 @@ Route::prefix('v1')->group(function (): void {
 
     // Cadastro base de pessoas/empresas, sem conta bancária, valores ou regras de repasse.
     Route::prefix('parties')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:parties.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:parties.manage',
     ])->group(function (): void {
         Route::get('/', [PartyController::class, 'index'])->name('api.v1.parties.index');
         Route::post('/', [PartyController::class, 'store'])
@@ -270,8 +279,11 @@ Route::prefix('v1')->group(function (): void {
 
     // Single-org commercial portfolio, documentary triage only; never a payment queue.
     Route::prefix('commercial-portfolio')->middleware([
-        'bearer.only', 'auth:api', 'session.current',
-        'permission:cases.manage', 'permission:scenarios.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
+        'permission:scenarios.manage',
     ])->group(function (): void {
         Route::get('/', [CommercialPortfolioController::class, 'index'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.commercial.portfolio');
@@ -282,8 +294,11 @@ Route::prefix('v1')->group(function (): void {
     // Conferência HUMANA documental de minutas (não aprova repasse monetário).
     // Reuses scenario_reviews.manage for the independent reviewer's extra grant.
     Route::prefix('commercial-reviews')->middleware([
-        'bearer.only', 'auth:api', 'session.current',
-        'permission:cases.manage', 'permission:scenarios.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
+        'permission:scenarios.manage',
     ])->group(function (): void {
         Route::get('/', [CommercialReviewController::class, 'index'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.commercial.reviews.index');
@@ -309,7 +324,10 @@ Route::prefix('v1')->group(function (): void {
 
     // Macro 56: catálogo e placa separados, autenticação e orçamento por usuário.
     Route::prefix('vehicle-lookup')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
     ])->group(function (): void {
         Route::get('/plate', [VehicleLookupController::class, 'plate'])
             ->middleware('throttle:vehicle-plate')->name('api.v1.vehicle.lookup.plate');
@@ -320,7 +338,10 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::prefix('repasse-cases')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
     ])->group(function (): void {
         Route::get('/', [RepasseCaseController::class, 'index'])->name('api.v1.cases.index');
         Route::post('/', [RepasseCaseController::class, 'store'])
@@ -330,32 +351,46 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:repasse-admin-read')->name('api.v1.cases.closeout.review');
         // Macro 49: declaração de repasse externo sem minuta nem cenário.
         // Reutiliza tabela, serviço e comprovante privado da Macro 48.
-        Route::get('/{case}/external-transfers/options',
-            [ExternalTransferReportController::class, 'directOptions'])
+        Route::get(
+            '/{case}/external-transfers/options',
+            [ExternalTransferReportController::class, 'directOptions']
+        )
             ->middleware('throttle:repasse-admin-read')
             ->name('api.v1.cases.external.options');
-        Route::get('/{case}/external-transfers',
-            [ExternalTransferReportController::class, 'directIndex'])
+        Route::get(
+            '/{case}/external-transfers',
+            [ExternalTransferReportController::class, 'directIndex']
+        )
             ->middleware('throttle:repasse-admin-read')
             ->name('api.v1.cases.external.index');
-        Route::post('/{case}/external-transfers',
-            [ExternalTransferReportController::class, 'directStore'])
+        Route::post(
+            '/{case}/external-transfers',
+            [ExternalTransferReportController::class, 'directStore']
+        )
             ->middleware('throttle:repasse-admin-write')
             ->name('api.v1.cases.external.store');
-        Route::get('/{case}/external-transfers/export',
-            [ExternalTransferReportController::class, 'directExport'])
+        Route::get(
+            '/{case}/external-transfers/export',
+            [ExternalTransferReportController::class, 'directExport']
+        )
             ->middleware('throttle:repasse-admin-read')
             ->name('api.v1.cases.external.export');
-        Route::get('/{case}/external-transfers/{transfer}',
-            [ExternalTransferReportController::class, 'directShow'])
+        Route::get(
+            '/{case}/external-transfers/{transfer}',
+            [ExternalTransferReportController::class, 'directShow']
+        )
             ->middleware('throttle:repasse-admin-read')
             ->name('api.v1.cases.external.show');
-        Route::post('/{case}/external-transfers/{transfer}/void',
-            [ExternalTransferReportController::class, 'directVoid'])
+        Route::post(
+            '/{case}/external-transfers/{transfer}/void',
+            [ExternalTransferReportController::class, 'directVoid']
+        )
             ->middleware('throttle:repasse-admin-write')
             ->name('api.v1.cases.external.void');
-        Route::get('/{case}/external-transfers/{transfer}/proof',
-            [ExternalTransferReportController::class, 'directProof'])
+        Route::get(
+            '/{case}/external-transfers/{transfer}/proof',
+            [ExternalTransferReportController::class, 'directProof']
+        )
             ->middleware('throttle:repasse-admin-read')
             ->name('api.v1.cases.external.proof');
 
@@ -392,6 +427,10 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.complete');
         Route::patch('/{case}', [RepasseCaseController::class, 'update'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.update');
+        Route::patch('/{case}/finance/profile/purchase', [RepasseCaseController::class, 'updatePurchaseProfile'])
+            ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.profile.purchase');
+        Route::delete('/{case}', [RepasseCaseController::class, 'destroy'])
+            ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.destroy');
         Route::post('/{case}/parties', [RepasseCaseController::class, 'attach'])
             ->middleware('throttle:repasse-admin-write')->name('api.v1.cases.parties.attach');
         Route::delete('/{case}/parties/{party}', [RepasseCaseController::class, 'detach'])
@@ -414,6 +453,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/{case}/finance/simulate', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'simulate'])->middleware('throttle:repasse-admin-read')->name('api.v1.cases.finance.simulate');
         Route::get('/{case}/finance/cash', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'index'])->name('api.v1.cases.finance.cash.index');
+        Route::post('/{case}/finance/cash/profile', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'settleProfile'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.cash.profile');
         Route::post('/{case}/finance/cash', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'store'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.cash.store');
         Route::post('/{case}/finance/cash/{movement}/reverse', [\App\Http\Controllers\Api\V1\VehicleCashController::class, 'reverse'])->middleware('throttle:repasse-admin-write')->name('api.v1.cases.finance.cash.reverse');
         Route::get('/{case}/finance/summary', [VehicleFinanceController::class, 'summary'])->name('api.v1.cases.finance.summary');
@@ -528,28 +568,40 @@ Route::prefix('v1')->group(function (): void {
                     ->middleware('throttle:repasse-admin-read')->name('api.v1.cases.proposals.export');
                 // Macro 48: relatos comprovados de repasses realizados FORA do sistema.
                 // Não gera obrigação, saldo devedor, aprovação monetária ou PIX.
-                Route::get('/{term}/preparation/proposals/{proposal}/external-transfers',
-                    [ExternalTransferReportController::class, 'index'])
+                Route::get(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers',
+                    [ExternalTransferReportController::class, 'index']
+                )
                     ->middleware('throttle:repasse-admin-read')
                     ->name('api.v1.cases.proposals.external.index');
-                Route::post('/{term}/preparation/proposals/{proposal}/external-transfers',
-                    [ExternalTransferReportController::class, 'store'])
+                Route::post(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers',
+                    [ExternalTransferReportController::class, 'store']
+                )
                     ->middleware('throttle:repasse-admin-write')
                     ->name('api.v1.cases.proposals.external.store');
-                Route::get('/{term}/preparation/proposals/{proposal}/external-transfers/export',
-                    [ExternalTransferReportController::class, 'export'])
+                Route::get(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers/export',
+                    [ExternalTransferReportController::class, 'export']
+                )
                     ->middleware('throttle:repasse-admin-read')
                     ->name('api.v1.cases.proposals.external.export');
-                Route::get('/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}',
-                    [ExternalTransferReportController::class, 'show'])
+                Route::get(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}',
+                    [ExternalTransferReportController::class, 'show']
+                )
                     ->middleware('throttle:repasse-admin-read')
                     ->name('api.v1.cases.proposals.external.show');
-                Route::post('/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}/void',
-                    [ExternalTransferReportController::class, 'void'])
+                Route::post(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}/void',
+                    [ExternalTransferReportController::class, 'void']
+                )
                     ->middleware('throttle:repasse-admin-write')
                     ->name('api.v1.cases.proposals.external.void');
-                Route::get('/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}/proof',
-                    [ExternalTransferReportController::class, 'proof'])
+                Route::get(
+                    '/{term}/preparation/proposals/{proposal}/external-transfers/{transfer}/proof',
+                    [ExternalTransferReportController::class, 'proof']
+                )
                     ->middleware('throttle:repasse-admin-read')
                     ->name('api.v1.cases.proposals.external.proof');
                 Route::post('/{term}/fork', [CommercialTermsController::class, 'fork'])
@@ -589,7 +641,10 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::prefix('operations')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:cases.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
     ])->group(function (): void {
         // Agenda integrada a tarefas existentes, sempre dentro do tenant validado.
         Route::get('/calendar', [VehicleAgendaController::class, 'index'])->name('api.v1.operations.calendar.index');
@@ -619,8 +674,11 @@ Route::prefix('v1')->group(function (): void {
 
     // Cenários financeiros exclusivamente de simulação: sem pagamentos, aprovação ou ledger.
     Route::prefix('finance')->middleware([
-        'bearer.only', 'auth:api', 'session.current',
-        'permission:cases.manage', 'permission:scenarios.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:cases.manage',
+        'permission:scenarios.manage',
     ])->group(function (): void {
         Route::get('/summary', [RepasseScenarioController::class, 'summary'])->name('api.v1.finance.summary');
         Route::get('/cases', [RepasseScenarioController::class, 'cases'])->name('api.v1.finance.cases');
@@ -709,7 +767,10 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::prefix('admin/access')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:roles.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:roles.manage',
     ])->group(function (): void {
         Route::get('/', [AccessManagementController::class, 'index'])->name('api.v1.access.index');
         Route::post('/roles', [AccessManagementController::class, 'saveRole'])
@@ -723,7 +784,10 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::prefix('admin')->middleware([
-        'bearer.only', 'auth:api', 'session.current', 'permission:users.manage',
+        'bearer.only',
+        'auth:api',
+        'session.current',
+        'permission:users.manage',
     ])->group(function (): void {
         Route::get('/invitations', [TenantInvitationController::class, 'index'])
             ->middleware('throttle:repasse-admin-read')->name('api.v1.admin.invitations.index');
@@ -743,4 +807,4 @@ Route::prefix('v1')->group(function (): void {
     });
 });
 
-require __DIR__.'/billing.php';
+require __DIR__ . '/billing.php';

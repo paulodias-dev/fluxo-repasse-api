@@ -8,25 +8,25 @@ use App\Http\Controllers\Api\V1\PlatformMarketplaceController as Marketplace;
 use App\Http\Middleware\PlatformOperator;
 use Illuminate\Support\Facades\Route;
 
-Route::post('v1/billing/notifications/{environment}', [Company::class,'webhook'])
-    ->whereIn('environment',['test','production']);
-Route::post('v1/billing/native/notifications/apple',[\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class,'apple'])->middleware('throttle:120,1');
-Route::post('v1/billing/native/notifications/google-play',[\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class,'google'])->middleware('throttle:120,1');
-Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->group(function () {
-    Route::get('billing/overview',[Company::class,'overview'])->name('api.v1.billing.overview');
-    Route::get('billing/history',[Company::class,'history'])->name('api.v1.billing.history');
-    Route::get('billing/native/catalog',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'catalog'])->name('api.v1.billing.native.catalog')->middleware('throttle:repasse-admin-read');
-    Route::post('billing/native/prepare',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'prepare'])->name('api.v1.billing.native.prepare')->middleware('throttle:repasse-admin-write');
-    Route::post('billing/native/recovery',[\App\Http\Controllers\Api\V1\NativeRecoveryController::class,'request'])->name('api.v1.billing.native.recovery')->middleware('throttle:repasse-admin-write');
-    Route::post('billing/native/verify',[\App\Http\Controllers\Api\V1\NativeBillingController::class,'verify'])->name('api.v1.billing.native.verify')->middleware('throttle:repasse-admin-write');
-    Route::post('billing/checkout',[Company::class,'checkout'])->name('api.v1.billing.checkout')->middleware('throttle:repasse-admin-write');
-    Route::post('billing/subscriptions/{subscription}/cancel',[Company::class,'cancel'])->name('api.v1.billing.cancel')->middleware('throttle:repasse-admin-write');
-    Route::prefix('platform')->middleware([PlatformOperator::class,'throttle:repasse-admin-write'])->group(function () {
-        Route::get('mfa/status',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'status'])->name('platform.mfa.status');
-        Route::post('mfa/enroll',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'enroll'])->name('platform.mfa.enroll');
-        Route::post('mfa/confirm',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'confirm'])->name('platform.mfa.confirm');
-        Route::post('mfa/unlock',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'unlock'])->name('platform.mfa.unlock');
-        Route::post('mfa/lock',[\App\Http\Controllers\Api\V1\PlatformMfaController::class,'lock'])->name('platform.mfa.lock');
+Route::post('v1/billing/notifications/{environment}', [Company::class, 'webhook'])
+    ->whereIn('environment', ['test', 'production']);
+Route::post('v1/billing/native/notifications/apple', [\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class, 'apple'])->middleware('throttle:120,1');
+Route::post('v1/billing/native/notifications/google-play', [\App\Http\Controllers\Api\V1\NativeStoreNotificationController::class, 'google'])->middleware('throttle:120,1');
+Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function () {
+    Route::get('billing/overview', [Company::class, 'overview'])->name('api.v1.billing.overview');
+    Route::get('billing/history', [Company::class, 'history'])->name('api.v1.billing.history');
+    Route::get('billing/native/catalog', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'catalog'])->name('api.v1.billing.native.catalog')->middleware('throttle:repasse-admin-read');
+    Route::post('billing/native/prepare', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'prepare'])->name('api.v1.billing.native.prepare')->middleware('throttle:repasse-admin-write');
+    Route::post('billing/native/recovery', [\App\Http\Controllers\Api\V1\NativeRecoveryController::class, 'request'])->name('api.v1.billing.native.recovery')->middleware('throttle:repasse-admin-write');
+    Route::post('billing/native/verify', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'verify'])->name('api.v1.billing.native.verify')->middleware('throttle:repasse-admin-write');
+    Route::post('billing/checkout', [Company::class, 'checkout'])->name('api.v1.billing.checkout')->middleware('throttle:repasse-admin-write');
+    Route::post('billing/subscriptions/{subscription}/cancel', [Company::class, 'cancel'])->name('api.v1.billing.cancel')->middleware('throttle:repasse-admin-write');
+    Route::prefix('platform')->middleware([PlatformOperator::class, 'throttle:repasse-admin-write'])->group(function () {
+        Route::get('mfa/status', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'status'])->name('platform.mfa.status');
+        Route::post('mfa/enroll', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'enroll'])->name('platform.mfa.enroll');
+        Route::post('mfa/confirm', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'confirm'])->name('platform.mfa.confirm');
+        Route::post('mfa/unlock', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'unlock'])->name('platform.mfa.unlock');
+        Route::post('mfa/lock', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'lock'])->name('platform.mfa.lock');
         Route::get('moderation/reports', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'index']);
         Route::post('moderation/reports/{report}/resolve', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'resolve']);
         Route::get('marketplace/listings', [Marketplace::class, 'index'])->name('platform.marketplace.index');
@@ -52,7 +52,7 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('console/pending/history', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'history']);
         Route::post('console/pending/review', [\App\Http\Controllers\Api\V1\PlatformPendingController::class, 'review']);
         Route::get('companies/{company}/360', [Analytics::class, 'company']);
-        Route::get('users',[Platform::class,'users']);
+        Route::get('users', [Platform::class, 'users']);
         Route::get('workspaces', [\App\Http\Controllers\Api\V1\PlatformWorkspaceController::class, 'index']);
         Route::get('users/{user}/activity',[Platform::class,'userActivity']);
         Route::get('plans',[Platform::class,'plans']);
@@ -121,8 +121,8 @@ Route::prefix('v1')->middleware(['bearer.only','auth:api','session.current'])->g
         Route::get('vehicles/{vehicle}/image',[Vehicles::class,'image']);
         Route::delete('vehicles/{vehicle}',[Vehicles::class,'destroy']);
         Route::get('vehicles/{vehicle}/history',[Vehicles::class,'history']);
+        Route::post('vehicles/{vehicle}/restore',[Vehicles::class,'restore']);
         Route::put('gateways/{environment}',[Platform::class,'configure']);
         Route::post('gateways/{environment}/test',[Platform::class,'probe']);
     });
 });
-

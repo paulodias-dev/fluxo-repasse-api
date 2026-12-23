@@ -28,7 +28,8 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
         if ($allowed) {
             $role = Role::query()->firstOrCreate(
-                ['slug' => 'finance_vehicle_operator'], ['name' => 'Operador gerencial']
+                ['slug' => 'finance_vehicle_operator', 'tenant_id' => $user->tenant_id],
+                ['name' => 'Operador gerencial']
             );
             $permission = Permission::query()->firstOrCreate(['key' => 'cases.manage']);
             $role->permissions()->syncWithoutDetaching([$permission->id]);
@@ -91,11 +92,78 @@ final class VehicleFinanceWorkspaceTest extends TestCase
         $this->withToken($token)->getJson("$base/finance/summary")->assertOk()->assertJsonPath('data.expense_planned_cents',10000);
         $this->withToken($token)->postJson("$base/finance/cash",['source'=>'sale','amount_cents'=>1000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()])->assertUnprocessable();
         $this->withToken($token)->patchJson($base,['sold_on'=>'2026-11-16','sale_amount_cents'=>7000000])->assertOk();
+        $profileCash = $this->withToken($token)->getJson("$base/finance/cash")->assertOk();
+        $this->assertSame(0, $profileCash->json('data.sale_remaining_cents'));
+        $this->assertSame(7000000, $profileCash->json('data.summary.sale_received_cents'));
+        $automaticSaleId = collect($profileCash->json('data.movements.data'))
+            ->firstWhere('source', 'sale')['id'];
+        $this->withToken($token)->postJson("$base/finance/cash/$automaticSaleId/reverse", [
+            'reason' => 'Registrar recebimento parcial após conferência.',
+        ])->assertOk();
         $this->withToken($token)->postJson("$base/finance/cash",['source'=>'sale','amount_cents'=>1000000,'effective_on'=>'2026-11-16','request_key'=>(string) \Illuminate\Support\Str::uuid()])->assertCreated();
         $this->withToken($token)->getJson("$base/finance/cash")->assertOk()->assertJsonPath('data.sale_remaining_cents',6000000);
         $this->withToken($token)->patchJson($base,['sale_amount_cents'=>8000000])->assertUnprocessable();
         $this->withToken($token)->getJson('/api/v1/operations/cash')->assertOk()->assertJsonPath('data.sale_received_cents',1000000);
         $this->withToken($this->token())->getJson("$base/finance/cash")->assertNotFound();
+    }
+
+    public function test_purchase_profile_edit_is_separate_from_vehicle_identity_and_requires_reversal(): void
+    {
+        $token = $this->token();
+        $case = $this->vehicle($token);
+        $base = "/api/v1/repasse-cases/$case";
+
+        $this->withToken($token)->patchJson($base, [
+            'title' => 'Identificação corrigida',
+        ])->assertOk();
+
+        $this->withToken($token)->patchJson("$base/finance/profile/purchase", [
+            'purchase_amount_cents' => 5100000,
+            'purchased_on' => '2026-11-10',
+            'odometer_at_purchase_km' => 120000,
+            'reason' => 'Correção do valor da nota de compra.',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertOk()->assertJsonPath('data.purchase_amount_cents', 5100000);
+
+        $cash = $this->withToken($token)->getJson("$base/finance/cash")
+            ->assertOk()->assertJsonPath('data.purchase_remaining_cents', 0);
+        $movement = collect($cash->json('data.movements.data'))
+            ->firstWhere('source', 'purchase')['id'];
+
+        // A alteração cadastral não deve mais exigir estorno financeiro.
+        $this->withToken($token)->patchJson($base, [
+            'title' => 'Identificação novamente corrigida',
+        ])->assertOk();
+
+        $this->withToken($token)->patchJson("$base/finance/profile/purchase", [
+            'purchase_amount_cents' => 5200000,
+            'purchased_on' => '2026-11-11',
+            'reason' => 'Tentativa sem estornar a baixa atual.',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertUnprocessable();
+
+        $this->withToken($token)->postJson("$base/finance/cash/$movement/reverse", [
+            'reason' => 'Correção autorizada do valor de compra.',
+        ])->assertOk();
+        $this->withToken($token)->postJson("$base/finance/cash/profile", [])
+            ->assertOk()
+            ->assertJsonPath('data.created_count', 0);
+
+        $this->withToken($token)->patchJson("$base/finance/profile/purchase", [
+            'purchase_amount_cents' => 5200000,
+            'purchased_on' => '2026-11-11',
+            'reason' => 'Valor corrigido após estorno da baixa.',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertOk()->assertJsonPath('data.purchase_amount_cents', 5200000);
+
+        $this->withToken($token)->getJson("$base/finance/cash")
+            ->assertOk()
+            ->assertJsonPath('data.summary.purchase_paid_cents', 5200000)
+            ->assertJsonPath('data.purchase_remaining_cents', 0);
+        $this->assertDatabaseHas('repasse_case_events', [
+            'repasse_case_id' => $case,
+            'event_type' => 'vehicle_purchase_profile_updated',
+        ]);
     }
 
     public function test_session_and_case_permissions_protect_all_new_routes(): void

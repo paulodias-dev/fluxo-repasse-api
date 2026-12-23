@@ -47,6 +47,29 @@ final class VehicleCashController extends Controller
             'sale_remaining_cents'=>$vehicle->sold_on===null||$vehicle->sale_amount_cents===null?null:max(0,(int)$vehicle->sale_amount_cents-$sale),
             'entries'=>$entries,'movements'=>$rows->select('id','entry_id','source','kind','amount_cents','effective_on','created_by','counterparty_user_id','reversed_at','reversed_by','reverse_reason','created_at')->orderByDesc('id')->paginate(30)],'payment_executed'=>false])->header('Cache-Control','no-store, private');
     }
+
+    /**
+     * Concilia registros legados: valor e data informados no dossiê geram a
+     * baixa declarativa integral quando ainda não existe baixa ativa.
+     * Nenhum pagamento bancário é executado.
+     */
+    public function settleProfile(Request $request, int $case): JsonResponse
+    {
+        $this->operations->restrict($request, []);
+        $actor=(int)$request->user('api')->id;
+        $created=DB::transaction(function () use ($case, $actor, $request): array {
+            WorkspacePilot::guardSecondaryWrite($request->user('api'));
+            DB::table('tenants')->where('id', TenantContext::requireId())->lockForUpdate()->first();
+            $vehicle=TenantDB::table('repasse_cases')->where('id',$case)->whereNull('admin_deleted_at')->lockForUpdate()->firstOrFail();
+            \App\Services\VehicleSociety::assertMutable((int)$vehicle->tenant_id,$case);
+            return $this->ledger->settleDeclaredProfile($case,$vehicle,$actor);
+        },3);
+        return response()->json([
+            'data'=>['created'=>$created,'created_count'=>count($created)],
+            'payment_executed'=>false,
+        ],$created===[]?200:201)->header('Cache-Control','no-store, private');
+    }
+
     public function simulate(Request $request, int $case): JsonResponse
     {
         $vehicle=$this->operations->ensureExists($case);

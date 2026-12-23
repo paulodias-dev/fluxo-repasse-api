@@ -25,10 +25,19 @@ final class PlatformVehicleController extends Controller
             ->leftJoin('users as owner', 'owner.id', '=', 'v.created_by')
             ->join('tenants as company', 'company.id', '=', 'v.tenant_id')
             ->select([
-                'v.id', 'v.title', 'v.status', 'v.plate', 'v.brand', 'v.model',
-                'v.created_at', 'v.admin_deleted_at', 'v.admin_deletion_reason',
-                'owner.id as owner_id', 'owner.name as owner_name',
-                'company.id as company_id', 'company.name as company_name',
+                'v.id',
+                'v.title',
+                'v.status',
+                'v.plate',
+                'v.brand',
+                'v.model',
+                'v.created_at',
+                'v.admin_deleted_at',
+                'v.admin_deletion_reason',
+                'owner.id as owner_id',
+                'owner.name as owner_name',
+                'company.id as company_id',
+                'company.name as company_name',
             ]);
 
         $status = $filters['status'] ?? 'active';
@@ -42,10 +51,10 @@ final class PlatformVehicleController extends Controller
         if ($term !== '') {
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
             $query->where(function ($search) use ($escaped): void {
-                $search->where('v.title', 'like', '%'.$escaped.'%')
-                    ->orWhere('v.plate', 'like', '%'.$escaped.'%')
-                    ->orWhere('owner.name', 'like', '%'.$escaped.'%')
-                    ->orWhere('company.name', 'like', '%'.$escaped.'%');
+                $search->where('v.title', 'like', '%' . $escaped . '%')
+                    ->orWhere('v.plate', 'like', '%' . $escaped . '%')
+                    ->orWhere('owner.name', 'like', '%' . $escaped . '%')
+                    ->orWhere('company.name', 'like', '%' . $escaped . '%');
             });
         }
 
@@ -64,7 +73,8 @@ final class PlatformVehicleController extends Controller
 
             $changed = $row->admin_deleted_at === null;
             // A platform removal cannot make an active economic agreement inaccessible.
-            if($changed) abort_if(DB::table('vehicle_society_agreements')->where('tenant_id',$row->tenant_id)->where('vehicle_id',$vehicle)->whereIn('state',['pending','active'])->exists(),422,'Resolva a sociedade antes de remover o veículo.');
+            if ($changed)
+                abort_if(DB::table('vehicle_society_agreements')->where('tenant_id', $row->tenant_id)->where('vehicle_id', $vehicle)->whereIn('state', ['pending', 'active'])->exists(), 422, 'Resolva a sociedade antes de remover o veículo.');
             $deletedAt = $row->admin_deleted_at ?? now();
             if ($changed) {
                 DB::table('repasse_cases')->where('id', $vehicle)->update([
@@ -127,15 +137,65 @@ final class PlatformVehicleController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
+    public function restore(Request $request, int $vehicle): JsonResponse
+    {
+        $data = $request->validate([
+            'confirmed' => ['required', 'accepted'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+        ]);
+        $actor = $request->user('api');
+
+        $result = DB::transaction(function () use ($vehicle, $data, $actor): array {
+            $row = DB::table('repasse_cases')->where('id', $vehicle)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            abort_if($row->admin_deleted_at === null, 409, 'O veículo já está ativo.');
+
+            $restoredAt = now();
+            $reason = trim($data['reason']);
+            DB::table('repasse_cases')->where('id', $vehicle)->update([
+                'admin_deleted_at' => null,
+                'admin_deleted_by' => null,
+                'admin_deletion_reason' => null,
+                'updated_at' => $restoredAt,
+            ]);
+            DB::table('repasse_case_events')->insert([
+                'tenant_id' => $row->tenant_id,
+                'repasse_case_id' => $vehicle,
+                'actor_user_id' => $actor->getAuthIdentifier(),
+                'event_type' => 'admin_vehicle_restored',
+                'details' => json_encode([
+                    'reason' => $reason,
+                    'previous_deleted_at' => $row->admin_deleted_at,
+                    'previous_deleted_by' => $row->admin_deleted_by,
+                    'owner_id' => $row->created_by,
+                    'tenant_id' => $row->tenant_id,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'created_at' => $restoredAt,
+            ]);
+
+            return ['restored' => true, 'id' => (int) $row->id];
+        });
+
+        return response()->json($result)->header('Cache-Control', 'no-store, private');
+    }
+
     public function history(int $vehicle): JsonResponse
     {
         $row = DB::table('repasse_cases as v')
             ->join('tenants as company', 'company.id', '=', 'v.tenant_id')
             ->leftJoin('users as owner', 'owner.id', '=', 'v.created_by')
             ->where('v.id', $vehicle)
-            ->first(['v.id', 'v.tenant_id', 'v.title', 'v.plate', 'v.status', 'v.admin_deleted_at',
-                'v.admin_deletion_reason', 'company.name as company_name',
-                'owner.name as owner_name']);
+            ->first([
+                'v.id',
+                'v.tenant_id',
+                'v.title',
+                'v.plate',
+                'v.status',
+                'v.admin_deleted_at',
+                'v.admin_deletion_reason',
+                'company.name as company_name',
+                'owner.name as owner_name',
+            ]);
         abort_unless($row, 404);
 
         $events = DB::table('repasse_case_events as e')
@@ -143,8 +203,12 @@ final class PlatformVehicleController extends Controller
             ->where('e.repasse_case_id', $vehicle)->where('e.tenant_id', $row->tenant_id)
             ->orderByDesc('e.id')
             ->paginate(50, [
-                'e.id', 'e.event_type', 'e.actor_user_id', 'actor.name as actor_name',
-                DB::raw('NULL as details'), 'e.created_at',
+                'e.id',
+                'e.event_type',
+                'e.actor_user_id',
+                'actor.name as actor_name',
+                DB::raw('NULL as details'),
+                'e.created_at',
             ]);
         $events->through(static function (object $event): object {
             $event->details = $event->details === null
