@@ -270,7 +270,7 @@ final class PlatformBillingTest extends TestCase
         $this->assertDatabaseCount('saas_subscriptions',0);
     }
 
-    public function test_commercial_settings_require_global_operator_and_password(): void
+    public function test_commercial_settings_require_global_operator_and_allow_authenticated_admin_without_prompt(): void
     {
         $this->company();
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'Senha&Aleatoria12345','reason'=>'Manutenção preventiva'])->assertForbidden();
@@ -280,7 +280,7 @@ final class PlatformBillingTest extends TestCase
         $role=\App\Models\Role::query()->firstOrCreate(['slug'=>'platform_admin','tenant_id'=>null],['name'=>'Admin plataforma']);
         $admin->roles()->attach($role->id);
         $this->withAdminMfa($admin);
-        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false])->assertUnprocessable();
+        $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false])->assertOk()->assertJsonPath('checkout_enabled',false);
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'wrong','reason'=>'Manutenção preventiva'])->assertForbidden();
         $this->putJson('/api/v1/platform/billing/settings',['checkout_enabled'=>false,'password'=>'Senha&Aleatoria12345','reason'=>'Manutenção preventiva'])->assertOk()->assertJsonPath('checkout_enabled',false);
         $this->getJson('/api/v1/platform/billing/audit')->assertOk()->assertJsonPath('data.0.event','checkout_availability_changed');

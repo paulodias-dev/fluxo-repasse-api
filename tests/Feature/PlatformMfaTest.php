@@ -51,4 +51,13 @@ final class PlatformMfaTest extends TestCase {
     $this->assertDatabaseHas('saas_plans',['id'=>$plan,'monthly_cents'=>1500,'available'=>false]);
     $this->assertDatabaseHas('saas_billing_audits',['event'=>'plan_saved','resource_id'=>(string)$plan,'reason'=>'Alteração de plano pelo administrador autenticado.']);
  }
+ public function test_lookup_catalog_allows_authenticated_admin_without_password_or_reason():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    $provider=DB::table('lookup_providers')->where('code','placaefipe')->firstOrFail();
+    $this->putJson('/api/v1/platform/lookup/providers/placaefipe',[
+        'base_url'=>$provider->base_url,'enabled'=>true,'low_balance_units'=>'0',
+    ])->assertOk()->assertJsonPath('data.code','placaefipe');
+    $this->assertDatabaseHas('saas_billing_audits',['event'=>'lookup_provider_saved','resource_id'=>'placaefipe','reason'=>'Alteração de consultas pelo administrador autenticado.']);
+ }
 }
