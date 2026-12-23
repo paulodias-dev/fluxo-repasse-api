@@ -51,13 +51,26 @@ final class PlatformLookupController
         return DB::transaction(function () use ($request, $provider, $data, $reason) {
             $row = DB::table('lookup_providers')->where('code', $provider)->lockForUpdate()->first();
             abort_unless($row, 404);
+            $nextBaseUrl = rtrim($data['base_url'], '/');
+            $newTokenProvided = array_key_exists('token', $data) && trim((string) ($data['token'] ?? '')) !== '';
+            $tokenCleared = ($data['clear_token'] ?? false) === true;
+            $connectionChanged = rtrim((string) $row->base_url, '/') !== $nextBaseUrl
+                || $newTokenProvided
+                || $tokenCleared
+                || (bool) $row->enabled !== (bool) $data['enabled'];
             $update = [
-                'base_url' => rtrim($data['base_url'], '/'),
+                'base_url' => $nextBaseUrl,
                 'enabled' => (bool) $data['enabled'],
                 'low_balance_units' => $data['low_balance_units'],
                 'updated_by' => $request->user('api')->id,
                 'updated_at' => now(),
             ];
+            if ($connectionChanged) {
+                // O saldo só comprova a configuração atualmente salva. Qualquer
+                // alteração de origem, credencial ou habilitação exige nova validação.
+                $update['balance_units'] = null;
+                $update['balance_checked_at'] = null;
+            }
             if (($data['clear_token'] ?? false) === true) {
                 $update['token_ciphertext'] = null;
             } elseif (array_key_exists('token', $data) && trim((string) $data['token']) !== '') {
@@ -111,6 +124,10 @@ final class PlatformLookupController
             abort_unless($row, 404);
             $providerRow = DB::table('lookup_providers')->where('code', $data['provider_code'])->first();
             abort_unless($providerRow, 422, 'Selecione um provedor válido para o produto.');
+            if ($product === 'plate_registration' && $data['provider_code'] === 'puxaplaca'
+                && trim($data['endpoint'], '/') !== 'consulta/{value}') {
+                abort(422, 'Para o PuxaPlaca, o cadastro por placa deve usar o endpoint /consulta/{value}.');
+            }
             $providerCostCents = array_key_exists('provider_cost_cents', $data)
                 ? $data['provider_cost_cents']
                 : $row->provider_cost_cents;

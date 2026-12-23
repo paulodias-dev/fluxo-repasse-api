@@ -65,12 +65,21 @@ final class LookupProviderRegistry
             if ($response->status() === 404) {
                 return ['status' => 'not_found', 'payload' => []];
             }
+            if ($response->status() === 401 || $response->status() === 403) {
+                return ['status' => 'unavailable', 'payload' => [], 'message' => 'A credencial do provedor foi rejeitada.'];
+            }
+            if ($response->status() === 402) {
+                return ['status' => 'unavailable', 'payload' => [], 'message' => 'O saldo do provedor é insuficiente para esta consulta.'];
+            }
+            if ($response->status() === 429) {
+                return ['status' => 'unavailable', 'payload' => [], 'message' => 'O limite de consultas do provedor foi atingido.'];
+            }
             $json = $response->json();
             if (! $response->successful() || ! is_array($json)) {
                 return ['status' => 'unavailable', 'payload' => [], 'message' => 'Provedor de consulta indisponível.'];
             }
-            if (($json['error'] ?? false) === true || ($json['success'] ?? true) === false) {
-                return ['status' => 'not_found', 'payload' => $this->sanitize($json)];
+            if ($this->providerReportedFailure($json)) {
+                return $this->classifyProviderFailure($json);
             }
 
             return [
@@ -101,7 +110,7 @@ final class LookupProviderRegistry
                 : $http->withToken($token);
             $response = $http->get(rtrim((string) $provider->base_url, '/').'/saldo');
             $json = $response->json();
-            if (! $response->successful() || ! is_array($json)) {
+            if (! $response->successful() || ! is_array($json) || $this->providerReportedFailure($json)) {
                 return null;
             }
             $value = data_get($json, 'saldo') ?? data_get($json, 'balance') ?? data_get($json, 'data.saldo') ?? data_get($json, 'data.balance');
@@ -110,6 +119,38 @@ final class LookupProviderRegistry
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private function providerReportedFailure(array $json): bool
+    {
+        $error = filter_var($json['error'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $success = array_key_exists('success', $json)
+            ? filter_var($json['success'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+
+        return $error || ! $success;
+    }
+
+    private function classifyProviderFailure(array $json): array
+    {
+        $message = mb_strtolower((string) (
+            data_get($json, 'message')
+            ?? data_get($json, 'mensagem')
+            ?? data_get($json, 'error_message')
+            ?? ''
+        ), 'UTF-8');
+
+        if (preg_match('/não encontr|nao encontr|não localiz|nao localiz|sem registro|sem cadastro|inexistente|não existe|nao existe/u', $message)) {
+            return ['status' => 'not_found', 'payload' => []];
+        }
+        if (preg_match('/saldo|balance|crédito|credito|insuficiente/u', $message)) {
+            return ['status' => 'unavailable', 'payload' => [], 'message' => 'O saldo do provedor é insuficiente para esta consulta.'];
+        }
+        if (preg_match('/token|credencial|autoriz|unauthoriz|forbidden|acesso/u', $message)) {
+            return ['status' => 'unavailable', 'payload' => [], 'message' => 'A credencial do provedor foi rejeitada.'];
+        }
+
+        return ['status' => 'unavailable', 'payload' => [], 'message' => 'O provedor recusou a consulta. Verifique a configuração e tente novamente.'];
     }
 
     private function token(object $provider): string

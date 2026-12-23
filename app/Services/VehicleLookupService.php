@@ -198,13 +198,13 @@ final class VehicleLookupService
     private function platePayload(array $payload): array
     {
         $raw = $this->unwrapPayload($payload);
-        $fipe = $raw['fipe'] ?? $raw['fipe_data'] ?? [];
-        if (! is_array($fipe)) $fipe = [];
+        $fipe = $raw['fipe'] ?? $payload['fipe'] ?? $raw['fipe_data'] ?? $payload['fipe_data'] ?? [];
+        $fipe = $this->normalizeFipePayload($fipe);
         return [
             'marca' => $raw['marca'] ?? $raw['brand'] ?? $raw['marca_modelo'] ?? null,
             'modelo' => $raw['modelo'] ?? $raw['model'] ?? null,
             'versao' => $raw['versao'] ?? $raw['version'] ?? null,
-            'ano_modelo' => $raw['ano_modelo'] ?? $raw['model_year'] ?? $raw['ano'] ?? null,
+            'ano_modelo' => $raw['ano_modelo'] ?? $raw['anoModelo'] ?? $raw['model_year'] ?? $raw['ano'] ?? null,
             'fipe' => [
                 'codigo' => $fipe['codigo'] ?? $fipe['code'] ?? $fipe['codeFipe'] ?? null,
                 'valor' => $fipe['valor'] ?? $fipe['price'] ?? $fipe['preco'] ?? null,
@@ -214,10 +214,32 @@ final class VehicleLookupService
         ];
     }
 
+    private function normalizeFipePayload(mixed $value): array
+    {
+        if (! is_array($value)) return [];
+        $rows = $value['dados'] ?? null;
+        if (! is_array($rows)) return $value;
+        if (! array_is_list($rows)) $rows = [$rows];
+        $rows = array_values(array_filter($rows, 'is_array'));
+        if ($rows === []) return [];
+        $first = $rows[0];
+        $versions = array_values(array_map(fn (array $row): array => [
+            'versao' => $row['versao'] ?? $row['version'] ?? $row['modelo'] ?? null,
+            'modelo' => $row['modelo'] ?? $row['model'] ?? null,
+        ], $rows));
+
+        return [
+            'codigo' => $first['codigo'] ?? $first['codigo_fipe'] ?? $first['codigoFipe'] ?? null,
+            'valor' => $first['valor'] ?? $first['preco'] ?? $first['price'] ?? null,
+            'referencia' => $first['referencia'] ?? $first['mes_referencia'] ?? $first['mesReferencia'] ?? null,
+            'versoes' => count($versions) > 1 ? $versions : [],
+        ];
+    }
+
     private function unwrapPayload(array $payload, int $depth = 0): array
     {
         if ($depth > 3) return $payload;
-        foreach (['data', 'resultado', 'result', 'vehicle', 'veiculo'] as $key) {
+        foreach (['data', 'resultado', 'result', 'vehicle', 'veiculo', 'placa', 'basico', 'dados'] as $key) {
             $value = $payload[$key] ?? null;
             if (is_array($value) && ! array_is_list($value)) {
                 return $this->unwrapPayload($value, $depth + 1);
