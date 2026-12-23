@@ -19,38 +19,12 @@ final class PlatformLookupController
 
     public function config()
     {
-        $providers = DB::table('lookup_providers')->orderBy('id')->get()->map(function (object $row): array {
-            return [
-                'id' => (int) $row->id,
-                'code' => $row->code,
-                'name' => $row->name,
-                'driver' => $row->driver,
-                'base_url' => $row->base_url,
-                'enabled' => (bool) $row->enabled,
-                'token_configured' => $row->token_ciphertext !== null,
-                'balance_units' => $row->balance_units === null ? null : (string) $row->balance_units,
-                'low_balance_units' => (string) $row->low_balance_units,
-                'balance_checked_at' => $row->balance_checked_at,
-            ];
-        })->values();
-        $products = DB::table('lookup_products')->orderBy('sort_order')->orderBy('id')->get()->map(function (object $row): array {
-            return [
-                'id' => (int) $row->id,
-                'code' => $row->code,
-                'name' => $row->name,
-                'description' => $row->description,
-                'provider_code' => $row->provider_code,
-                'endpoint' => $row->endpoint,
-                'enabled' => (bool) $row->enabled,
-                'user_visible' => (bool) $row->user_visible,
-                'free_allowed' => (bool) $row->free_allowed,
-                'charge_on_not_found' => (bool) $row->charge_on_not_found,
-                'provider_cost_units' => (string) $row->provider_cost_units,
-                'sale_price_cents' => (int) $row->sale_price_cents,
-                'cache_ttl_minutes' => (int) $row->cache_ttl_minutes,
-                'sort_order' => (int) $row->sort_order,
-            ];
-        })->values();
+        $providerRows = DB::table('lookup_providers')->orderBy('id')->get();
+        $providerByCode = $providerRows->keyBy('code');
+        $providers = $providerRows->map(fn (object $row): array => $this->provider($row))->values();
+        $products = DB::table('lookup_products')->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn (object $row): array => $this->productPayload($row, $providerByCode->get($row->provider_code)))
+            ->values();
         $plans = DB::table('saas_plans')->orderBy('id')->get(['id', 'name', 'monthly_cents', 'available']);
         $entitlements = DB::table('lookup_plan_entitlements')->orderBy('plan_id')->orderBy('product_code')->get();
 
@@ -124,7 +98,7 @@ final class PlatformLookupController
             'user_visible' => ['required', 'boolean'],
             'free_allowed' => ['required', 'boolean'],
             'charge_on_not_found' => ['required', 'boolean'],
-            'provider_cost_units' => ['required', 'numeric', 'min:0', 'max:999999999999.9999'],
+            'provider_cost_cents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:999999999999'],
             'sale_price_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'cache_ttl_minutes' => ['required', 'integer', 'min:1', 'max:10080'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
@@ -135,18 +109,36 @@ final class PlatformLookupController
         return DB::transaction(function () use ($request, $product, $data, $reason) {
             $row = DB::table('lookup_products')->where('code', $product)->lockForUpdate()->first();
             abort_unless($row, 404);
+            $providerRow = DB::table('lookup_providers')->where('code', $data['provider_code'])->first();
+            abort_unless($providerRow, 422, 'Selecione um provedor válido para o produto.');
+            $providerCostCents = array_key_exists('provider_cost_cents', $data)
+                ? $data['provider_cost_cents']
+                : $row->provider_cost_cents;
+            if ((bool) $data['enabled']) {
+                abort_if(! (bool) $providerRow->enabled, 422, 'Ative o provedor antes de disponibilizar este produto.');
+                abort_if($providerRow->token_ciphertext === null, 422, 'Configure o token do provedor antes de disponibilizar este produto.');
+                abort_if($providerCostCents === null, 422, 'Informe o custo desta consulta antes de disponibilizar este produto.');
+            }
             DB::table('lookup_products')->where('id', $row->id)->update([
-                ...$data,
                 'name' => trim($data['name']),
                 'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+                'provider_code' => $data['provider_code'],
                 'endpoint' => '/'.ltrim($data['endpoint'], '/'),
+                'enabled' => (bool) $data['enabled'],
+                'user_visible' => (bool) $data['user_visible'],
+                'free_allowed' => (bool) $data['free_allowed'],
+                'charge_on_not_found' => (bool) $data['charge_on_not_found'],
+                'provider_cost_cents' => $providerCostCents,
+                'sale_price_cents' => (int) $data['sale_price_cents'],
+                'cache_ttl_minutes' => (int) $data['cache_ttl_minutes'],
+                'sort_order' => (int) $data['sort_order'],
                 'updated_at' => now(),
             ]);
             $after = DB::table('lookup_products')->find($row->id);
             BillingAudit::record($request, 'lookup_product_saved', 'lookup_product', $product,
                 $this->productAudit($row), $this->productAudit($after), $reason);
 
-            return response()->json(['data' => $after]);
+            return response()->json(['data' => $this->productPayload($after, $providerRow)]);
         });
     }
 
@@ -195,18 +187,82 @@ final class PlatformLookupController
         return response()->json(['data' => $this->lookupMetrics()]);
     }
 
+    public function audit(Request $request)
+    {
+        $filters = $request->validate([
+            'product_code' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'status' => ['sometimes', 'nullable', 'in:reserved,succeeded,not_found,failed'],
+            'from' => ['sometimes', 'nullable', 'date'],
+            'to' => ['sometimes', 'nullable', 'date'],
+        ]);
+        $query = DB::table('lookup_requests as request')
+            ->leftJoin('lookup_products as product', 'product.code', '=', 'request.product_code')
+            ->leftJoin('lookup_providers as provider', 'provider.code', '=', 'request.provider_code')
+            ->select([
+                'request.id',
+                'request.created_at',
+                'request.product_code',
+                'product.name as product_name',
+                'request.provider_code',
+                'provider.name as provider_name',
+                'request.status',
+                'request.consumption_source',
+                'request.units',
+                'request.provider_cost_units',
+                'request.provider_cost_cents',
+                'request.sale_price_cents',
+                'request.error_code',
+                'request.error_message',
+            ])
+            ->when(filled($filters['product_code'] ?? null), fn ($q) => $q->where('request.product_code', $filters['product_code']))
+            ->when(filled($filters['status'] ?? null), fn ($q) => $q->where('request.status', $filters['status']))
+            ->when(filled($filters['from'] ?? null), fn ($q) => $q->whereDate('request.created_at', '>=', $filters['from']))
+            ->when(filled($filters['to'] ?? null), fn ($q) => $q->whereDate('request.created_at', '<=', $filters['to']))
+            ->orderByDesc('request.id');
+        $page = $query->paginate(30)->through(function (object $row): array {
+            $sale = (int) $row->sale_price_cents;
+            $cost = $row->provider_cost_cents === null ? null : (int) $row->provider_cost_cents;
+
+            return [
+                'id' => (int) $row->id,
+                'created_at' => $row->created_at,
+                'product_code' => $row->product_code,
+                'product_name' => $row->product_name,
+                'provider_code' => $row->provider_code,
+                'provider_name' => $row->provider_name,
+                'status' => $row->status,
+                'consumption_source' => $row->consumption_source,
+                'units' => (int) $row->units,
+                'provider_cost_units' => (string) $row->provider_cost_units,
+                'provider_cost_cents' => $cost,
+                'sale_price_cents' => $sale,
+                'margin_cents' => $cost === null ? null : $sale - $cost,
+                'margin_percent' => $sale > 0 && $cost !== null ? round((($sale - $cost) / $sale) * 100, 2) : null,
+                'error_code' => $row->error_code,
+                'error_message' => $row->error_message,
+            ];
+        });
+
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
+    }
+
     private function lookupMetrics(): array
     {
         $requests = DB::table('lookup_requests');
+        $succeeded = (clone $requests)->where('status', 'succeeded');
 
         return [
             'total' => (int) (clone $requests)->count(),
-            'succeeded' => (int) (clone $requests)->where('status', 'succeeded')->count(),
+            'succeeded' => (int) (clone $succeeded)->count(),
             'failed' => (int) (clone $requests)->whereIn('status', ['failed', 'not_found'])->count(),
-            'free' => (int) (clone $requests)->where('consumption_source', 'included')->where('status', 'succeeded')->count(),
-            'wallet' => (int) (clone $requests)->where('consumption_source', 'wallet')->where('status', 'succeeded')->count(),
-            'provider_cost_units' => (string) ((clone $requests)->where('status', 'succeeded')->sum('provider_cost_units')),
-            'revenue_cents' => (int) ((clone $requests)->where('status', 'succeeded')->sum('sale_price_cents')),
+            'free' => (int) (clone $succeeded)->where('consumption_source', 'included')->count(),
+            'wallet' => (int) (clone $succeeded)->where('consumption_source', 'wallet')->count(),
+            'provider_cost_units' => (string) ((clone $succeeded)->sum('provider_cost_units')),
+            'revenue_cents' => (int) ((clone $succeeded)->sum('sale_price_cents')),
+            'charged_revenue_cents' => (int) ((clone $succeeded)->where('consumption_source', 'wallet')->sum('sale_price_cents')),
+            'provider_cost_cents' => (int) ((clone $succeeded)->sum('provider_cost_cents')),
+            'cost_data_available' => (clone $succeeded)->whereNotNull('provider_cost_cents')->exists(),
+            'cost_data_complete' => (clone $succeeded)->whereNull('provider_cost_cents')->doesntExist(),
         ];
     }
 
@@ -223,6 +279,34 @@ final class PlatformLookupController
             'balance_units' => $row->balance_units === null ? null : (string) $row->balance_units,
             'low_balance_units' => (string) $row->low_balance_units,
             'balance_checked_at' => $row->balance_checked_at,
+        ];
+    }
+
+    private function productPayload(object $row, ?object $provider = null): array
+    {
+        $providerCost = $row->provider_cost_cents === null ? null : (int) $row->provider_cost_cents;
+        $sale = (int) $row->sale_price_cents;
+        $margin = $providerCost === null ? null : $sale - $providerCost;
+
+        return [
+            'id' => (int) $row->id,
+            'code' => $row->code,
+            'name' => $row->name,
+            'description' => $row->description,
+            'provider_code' => $row->provider_code,
+            'endpoint' => $row->endpoint,
+            'enabled' => (bool) $row->enabled,
+            'user_visible' => (bool) $row->user_visible,
+            'free_allowed' => (bool) $row->free_allowed,
+            'charge_on_not_found' => (bool) $row->charge_on_not_found,
+            'provider_cost_units' => (string) $row->provider_cost_units,
+            'provider_cost_cents' => $providerCost,
+            'sale_price_cents' => $sale,
+            'margin_cents' => $margin,
+            'margin_percent' => $sale > 0 && $margin !== null ? round(($margin / $sale) * 100, 2) : null,
+            'markup_percent' => $providerCost > 0 && $margin !== null ? round(($margin / $providerCost) * 100, 2) : null,
+            'cache_ttl_minutes' => (int) $row->cache_ttl_minutes,
+            'sort_order' => (int) $row->sort_order,
         ];
     }
 

@@ -96,4 +96,24 @@ final class PlatformMfaTest extends TestCase {
         'plan_id'=>$plan->id,'product_code'=>'plate_registration','enabled'=>true,'included_units'=>10,
     ]);
  }
+ public function test_lookup_catalog_reports_economics_and_audit_is_paginated():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    $provider=DB::table('lookup_providers')->where('code','placaefipe')->firstOrFail();
+    $this->putJson('/api/v1/platform/lookup/providers/placaefipe',[
+        'base_url'=>$provider->base_url,'token'=>'qa-provider-token','enabled'=>true,
+        'low_balance_units'=>'0',
+    ])->assertOk()->assertJsonMissingPath('data.unit_cost_cents');
+    $product=DB::table('lookup_products')->where('code','plate_registration')->firstOrFail();
+    $this->putJson('/api/v1/platform/lookup/products/plate_registration',[
+        'name'=>$product->name,'description'=>$product->description,'provider_code'=>'placaefipe',
+        'endpoint'=>'{value}','enabled'=>true,'user_visible'=>true,'free_allowed'=>true,
+        'charge_on_not_found'=>false,'provider_cost_cents'=>4,'sale_price_cents'=>900,
+        'cache_ttl_minutes'=>360,'sort_order'=>$product->sort_order,
+    ])->assertOk()->assertJsonPath('data.provider_cost_cents',4)->assertJsonPath('data.margin_cents',896)->assertJsonPath('data.margin_percent',99.56);
+    $this->getJson('/api/v1/platform/lookup/config')->assertOk()
+        ->assertJsonPath('products.0.provider_cost_cents',4);
+    $this->getJson('/api/v1/platform/lookup/audit')->assertOk()
+        ->assertJsonStructure(['current_page','data']);
+ }
 }

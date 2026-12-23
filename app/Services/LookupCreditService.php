@@ -110,6 +110,15 @@ final class LookupCreditService
             $products = DB::table('lookup_products')->where('enabled', true)->where('user_visible', true)->orderBy('sort_order')->get();
             $items = [];
             foreach ($products as $product) {
+                $provider = $this->providers->provider((string) $product->provider_code);
+                if (! $provider || ! $this->providers->available((string) $product->provider_code)) {
+                    continue;
+                }
+                if ($provider->balance_units !== null
+                    && (float) $provider->low_balance_units > 0
+                    && (float) $provider->balance_units <= (float) $provider->low_balance_units) {
+                    continue;
+                }
                 $entitlement = $plan?->id === null ? null : DB::table('lookup_plan_entitlements')
                     ->where('plan_id', $plan->id)->where('product_code', $product->code)->where('enabled', true)->first();
                 $used = $this->includedUsed($tenant, (string) $product->code, $entitlement?->renewal_period);
@@ -206,6 +215,10 @@ final class LookupCreditService
                 return ['allowed' => false, 'consumption' => $this->consumption($tenant, $product->code, $source, false)];
             }
 
+            $providerCost = $product->provider_cost_cents === null
+                ? null
+                : (int) $product->provider_cost_cents;
+
             $id = DB::table('lookup_requests')->insertGetId([
                 'tenant_id' => $tenant,
                 'user_id' => $userId,
@@ -219,6 +232,8 @@ final class LookupCreditService
                 'period_key' => $period,
                 'units' => 1,
                 'provider_cost_units' => $product->provider_cost_units,
+                'provider_unit_cost_cents' => null,
+                'provider_cost_cents' => $providerCost,
                 'sale_price_cents' => $product->sale_price_cents,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -274,7 +289,12 @@ final class LookupCreditService
                     'units' => 1,
                     'source' => 'lookup_consumption',
                     'reference' => (string) $request->id,
-                    'metadata' => json_encode(['provider_cost_units' => $request->provider_cost_units, 'sale_price_cents' => $request->sale_price_cents], JSON_THROW_ON_ERROR),
+                    'metadata' => json_encode([
+                        'provider_cost_units' => $request->provider_cost_units,
+                        'provider_unit_cost_cents' => $request->provider_unit_cost_cents,
+                        'provider_cost_cents' => $request->provider_cost_cents,
+                        'sale_price_cents' => $request->sale_price_cents,
+                    ], JSON_THROW_ON_ERROR),
                     'created_at' => now(),
                 ]);
             }

@@ -26,6 +26,16 @@ final class LookupProviderRegistry
         }
     }
 
+    public function available(string $code): bool
+    {
+        $provider = $this->provider($code);
+        if (! $provider || ! (bool) $provider->enabled) {
+            return false;
+        }
+
+        return $this->token($provider) !== '';
+    }
+
     public function lookup(object $product, string $value): array
     {
         $provider = $this->provider((string) $product->provider_code);
