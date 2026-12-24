@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -70,12 +71,29 @@ final class MarketplaceTest extends TestCase
         $this->assertArrayNotHasKey('asking_price_cents', $public['vehicle']);
         $this->assertNotEmpty($public['cover_url']);
 
+        $this->getJson('/api/v1/marketplace/listings?brand=Marca&model=Modelo&state=SP&city=S%C3%A3o%20Paulo&min_price_cents=4000000&sort=price_asc')
+            ->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/marketplace/listings?state=SE')
+            ->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/v1/marketplace/filter-options')
+            ->assertOk()->assertJsonPath('data.states.0', 'SP');
         $detail = $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])
             ->assertOk()->assertJsonPath('data.vehicle.brand', 'Marca privada')
             ->assertJsonMissingPath('data.vehicle.plate')
             ->json('data');
         $this->assertCount(1, $detail['media']);
-        $this->get($detail['media'][0]['url'])->assertOk();
+        $mediaResponse = $this->get($detail['media'][0]['url'])->assertOk();
+        $this->assertStringContainsString('no-store', $mediaResponse->headers->get('Cache-Control'));
+        $expires = \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->value('publication_expires_at');
+        \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->update(['publication_expires_at' => now()->subDay()]);
+        $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])->assertNotFound();
+        $this->get($detail['media'][0]['url'])->assertNotFound();
+        $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
+        \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->update(['publication_expires_at' => $expires]);
+        \Illuminate\Support\Facades\DB::table('repasse_cases')->where('id', $vehicle)->update(['sold_on' => now()->toDateString()]);
+        $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])->assertNotFound();
+        $this->get($detail['media'][0]['url'])->assertNotFound();
+        \Illuminate\Support\Facades\DB::table('repasse_cases')->where('id', $vehicle)->update(['sold_on' => null]);
         $this->withToken($adminToken)->postJson('/api/v1/marketplace/listings/'.$public['public_id'].'/report', [
             'category' => 'misleading',
             'details' => 'Denúncia de teste para a fila de moderação.',
@@ -140,10 +158,73 @@ final class MarketplaceTest extends TestCase
         $this->getJson('/api/v1/marketplace/listings')->assertOk();
     }
 
-    /** @return array{0: User, 1: string} */
-    private function operatorToken(string $slug): array
+    public function test_marketplace_rejects_document_images_and_revokes_reclassified_photos(): void
     {
-        $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        [, $token] = $this->operatorToken('marketplace-photo-safety');
+        $vehicle = $this->vehicle($token);
+        $document = $this->withToken($token)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('documento.jpg'), 'document_type' => 'crlv',
+        ])->assertCreated()->json('data.id');
+        $photo = $this->withToken($token)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('veiculo.jpg'), 'document_type' => 'foto_veiculo',
+        ])->assertCreated()->json('data.id');
+        $id = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle, 'title' => 'Veículo de teste', 'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/media', [
+            'evidence_id' => $document,
+        ])->assertNotFound();
+        $attached = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/media', [
+            'evidence_id' => $photo,
+        ])->assertOk()->json('data.media.0.id');
+        $this->withToken($token)->patchJson('/api/v1/marketplace/my-listings/'.$id.'/media/order', [
+            'media_ids' => [$attached], 'cover_id' => $attached,
+        ])->assertOk()->assertJsonPath('data.media.0.is_cover', true);
+        $this->withToken($token)->patchJson('/api/v1/repasse-cases/'.$vehicle.'/evidence/'.$photo, [
+            'document_type' => 'crlv',
+        ])->assertOk();
+        $this->withToken($token)->patchJson('/api/v1/repasse-cases/'.$vehicle.'/evidence/'.$photo, [
+            'document_type' => 'foto_veiculo',
+        ])->assertOk();
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/submit', [
+            'confirm_publication' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('media');
+    }
+
+    public function test_marketplace_cannot_attach_a_photo_from_another_tenant(): void
+    {
+        [, $ownerToken] = $this->operatorToken('marketplace-isolation-owner');
+        [, $otherToken] = $this->operatorToken('marketplace-isolation-other', true);
+        $vehicle = $this->vehicle($ownerToken);
+        $otherVehicle = $this->vehicle($otherToken);
+        $photo = $this->withToken($otherToken)->post('/api/v1/repasse-cases/'.$otherVehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('outro.jpg'), 'document_type' => 'foto_veiculo',
+        ])->assertCreated()->json('data.id');
+        $listing = $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle, 'title' => 'Veículo exclusivo', 'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/media', [
+            'evidence_id' => $photo,
+        ])->assertNotFound();
+        $this->withToken($otherToken)->getJson('/api/v1/marketplace/my-listings/'.$listing)->assertNotFound();
+    }
+
+    public function test_marketplace_rejects_invalid_filter_ranges(): void
+    {
+        $this->getJson('/api/v1/marketplace/listings?min_year=2025&max_year=2020')
+            ->assertUnprocessable()->assertJsonValidationErrors('max_year');
+        $this->getJson('/api/v1/marketplace/listings?sort=invalid')
+            ->assertUnprocessable()->assertJsonValidationErrors('sort');
+    }
+
+    /** @return array{0: User, 1: string} */
+    private function operatorToken(string $slug, bool $separateTenant = false): array
+    {
+        $attributes = ['password' => 'Strong-Passphrase-123!'];
+        if ($separateTenant) {
+            $attributes['tenant_id'] = Tenant::query()->create(['slug' => $slug, 'name' => 'Empresa isolada', 'is_active' => true])->id;
+        }
+        $user = User::factory()->create($attributes);
         $role = Role::query()->create([
             'tenant_id' => $user->tenant_id,
             'slug' => $slug,

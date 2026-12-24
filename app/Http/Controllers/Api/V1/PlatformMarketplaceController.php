@@ -46,7 +46,7 @@ final class PlatformMarketplaceController extends Controller
                     })
                     ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
                     ->whereNull('e.archived_at')
-                    ->where('e.mime', 'like', 'image/%')
+                    ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', \App\Services\MarketplaceListingService::PHOTO_MIMES)
                     ->selectRaw('COUNT(*)'),
                 'media_count'
             );
@@ -79,7 +79,7 @@ final class PlatformMarketplaceController extends Controller
         $row = DB::transaction(function () use ($data, $actor, $listing): object {
             $current = DB::table('marketplace_listings')->where('id', $listing)->lockForUpdate()->first();
             abort_unless($current, 404);
-            $case = DB::table('repasse_cases')->where('id', $current->repasse_case_id)->where('tenant_id', $current->tenant_id)->first([
+            $case = DB::table('repasse_cases')->where('id', $current->repasse_case_id)->where('tenant_id', $current->tenant_id)->lockForUpdate()->first([
                 'id', 'status', 'sold_on', 'admin_deleted_at',
             ]);
             abort_unless($case, 404);
@@ -96,13 +96,17 @@ final class PlatformMarketplaceController extends Controller
                 if ($case->status !== 'draft' || $case->sold_on !== null || $case->admin_deleted_at !== null) {
                     throw ValidationException::withMessages(['listing' => 'O veículo não está disponível para publicação.']);
                 }
+                if (! $current->consent_at || $current->archived_at || ($current->publication_expires_at && now()->gte($current->publication_expires_at))
+                    || ! DB::table('tenants')->where('id', $current->tenant_id)->where('is_active', true)->exists()) {
+                    throw ValidationException::withMessages(['listing' => 'Consentimento, validade ou empresa indisponível. Solicite novo envio.']);
+                }
                 $hasMedia = DB::table('marketplace_listing_media as lm')
                     ->join('repasse_case_evidence as e', function ($join): void {
                         $join->on('e.id', '=', 'lm.evidence_id')
                             ->on('e.tenant_id', '=', 'lm.tenant_id');
                     })
                     ->where('lm.marketplace_listing_id', $listing)->where('lm.tenant_id', $current->tenant_id)->where('e.repasse_case_id', $current->repasse_case_id)
-                    ->whereNull('e.archived_at')->where('e.mime', 'like', 'image/%')->exists();
+                    ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', \App\Services\MarketplaceListingService::PHOTO_MIMES)->exists();
                 if (! $hasMedia) {
                     throw ValidationException::withMessages(['media' => 'O anúncio precisa de ao menos uma foto válida.']);
                 }

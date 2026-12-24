@@ -190,6 +190,9 @@ final class CaseEvidenceController extends Controller
             }
             $updates['updated_at'] = now();
             TenantDB::table('repasse_case_evidence')->where('id', $evidence)->update($updates);
+            if ($nextType !== 'foto_veiculo') {
+                $this->revokeMarketplacePhoto($case, $evidence, $request);
+            }
             $this->operations->event($case, $request, 'evidence_updated');
 
             return $this->metadata($case, $evidence);
@@ -234,6 +237,7 @@ final class CaseEvidenceController extends Controller
                 ]);
                 TenantDB::table('repasse_case_evidence')->where('id', $evidence)
                     ->update(['archived_at' => now(), 'is_cover' => false, 'updated_at' => now()]);
+                $this->revokeMarketplacePhoto($case, $evidence, $request);
                 $this->operations->event($case, $request, 'evidence_replaced');
             });
         } catch (Throwable $e) {
@@ -256,11 +260,23 @@ final class CaseEvidenceController extends Controller
             }
             TenantDB::table('repasse_case_evidence')->where('id', $evidence)
                 ->update(['archived_at' => now(), 'updated_at' => now()]);
+            $this->revokeMarketplacePhoto($case, $evidence, $request);
             $this->operations->event($case, $request, 'evidence_archived');
         });
 
         return response()->json(['data' => $this->metadata($case, $evidence)])
             ->header('Cache-Control', 'no-store');
+    }
+
+    private function revokeMarketplacePhoto(int $case, int $evidence, Request $request): void
+    {
+        $listing = TenantDB::table('marketplace_listings')->where('repasse_case_id', $case)->first();
+        if ($listing && TenantDB::table('marketplace_listing_media')->where('marketplace_listing_id', $listing->id)
+            ->where('evidence_id', $evidence)->delete()) {
+            $service = app(\App\Services\MarketplaceListingService::class);
+            $service->normalizeCover((int) $listing->id);
+            $service->event((int) $listing->id, $request, 'media_revoked', $listing->status, $listing->status, 'Foto: '.$evidence);
+        }
     }
 
     private function metadata(int $case, int $id): object

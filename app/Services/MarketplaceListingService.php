@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 final class MarketplaceListingService
 {
+    public const PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+
     public const STATUSES = ['draft', 'pending_review', 'published', 'paused', 'rejected'];
 
     public function listing(int $id, bool $lock = false): object
@@ -48,6 +50,7 @@ final class MarketplaceListingService
             ]);
         }
 
+        VehicleSociety::assertMutable((int) $case->tenant_id, $caseId);
         return $case;
     }
 
@@ -83,9 +86,12 @@ final class MarketplaceListingService
                 $join->on('e.id', '=', 'lm.evidence_id')
                     ->on('e.tenant_id', '=', 'lm.tenant_id');
             })
-            ->where('lm.marketplace_listing_id', $listingId)
+            ->join('marketplace_listings as l', function ($join): void {
+                $join->on('l.id', '=', 'lm.marketplace_listing_id')->on('l.tenant_id', '=', 'lm.tenant_id');
+            })
+            ->where('lm.marketplace_listing_id', $listingId)->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
             ->whereNull('e.archived_at')
-            ->where('e.mime', 'like', 'image/%')
+            ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', self::PHOTO_MIMES)
             ->orderByDesc('lm.is_cover')
             ->orderBy('lm.display_order')
             ->orderBy('lm.id')
@@ -103,9 +109,28 @@ final class MarketplaceListingService
             ])->all();
     }
 
+    public function normalizeCover(int $listingId): void
+    {
+        $media = $this->media($listingId);
+        TenantDB::table('marketplace_listing_media')->where('marketplace_listing_id', $listingId)->update(['is_cover' => false]);
+        if ($media !== []) {
+            TenantDB::table('marketplace_listing_media')->where('marketplace_listing_id', $listingId)
+                ->where('id', $media[0]['id'])->update(['is_cover' => true]);
+        }
+    }
+
     public function privatePayload(object $listing): array
     {
+        $case = TenantDB::table('repasse_cases')->where('id', $listing->repasse_case_id)->first();
+        $available = $case && $case->status === 'draft' && $case->sold_on === null && $case->admin_deleted_at === null;
+        $media = $this->media((int) $listing->id);
+        $effective = ! $available ? 'unavailable' : (
+            $listing->status === 'published' && $listing->publication_expires_at && now()->gte($listing->publication_expires_at)
+                ? 'expired' : ($listing->status === 'published' && $media === [] ? 'unavailable_media' : $listing->status)
+        );
         return [
+            'effective_status' => $effective,
+            'vehicle_available' => (bool) $available,
             'id' => (int) $listing->id,
             'public_id' => (string) $listing->public_id,
             'repasse_case_id' => (int) $listing->repasse_case_id,
@@ -125,7 +150,7 @@ final class MarketplaceListingService
             'publication_expires_at' => $listing->publication_expires_at,
             'created_at' => $listing->created_at,
             'updated_at' => $listing->updated_at,
-            'media' => $this->media((int) $listing->id),
+            'media' => $media,
         ];
     }
 
