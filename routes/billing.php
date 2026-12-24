@@ -30,6 +30,11 @@ Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])-
         Route::post('mfa/lock', [\App\Http\Controllers\Api\V1\PlatformMfaController::class, 'lock'])->name('platform.mfa.lock');
         Route::get('moderation/reports', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'index']);
         Route::post('moderation/reports/{report}/resolve', [\App\Http\Controllers\Api\V1\PlatformModerationController::class, 'resolve']);
+        Route::get('marketplace/overview', [Marketplace::class, 'overview']);
+        Route::get('marketplace/listings/{listing}', [Marketplace::class, 'show'])->whereNumber('listing');
+        Route::get('marketplace/listings/{listing}/media/{media}', [Marketplace::class, 'photo'])->whereNumber('listing')->whereNumber('media');
+        Route::get('marketplace/contact-reports', [Marketplace::class, 'contactReports']);
+        Route::post('marketplace/contact-reports/{report}/resolve', [Marketplace::class, 'resolveContactReport'])->whereNumber('report');
         Route::get('marketplace/listings', [Marketplace::class, 'index'])->name('platform.marketplace.index');
         Route::post('marketplace/listings/{listing}/review', [Marketplace::class, 'review'])
             ->whereNumber('listing')->name('platform.marketplace.review');

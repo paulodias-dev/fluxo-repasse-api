@@ -949,3 +949,6 @@ Backlog canônico derivado das 20 decisões. Os IDs substituem referências ilus
 Estados de execução: backlog → pronto → em execução → em revisão → integrado → aceito no código. Homologação e publicação em trilhas próprias. Estado de aderência: implementado, parcial, pendente, divergente, redundante, futuro, não verificado, não aplicável (justificado). Não confundir estado de PR com main. A cada macroentrega registrar SHA, arquivos, critérios, comandos/resultados e pendências. Não usar quantidade de commits como progresso.
 
 O arquivo `BACKLOG.json` contém os mesmos IDs, versão, macro, regras, critérios e dependências em formato estruturado para importação futura; não cria issues no GitHub. Não editar separadamente de forma divergente.
+
+### Marketplace — aceite técnico pendente
+Governança, denúncias, BI e paridade incremental propostas em Macroentrega 03; ver [matriz e gates](MARKETPLACE-MACRO-03.md). Não considerar teste escrito ou merge como homologação.

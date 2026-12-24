@@ -100,3 +100,6 @@ Sociedade: aquisição 50.000, A aporta 35.000 e paga despesa reembolsável 2.00
 - Pedido: pendente → confirmado → em execução → concluído ou falha reconciliada → restituição pendente → restituído. Estado financeiro e entrega separados; eventos fora de ordem não podem regredir estado confirmado.
 - Assinatura: base gratuita, pendente, vigente, cancelada com vigência residual, expirada; falha de renovação não autoriza revogar período já pago. Estados de gateway mapeados explicitamente.
 - Anúncio: rascunho → moderação quando aplicável → publicado → pausado/expirado/encerrado; proposta não altera ficha automaticamente.
+
+### Marketplace — decisão de moderação e BI
+Moderação exige justificativa explícita, preserva histórico e não libera dossiê privado. Denúncia comercial limita-se ao relato voluntário; a restrição administrativa de envio independe do bloqueio individual. Métricas por coorte de anúncios, sem visitantes únicos. Política e operação: [Macroentrega 03](MARKETPLACE-MACRO-03.md).

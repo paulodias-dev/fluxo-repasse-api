@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\PlatformVehicleAccess;
+use App\Services\MarketplaceListingService;
+use App\Services\MediaStorage;
+use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,11 +18,36 @@ final class PlatformMarketplaceController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $filters = $request->validate([
-            'status' => ['sometimes', Rule::in(['all', 'draft', 'pending_review', 'published', 'paused', 'rejected'])],
+        $filters = $this->filters($request);
+        $query = $this->listings($filters);
+        $this->applyStatus($query, $filters['status'] ?? 'pending_review');
+        $this->applyActivity($query, $filters['activity'] ?? null);
+        $this->selectEffective($query);
+
+        return response()->json($query->orderByDesc('l.updated_at')->orderByDesc('l.id')->paginate(25))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    private function filters(Request $request, bool $reports = false): array
+    {
+        return $request->validate([
+            'status' => ['sometimes', Rule::in($reports ? ['all', 'pending', 'resolved'] : ['all', 'draft', 'pending_review', 'published', 'paused', 'rejected', 'expired', 'unavailable'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'tenant_id' => ['sometimes', 'integer', 'min:1'],
+            'listing_id' => ['sometimes', 'integer', 'min:1'],
+            'vehicle_type' => ['sometimes', Rule::in(['cars', 'motorcycles', 'trucks'])],
+            'state' => ['sometimes', 'string', 'size:2'],
+            'city' => ['sometimes', 'string', 'max:100'],
+            'from' => ['sometimes', 'date_format:Y-m-d'],
+            'to' => ['sometimes', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
+            'activity' => ['sometimes', Rule::in(['views', 'favorites', 'contacts', 'reports'])],
+            'category' => ['sometimes', 'string', 'max:24'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
+    }
+
+    private function listings(array $filters): Builder
+    {
         $query = DB::table('marketplace_listings as l')
             ->join('repasse_cases as c', function ($join): void {
                 $join->on('c.id', '=', 'l.repasse_case_id')
@@ -50,8 +78,16 @@ final class PlatformMarketplaceController extends Controller
                     ->selectRaw('COUNT(*)'),
                 'media_count'
             );
-        if (($filters['status'] ?? 'pending_review') !== 'all') {
-            $query->where('l.status', $filters['status'] ?? 'pending_review');
+        foreach (['tenant_id' => 'l.tenant_id', 'listing_id' => 'l.id', 'vehicle_type' => 'c.vehicle_type', 'state' => 'l.state', 'city' => 'l.city'] as $key => $column) {
+            if (isset($filters[$key])) {
+                $query->where($column, $key === 'state' ? strtoupper($filters[$key]) : $filters[$key]);
+            }
+        }
+        if (isset($filters['from'])) {
+            $query->where('l.created_at', '>=', $filters['from'].' 00:00:00');
+        }
+        if (isset($filters['to'])) {
+            $query->where('l.created_at', '<=', $filters['to'].' 23:59:59');
         }
         $term = trim((string) ($filters['search'] ?? ''));
         if ($term !== '') {
@@ -65,12 +101,130 @@ final class PlatformMarketplaceController extends Controller
             });
         }
 
-        return response()->json($query->orderByDesc('l.updated_at')->orderByDesc('l.id')->paginate(25))
+        return $query;
+    }
+
+    private function publicIds(): Builder
+    {
+        return app(MarketplaceListingService::class)->publicQuery()->select('l.id');
+    }
+
+    private function applyStatus(Builder $query, string $status): void
+    {
+        if ($status === 'all') {
+            return;
+        }
+        if ($status === 'published') {
+            $query->whereIn('l.id', $this->publicIds());
+        } elseif ($status === 'expired') {
+            $query->where('l.status', 'published')->where('l.publication_expires_at', '<=', now());
+        } elseif ($status === 'unavailable') {
+            $query->where('l.status', 'published')->whereNotIn('l.id', $this->publicIds())
+                ->where(fn (Builder $q) => $q->whereNull('l.publication_expires_at')->orWhere('l.publication_expires_at', '>', now()));
+        } else {
+            $query->where('l.status', $status);
+        }
+    }
+
+    private function selectEffective(Builder $query): void
+    {
+        $public = $this->publicIds();
+        $query->addSelect('l.detail_views', 'c.vehicle_type')
+            ->selectSub(DB::table('marketplace_favorites')->whereColumn('listing_id', 'l.id')->selectRaw('COUNT(*)'), 'favorite_count')
+            ->selectSub(DB::table('marketplace_contacts')->whereColumn('listing_id', 'l.id')->selectRaw('COUNT(*)'), 'contact_count')
+            ->selectSub(DB::table('marketplace_listing_reports')->whereColumn('marketplace_listing_id', 'l.id')->selectRaw('COUNT(*)'), 'report_count')
+            ->selectSub(DB::table('marketplace_contact_reports as cr')->join('marketplace_contacts as mc', 'mc.id', '=', 'cr.contact_id')->whereColumn('mc.listing_id', 'l.id')->selectRaw('COUNT(*)'), 'contact_report_count')
+            ->selectRaw("CASE WHEN l.status = 'published' AND l.publication_expires_at <= ? THEN 'expired' WHEN l.status = 'published' AND l.id NOT IN (".$public->toSql().") THEN 'unavailable' ELSE l.status END AS effective_status",
+                [now(), ...$public->getBindings()]);
+    }
+
+    private function applyActivity(Builder $query, ?string $activity): void
+    {
+        if ($activity === 'views') {
+            $query->where('l.detail_views', '>', 0);
+        } elseif ($activity === 'favorites' || $activity === 'contacts') {
+            $query->whereExists(DB::table($activity === 'favorites' ? 'marketplace_favorites' : 'marketplace_contacts')->whereColumn('listing_id', 'l.id')->selectRaw('1'));
+        } elseif ($activity === 'reports') {
+            $query->where(fn (Builder $q) => $q
+                ->whereExists(DB::table('marketplace_listing_reports')->whereColumn('marketplace_listing_id', 'l.id')->selectRaw('1'))
+                ->orWhereExists(DB::table('marketplace_contact_reports as cr')->join('marketplace_contacts as mc', 'mc.id', '=', 'cr.contact_id')->whereColumn('mc.listing_id', 'l.id')->selectRaw('1')));
+        }
+    }
+
+    public function overview(Request $request): JsonResponse
+    {
+        $filters = $this->filters($request);
+        $base = $this->listings($filters);
+        $ids = (clone $base)->select('l.id');
+        $counts = [];
+        foreach (['draft', 'pending_review', 'published', 'paused', 'rejected', 'expired', 'unavailable'] as $status) {
+            $q = clone $base;
+            $this->applyStatus($q, $status);
+            $counts[$status] = $q->count();
+        }
+        return response()->json(['data' => [
+            'statuses' => $counts,
+            'detail_views' => (int) DB::table('marketplace_listings')->whereIn('id', clone $ids)->sum('detail_views'),
+            'favorites' => DB::table('marketplace_favorites')->whereIn('listing_id', clone $ids)->count(),
+            'contacts' => DB::table('marketplace_contacts')->whereIn('listing_id', clone $ids)->count(),
+            'reports' => DB::table('marketplace_listing_reports')->whereIn('marketplace_listing_id', clone $ids)->count(),
+            'contact_reports' => DB::table('marketplace_contact_reports as cr')->join('marketplace_contacts as mc', 'mc.id', '=', 'cr.contact_id')->whereIn('mc.listing_id', clone $ids)->count(),
+            'period_basis' => 'listing_created_at',
+            'activity_basis' => 'lifetime_for_selected_listings',
+        ]])->header('Cache-Control', 'no-store, private');
+    }
+
+    private function authorizedPhotos(int $listing): Builder
+    {
+        return DB::table('marketplace_listing_media as lm')
+            ->join('marketplace_listings as l', function ($join): void {
+                $join->on('l.id', '=', 'lm.marketplace_listing_id')->on('l.tenant_id', '=', 'lm.tenant_id');
+            })
+            ->join('repasse_case_evidence as e', function ($join): void {
+                $join->on('e.id', '=', 'lm.evidence_id')->on('e.tenant_id', '=', 'l.tenant_id')->on('e.repasse_case_id', '=', 'l.repasse_case_id');
+            })
+            ->where('l.id', $listing)->whereIn('l.status', ['pending_review', 'published'])
+            ->whereNotNull('l.consent_at')->whereNull('l.archived_at')
+            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES);
+    }
+
+    public function show(Request $request, int $listing): JsonResponse
+    {
+        $request->validate(['history_page' => ['sometimes', 'integer', 'min:1']]);
+        $query = $this->listings(['listing_id' => $listing]);
+        $this->selectEffective($query);
+        $row = $query->addSelect('l.description', 'l.consent_at', 'l.is_negotiable', 'c.model_year', 'c.vehicle_version')->first();
+        abort_unless($row, 404);
+        $photos = $this->authorizedPhotos($listing)->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
+            ->get(['lm.id', 'lm.is_cover', 'lm.display_order', 'e.mime']);
+        $history = DB::table('marketplace_listing_events')->where('marketplace_listing_id', $listing)->where('tenant_id', $row->tenant_id)
+            ->orderByDesc('id')->paginate(25, ['id', 'event_type', 'from_status', 'to_status', 'note', 'actor_user_id', 'created_at'], 'history_page');
+        return response()->json(['data' => $row, 'media' => $photos, 'history' => $history])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function photo(Request $request, int $listing, int $media, MediaStorage $storage): Response
+    {
+        PlatformVehicleAccess::mfa($request);
+        $row = $this->authorizedPhotos($listing)->where('lm.id', $media)->first(['e.storage_path', 'e.mime']);
+        abort_unless($row && $storage->exists($row->storage_path), 404);
+        DB::table('platform_client_audits')->insert([
+            'actor_id' => $request->user('api')->id, 'resource' => 'market_listing', 'resource_id' => $listing,
+            'action' => 'media_preview', 'reason' => 'Revisão de foto consentida para publicação.',
+            'before_json' => json_encode([], JSON_THROW_ON_ERROR), 'after_json' => json_encode(['media_id' => $media], JSON_THROW_ON_ERROR), 'created_at' => now(),
+        ]);
+        return $storage->response($row->storage_path, ['Content-Type' => $row->mime, 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    private function requireReason(Request $request): void
+    {
+        $request->merge(['reason' => is_string($request->input('reason')) ? trim($request->input('reason')) : $request->input('reason')]);
+        $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
     }
 
     public function review(Request $request, int $listing): JsonResponse
     {
+        $this->requireReason($request);
         $data = PlatformVehicleAccess::confirmation($request, [
             'decision' => ['required', Rule::in(['approve', 'reject', 'suspend'])],
         ]);
@@ -150,10 +304,7 @@ final class PlatformMarketplaceController extends Controller
 
     public function reports(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'status' => ['sometimes', Rule::in(['pending', 'resolved', 'all'])],
-            'page' => ['sometimes', 'integer', 'min:1'],
-        ]);
+        $data = $this->filters($request, true);
         $query = DB::table('marketplace_listing_reports as r')
             ->join('marketplace_listings as l', 'l.id', '=', 'r.marketplace_listing_id')
             ->join('tenants as company', 'company.id', '=', 'l.tenant_id')
@@ -168,6 +319,10 @@ final class PlatformMarketplaceController extends Controller
         if (($data['status'] ?? 'pending') !== 'all') {
             $query->where('r.status', $data['status'] ?? 'pending');
         }
+        $query->whereIn('l.id', $this->listings($data)->select('l.id'));
+        if (isset($data['category'])) {
+            $query->where('r.category', $data['category']);
+        }
 
         return response()->json($query->orderByDesc('r.id')->paginate(25))
             ->header('Cache-Control', 'no-store, private');
@@ -175,6 +330,7 @@ final class PlatformMarketplaceController extends Controller
 
     public function resolveReport(Request $request, int $report): JsonResponse
     {
+        $this->requireReason($request);
         $data = PlatformVehicleAccess::confirmation($request, [
             'decision' => ['required', Rule::in(['dismiss', 'pause'])],
         ]);
@@ -233,6 +389,55 @@ final class PlatformMarketplaceController extends Controller
             'id' => (int) $row->id, 'status' => (string) $row->status,
             'resolution' => $row->resolution, 'resolved_at' => $row->resolved_at,
         ]])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function contactReports(Request $request): JsonResponse
+    {
+        $filters = $this->filters($request, true);
+        $query = DB::table('marketplace_contact_reports as r')
+            ->join('marketplace_contacts as mc', 'mc.id', '=', 'r.contact_id')
+            ->join('marketplace_listings as l', 'l.id', '=', 'mc.listing_id')
+            ->join('tenants as company', 'company.id', '=', 'l.tenant_id')
+            ->whereIn('l.id', $this->listings($filters)->select('l.id'))
+            ->select(['r.id', 'r.category', 'r.details', 'r.status', 'r.created_at', 'r.resolved_at', 'r.resolution',
+                'l.id as marketplace_listing_id', 'l.title', 'l.status as listing_status', 'company.name as company_name', 'mc.admin_blocked_at'])
+            ->selectSub(DB::table('platform_client_audits as a')->where('a.resource', 'market_contact_report')->where('a.action', 'report_resolved')->whereColumn('a.resource_id', 'r.id')->orderByDesc('a.id')->limit(1)->select('a.reason'), 'resolution_reason');
+        if (($filters['status'] ?? 'pending') !== 'all') {
+            $query->where('r.status', $filters['status'] ?? 'pending');
+        }
+        if (isset($filters['category'])) {
+            $query->where('r.category', $filters['category']);
+        }
+        return response()->json($query->orderByDesc('r.id')->paginate(25))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function resolveContactReport(Request $request, int $report): JsonResponse
+    {
+        $this->requireReason($request);
+        $data = PlatformVehicleAccess::confirmation($request, ['decision' => ['required', Rule::in(['dismiss', 'restrict'])]]);
+        $actor = $request->user('api');
+        DB::transaction(function () use ($data, $actor, $report): void {
+            $row = DB::table('marketplace_contact_reports')->where('id', $report)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            abort_if($row->status !== 'pending', 409, 'Denúncia já revisada.');
+            $contact = DB::table('marketplace_contacts')->where('id', $row->contact_id)->firstOrFail();
+            DB::table('collab_conversations')->where('id', $contact->conversation_id)->lockForUpdate()->firstOrFail();
+            $now = now();
+            if ($data['decision'] === 'restrict') {
+                DB::table('marketplace_contacts')->where('id', $contact->id)->update(['admin_blocked_at' => $now]);
+            }
+            DB::table('marketplace_contact_reports')->where('id', $report)->update([
+                'status' => 'resolved', 'resolved_by' => $actor->id, 'resolved_at' => $now,
+                'resolution' => $data['decision'], 'updated_at' => $now,
+            ]);
+            DB::table('platform_client_audits')->insert([
+                'actor_id' => $actor->id, 'resource' => 'market_contact_report', 'resource_id' => $report,
+                'action' => 'report_resolved', 'reason' => $data['reason'],
+                'before_json' => json_encode(['status' => 'pending'], JSON_THROW_ON_ERROR),
+                'after_json' => json_encode(['status' => 'resolved', 'decision' => $data['decision']], JSON_THROW_ON_ERROR), 'created_at' => $now,
+            ]);
+        }, 3);
+        return response()->json(['data' => ['id' => $report, 'status' => 'resolved', 'resolution' => $data['decision']]])->header('Cache-Control', 'no-store, private');
     }
 
     private function payload(object $row): array

@@ -41,3 +41,5 @@ Os números da auditoria inicial acima são históricos. O inventário corrente 
 
 ## Macro 18 — contratação por espaço e reconciliação
 - [MACRO-18-COMERCIAL-ESPACOS.md](MACRO-18-COMERCIAL-ESPACOS.md): autoridade de contratação do contexto assinado, substituição Google sandbox, evidência e gates restantes.
+
+- [Marketplace — Macroentrega 03: governança e operação](MARKETPLACE-MACRO-03.md)

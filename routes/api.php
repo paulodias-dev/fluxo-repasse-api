@@ -181,6 +181,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/listings/{publicId}/interest', [MarketplaceController::class, 'interest'])->whereUuid('publicId')->middleware('throttle:marketplace-write');
         Route::get('/contacts', [MarketplaceController::class, 'contacts'])->middleware('throttle:marketplace-public');
         Route::get('/contacts/{conversation}', [MarketplaceController::class, 'contact'])->whereNumber('conversation')->middleware('throttle:marketplace-public');
+        Route::post('/contacts/{conversation}/report', [MarketplaceController::class, 'reportContact'])->whereNumber('conversation')->middleware('throttle:marketplace-write');
         Route::patch('/contacts/{conversation}/block', [MarketplaceController::class, 'blockContact'])->whereNumber('conversation')->middleware('throttle:marketplace-write');
         // Denúncia exige identidade autenticada, mas não exige permissão de operação.
         Route::post('/listings/{publicId}/report', [MarketplaceController::class, 'report'])
