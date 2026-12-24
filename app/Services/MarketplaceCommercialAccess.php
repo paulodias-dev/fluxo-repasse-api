@@ -46,6 +46,13 @@ final class MarketplaceCommercialAccess
         if ($contact->buyer_blocked_at || $contact->seller_blocked_at || $contact->admin_blocked_at) {
             return false;
         }
+        // Se qualquer participante perdeu acesso, o outro conserva somente leitura.
+        $members = DB::table('collab_conversation_members')
+            ->where('conversation_id', $contact->conversation_id)->whereNull('removed_at')
+            ->whereIn('user_id', [$contact->buyer_user_id, $contact->seller_user_id])->distinct()->count('user_id');
+        if ((int) $members !== 2) {
+            return false;
+        }
         $listing = DB::table('marketplace_listings')->where('id', $contact->listing_id)->first();
         if (! $listing || (int) $listing->tenant_id !== (int) $contact->seller_tenant_id ||
             (int) $listing->consent_by !== (int) $contact->seller_user_id || ! $this->activeRecipient($listing)) {

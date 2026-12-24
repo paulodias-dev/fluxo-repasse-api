@@ -82,6 +82,8 @@ final class MarketplaceController extends Controller
             $existing = DB::table('marketplace_contacts')->where('listing_id', $listing->id)
                 ->where('buyer_user_id', $actor->id)->where('seller_user_id', $recipient->id)->first();
             if ($existing) {
+                // Repetir interesse não restaura membership revogado.
+                $access->activeMember($request, (int) $existing->conversation_id);
                 return $commercial->payload($existing, $actor) + ['created' => false];
             }
             abort_if(DB::table('marketplace_contacts')->where('buyer_user_id', $actor->id)
@@ -113,7 +115,12 @@ final class MarketplaceController extends Controller
         $actor = $access->actor($request);
         $params = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000'],
             'role' => ['sometimes', Rule::in(['buyer', 'seller'])], 'public_id' => ['sometimes', 'uuid']]);
-        $query = DB::table('marketplace_contacts as mc')->join('marketplace_listings as l', 'l.id', '=', 'mc.listing_id');
+        $query = DB::table('marketplace_contacts as mc')->join('marketplace_listings as l', 'l.id', '=', 'mc.listing_id')
+            ->whereExists(function (Builder $members) use ($actor): void {
+                $members->selectRaw('1')->from('collab_conversation_members as member')
+                    ->whereColumn('member.conversation_id', 'mc.conversation_id')
+                    ->where('member.user_id', $actor->id)->whereNull('member.removed_at');
+            });
         $role = $params['role'] ?? null;
         $query->where(function (Builder $q) use ($actor, $role): void {
             if ($role !== 'seller') {

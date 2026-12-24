@@ -235,7 +235,7 @@ final class MarketplaceTest extends TestCase
     public function test_commercial_marketplace_is_idempotent_and_separate_from_vehicle_collaboration(): void
     {
         [$owner, $seller] = $this->operatorToken('commercial-seller', true);
-        [, $buyer] = $this->operatorToken('commercial-buyer', true);
+        [$buyerUser, $buyer] = $this->operatorToken('commercial-buyer', true);
         [, $third] = $this->operatorToken('commercial-third', true);
         $vehicle = $this->vehicle($seller);
         $photo = $this->withToken($seller)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
@@ -268,11 +268,39 @@ final class MarketplaceTest extends TestCase
         $this->assertDatabaseHas('collab_notifications', ['recipient_id' => $owner->id, 'type' => 'new_message']);
         $chatPath = '/api/v1/connections/chats/'.$chat;
         $this->withToken($third)->getJson($chatPath.'/messages')->assertNotFound();
+        $this->withToken($third)->getJson($chatPath.'/context')->assertNotFound();
+        $this->withToken($third)->getJson($chatPath.'/stream')->assertNotFound();
+        $this->withToken($third)->getJson('/api/v1/marketplace/contacts/'.$chat)->assertNotFound();
+        $this->withToken($buyer)->getJson($chatPath.'/context')
+            ->assertOk()->assertJsonPath('data.kind', 'marketplace')->assertJsonPath('data.marketplace.writable', true);
         $this->withToken($buyer)->getJson('/api/v1/repasse-cases/'.$vehicle)->assertNotFound();
         $this->withToken($seller)->getJson($chatPath.'/messages')->assertOk()->assertJsonPath('data.0.sender_id', 0);
         $this->withToken($seller)->getJson('/api/v1/marketplace/contacts?role=seller')->assertJsonPath('data.0.unread', 1);
-        $this->withToken($seller)->postJson($chatPath.'/messages', ['body' => 'Olá, está disponível.', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertCreated();
+        $attempt = (string) \Illuminate\Support\Str::uuid();
+        $payload = ['body' => 'Olá, está disponível.', 'request_key' => $attempt];
+        $message = $this->withToken($seller)->postJson($chatPath.'/messages', $payload)
+            ->assertCreated()->assertJsonPath('data.created', true)->json('data.id');
+        $this->withToken($seller)->postJson($chatPath.'/messages', $payload)
+            ->assertOk()->assertJsonPath('data.id', $message)->assertJsonPath('data.created', false);
+        $this->withToken($seller)->postJson($chatPath.'/messages', ['body' => 'Outra mensagem', 'request_key' => $attempt])->assertConflict();
+        $this->withToken($buyer)->post($chatPath.'/messages', [
+            'body' => 'Anexo proibido',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+            'file' => UploadedFile::fake()->image('documento.jpg'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->assertDatabaseCount('collab_messages', 2);
         $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk()->assertJsonCount(2, 'data');
+        $memberQuery = \Illuminate\Support\Facades\DB::table('collab_conversation_members')
+            ->where('conversation_id', $chat)->where('user_id', $buyerUser->id);
+        $memberQuery->update(['removed_at' => now()]);
+        $this->withToken($buyer)->postJson($public.'/interest')->assertNotFound();
+        $this->withToken($buyer)->getJson('/api/v1/marketplace/contacts')->assertOk()->assertJsonPath('total', 0);
+        $this->withToken($seller)->getJson($chatPath.'/context')->assertOk()->assertJsonPath('data.marketplace.writable', false);
+        $this->withToken($seller)->postJson($chatPath.'/messages', [
+            'body' => 'Sem destinatário autorizado', 'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertConflict();
+        // Restaurar a fixture apenas para testar os demais estados independentes.
+        $memberQuery->update(['removed_at' => null]);
         $this->withToken($seller)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => true])->assertOk();
         $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Bloqueado', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
         $this->withToken($buyer)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => false])->assertJsonPath('data.writable', false);
@@ -300,12 +328,28 @@ final class MarketplaceTest extends TestCase
         $this->withToken($seller)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => false])->assertJsonPath('data.writable', false);
         $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Tentativa após restrição administrativa', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
         $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk()->assertJsonCount(2, 'data');
+        $this->withToken($buyer)->getJson($chatPath.'/context')
+            ->assertOk()->assertJsonPath('data.marketplace.writable', false);
         $this->withToken($seller)->postJson('/api/v1/marketplace/my-listings/'.$id.'/pause')->assertOk();
         $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('data.0.available', false)->assertJsonPath('data.0.listing', null);
         $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk();
         $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Indisponível', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
         $this->withToken($buyer)->deleteJson($public.'/favorite')->assertOk();
         $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('total', 0);
+
+        // Fixture de revogação do membership, sem confundir restrição comercial
+        // (somente leitura) com perda completa da autorização de acesso.
+        \Illuminate\Support\Facades\DB::table('collab_conversation_members')
+            ->where('conversation_id', $chat)->where('user_id', $buyerUser->id)
+            ->update(['removed_at' => now()]);
+        foreach (['/context', '/messages', '/stream'] as $endpoint) {
+            $this->withToken($buyer)->getJson($chatPath.$endpoint)->assertNotFound();
+        }
+        $this->withToken($buyer)->postJson($chatPath.'/read')->assertNotFound();
+        $this->withToken($buyer)->getJson('/api/v1/marketplace/contacts/'.$chat)->assertNotFound();
+        $this->withToken($buyer)->getJson('/api/v1/marketplace/contacts')->assertOk()->assertJsonPath('total', 0);
+        $this->withToken($seller)->getJson('/api/v1/marketplace/contacts?role=seller')->assertOk()->assertJsonPath('total', 1);
+        $this->withToken($seller)->getJson($chatPath.'/messages')->assertOk()->assertJsonCount(2, 'data');
 
     }
 

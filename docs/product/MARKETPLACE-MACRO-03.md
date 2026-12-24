@@ -30,3 +30,7 @@ Rollout: backup verificado do banco e storage, staging com duas empresas e opera
 | Operação | backup, rollout reversível, aceite externo registrado | Android/iOS, MFA real, MySQL, mídia e push pendentes |
 
 Não certificar produção nem atribuir 100% de aceite. Executar em checkout integral com dependências: `php artisan test --filter=MarketplaceTest`, suíte completa, Pint, `flutter analyze`, `flutter test`, `npm run qa:mobile-layout`, `npm run lint`, `npm run build`, Admin `npm test && npm run build`. Validar UX 320–1440px, temas, dois tenants, anúncio retirado/expirado/vendido, MFA e revogação de mídia; confirmar deep links e push em dispositivos físicos. Não criar GitHub Actions novas.
+
+## Certificação posterior à integração
+
+Consultar [certificação técnica de 24/12/2026](MARKETPLACE-CERTIFICACAO-2026-12-24.md) para regressões identificadas, testes efetivamente executados, bloqueios e roteiro de homologação. Não confundir o merge das três macros com aceite operacional.
