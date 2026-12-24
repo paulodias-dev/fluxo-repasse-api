@@ -9089,6 +9089,11 @@ paths:
             schema: { type: integer, format: int64, minimum: 1 },
           }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: min_year, in: query, schema: { type: integer, minimum: 1886, maximum: 2100 } }
+        - { name: max_year, in: query, schema: { type: integer, minimum: 1886, maximum: 2100 } }
+        - { name: state, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: city, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { type: string, enum: [latest, price_asc, price_desc] } }
       responses:
         "200":
           description: Somente anúncios publicados, não expirados e de veículos ativos.
@@ -9206,6 +9211,7 @@ paths:
               },
           }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: repasse_case_id, in: query, schema: { type: integer, minimum: 1 } }
       responses: { "200": { description: Lista privada do tenant atual } }
     post:
       summary: Criar rascunho de anúncio a partir de veículo ativo
@@ -9309,6 +9315,44 @@ paths:
           "404": { description: Foto não pertence ao veículo },
           "422": { description: Foto não autorizável },
         }
+  /marketplace/my-listings/candidates:
+    get:
+      summary: Veículos ativos da carteira com indicação de anúncio existente
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Página de veículos elegíveis }
+        "403": { description: Sem autorização }
+  /marketplace/my-listings/candidates/{case}/photos:
+    get:
+      summary: Fotos autorizáveis do veículo (JPEG, PNG ou WEBP)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Página de fotos privadas elegíveis }
+        "404": { description: Veículo indisponível }
+  /marketplace/my-listings/{listing}/media/order:
+    patch:
+      summary: Ordenar todas as fotos autorizadas e escolher uma única capa
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_ids, cover_id]
+              properties:
+                media_ids: { type: array, minItems: 1, maxItems: 1000, uniqueItems: true, items: { type: integer, minimum: 1 } }
+                cover_id: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Anúncio atualizado }
+        "422": { description: Seleção mudou ou anúncio não editável }
   /marketplace/my-listings/{listing}/submit:
     post:
       summary: Enviar anúncio consentido para moderação

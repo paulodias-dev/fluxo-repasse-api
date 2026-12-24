@@ -31,7 +31,12 @@ final class MarketplaceController extends Controller
             'model' => ['sometimes', 'nullable', 'string', 'max:120'],
             'min_price_cents' => ['sometimes', 'integer', 'min:1', 'max:999999999999'],
             'max_price_cents' => ['sometimes', 'integer', 'min:1', 'max:999999999999'],
-            'page' => ['sometimes', 'integer', 'min:1'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'min_year' => ['sometimes', 'integer', 'min:1886', 'max:2100'],
+            'max_year' => ['sometimes', 'integer', 'min:1886', 'max:2100'],
+            'state' => ['sometimes', 'string', 'size:2', 'alpha:ascii'],
+            'city' => ['sometimes', 'string', 'max:100'],
+            'sort' => ['sometimes', Rule::in(['latest', 'price_asc', 'price_desc'])],
         ]);
 
         if (isset($filters['min_price_cents'], $filters['max_price_cents'])
@@ -70,10 +75,28 @@ final class MarketplaceController extends Controller
             $query->where('l.asking_price_cents', '<=', $filters['max_price_cents']);
         }
 
+        if (isset($filters['min_year'], $filters['max_year']) && $filters['min_year'] > $filters['max_year']) {
+            throw ValidationException::withMessages(['max_year' => 'Ano máximo inferior ao mínimo.']);
+        }
+        foreach (['min_year' => '>=', 'max_year' => '<='] as $key => $operator) {
+            if (isset($filters[$key])) {
+                $query->where('c.model_year', $operator, $filters[$key]);
+            }
+        }
+        if (isset($filters['state'])) {
+            $query->where('l.state', strtoupper($filters['state']));
+        }
+        if (isset($filters['city'])) {
+            $query->where('l.city', trim($filters['city']));
+        }
+        if (in_array($filters['sort'] ?? 'latest', ['price_asc', 'price_desc'], true)) {
+            $query->orderByRaw('CASE WHEN l.asking_price_cents IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('l.asking_price_cents', $filters['sort'] === 'price_asc' ? 'asc' : 'desc');
+        }
         $page = $query->orderByDesc('l.published_at')->orderByDesc('l.id')->paginate(18);
         $page->getCollection()->transform(fn (object $row): array => $this->publicPayload($row));
 
-        return response()->json($page)->header('Cache-Control', 'public, max-age=60');
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
     }
 
     public function publicShow(string $publicId): JsonResponse
@@ -82,7 +105,7 @@ final class MarketplaceController extends Controller
         abort_unless($row, 404);
 
         return response()->json(['data' => $this->publicPayload($row, true)])
-            ->header('Cache-Control', 'public, max-age=60');
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function publicMedia(string $publicId, int $media): StreamedResponse
@@ -94,26 +117,53 @@ final class MarketplaceController extends Controller
             ->join('marketplace_listings as l', 'l.id', '=', 'lm.marketplace_listing_id')
             ->join('repasse_case_evidence as e', function ($join): void {
                 $join->on('e.id', '=', 'lm.evidence_id')
-                    ->on('e.tenant_id', '=', 'l.tenant_id');
+                    ->on('e.tenant_id', '=', 'l.tenant_id')->on('e.repasse_case_id', '=', 'l.repasse_case_id');
             })
-            ->where('l.id', $listing->id)
+            ->where('l.id', $listing->id)->whereColumn('lm.tenant_id', 'l.tenant_id')
             ->where('lm.id', $media)
             ->whereNull('e.archived_at')
-            ->where('e.mime', 'like', 'image/%')
+            ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
             ->first(['e.storage_path', 'e.mime']);
         abort_unless($file && $this->media->exists($file->storage_path), 404);
 
         return $this->media->response($file->storage_path, [
             'Content-Type' => $file->mime,
-            'Cache-Control' => 'public, max-age=86400',
+            'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function candidates(Request $request): JsonResponse
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000']]);
+        DB::transaction(fn () => $this->marketplace->guardWrite($request->user('api')));
+        $page = TenantDB::table('repasse_cases as c')
+            ->leftJoin('marketplace_listings as l', function ($join): void {
+                $join->on('l.repasse_case_id', '=', 'c.id')->on('l.tenant_id', '=', 'c.tenant_id');
+            })
+            ->where('c.status', 'draft')->whereNull('c.sold_on')->whereNull('c.admin_deleted_at')
+            ->orderByDesc('c.id')->paginate(20, ['c.id', 'c.brand', 'c.model', 'c.model_year', 'c.vehicle_type', 'l.id as listing_id']);
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function candidatePhotos(Request $request, int $case): JsonResponse
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000']]);
+        DB::transaction(fn () => $this->marketplace->guardWrite($request->user('api')));
+        $this->marketplace->writableCase($case);
+        $page = TenantDB::table('repasse_case_evidence')->where('repasse_case_id', $case)
+            ->whereNull('archived_at')->where('document_type', 'foto_veiculo')
+            ->whereIn('mime', MarketplaceListingService::PHOTO_MIMES)
+            ->orderByDesc('is_cover')->orderByDesc('id')
+            ->paginate(30, ['id', 'original_name', 'mime']);
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
     }
 
     public function mine(Request $request): JsonResponse
     {
         $filters = $request->validate([
             'status' => ['sometimes', Rule::in(['all', ...MarketplaceListingService::STATUSES])],
+            'repasse_case_id' => ['sometimes', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = TenantDB::table('marketplace_listings as l')
@@ -134,6 +184,9 @@ final class MarketplaceController extends Controller
             $query->where('l.status', $filters['status']);
         }
 
+        if (isset($filters['repasse_case_id'])) {
+            $query->where('l.repasse_case_id', $filters['repasse_case_id']);
+        }
         $page = $query->orderByDesc('l.updated_at')->orderByDesc('l.id')->paginate(20);
         $page->getCollection()->transform(fn (object $row): array => $this->privatePayloadWithVehicle($row));
 
@@ -276,13 +329,13 @@ final class MarketplaceController extends Controller
                 ->where('id', $data['evidence_id'])
                 ->where('repasse_case_id', $row->repasse_case_id)
                 ->whereNull('archived_at')
-                ->where('mime', 'like', 'image/%')
+                ->where('document_type', 'foto_veiculo')->whereIn('mime', MarketplaceListingService::PHOTO_MIMES)->lockForUpdate()
                 ->first();
             abort_unless($evidence, 404);
             if (TenantDB::table('marketplace_listing_media')
                 ->where('marketplace_listing_id', $listing)
                 ->where('evidence_id', $evidence->id)->exists()) {
-                throw ValidationException::withMessages(['evidence_id' => 'Esta foto já foi autorizada no anúncio.']);
+                return;
             }
 
             $isCover = (bool) ($data['is_cover'] ?? false);
@@ -300,6 +353,7 @@ final class MarketplaceController extends Controller
                 'created_by' => $actor->getAuthIdentifier(),
                 'created_at' => now(),
             ]);
+            $this->marketplace->normalizeCover($listing);
             $this->marketplace->event($listing, $request, 'media_attached', $row->status, $row->status);
         }, 3);
 
@@ -319,12 +373,42 @@ final class MarketplaceController extends Controller
             $deleted = TenantDB::table('marketplace_listing_media')
                 ->where('marketplace_listing_id', $listing)->where('id', $media)->delete();
             abort_unless($deleted, 404);
+            $this->marketplace->normalizeCover($listing);
             $this->marketplace->event($listing, $request, 'media_detached', $row->status, $row->status);
         }, 3);
 
         return response()->json(['data' => $this->marketplace->privatePayload(
             $this->marketplace->listing($listing)
         )])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function orderMedia(Request $request, int $listing): JsonResponse
+    {
+        MarketplaceListingService::rejectUnknown($request, ['media_ids', 'cover_id']);
+        $data = $request->validate([
+            'media_ids' => ['required', 'array', 'min:1', 'max:1000'],
+            'media_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'cover_id' => ['required', 'integer', 'min:1'],
+        ]);
+        DB::transaction(function () use ($request, $listing, $data): void {
+            $this->marketplace->guardWrite($request->user('api'));
+            $row = $this->marketplace->listing($listing, true);
+            $this->marketplace->editable($row);
+            $this->marketplace->writableCase((int) $row->repasse_case_id, true);
+            $ids = array_map('intval', $data['media_ids']);
+            $current = array_column($this->marketplace->media($listing), 'id');
+            if (count($ids) !== count($current) || array_diff($ids, $current)
+                || ! in_array((int) $data['cover_id'], $ids, true)) {
+                throw ValidationException::withMessages(['media_ids' => 'A seleção mudou. Atualize as fotos antes de ordenar.']);
+            }
+            TenantDB::table('marketplace_listing_media')->where('marketplace_listing_id', $listing)->update(['is_cover' => false]);
+            foreach ($ids as $order => $id) {
+                TenantDB::table('marketplace_listing_media')->where('marketplace_listing_id', $listing)->where('id', $id)
+                    ->update(['display_order' => $order, 'is_cover' => $id === (int) $data['cover_id']]);
+            }
+            $this->marketplace->event($listing, $request, 'media_reordered', $row->status, $row->status);
+        }, 3);
+        return $this->showMine($listing);
     }
 
     public function submit(Request $request, int $listing): JsonResponse
@@ -346,8 +430,8 @@ final class MarketplaceController extends Controller
                     $join->on('e.id', '=', 'lm.evidence_id')
                         ->on('e.tenant_id', '=', 'lm.tenant_id');
                 })
-                ->where('lm.marketplace_listing_id', $listing)
-                ->whereNull('e.archived_at')->where('e.mime', 'like', 'image/%')
+                ->where('lm.marketplace_listing_id', $listing)->where('e.repasse_case_id', $row->repasse_case_id)
+                ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
                 ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
                 ->get(['lm.id', 'lm.is_cover']);
             if ($media->isEmpty()) {
@@ -355,10 +439,7 @@ final class MarketplaceController extends Controller
                     'media' => 'Adicione ao menos uma foto autorizada antes de enviar o anúncio.',
                 ]);
             }
-            if (! $media->contains(fn (object $item): bool => (bool) $item->is_cover)) {
-                TenantDB::table('marketplace_listing_media')->where('id', $media->first()->id)
-                    ->update(['is_cover' => true]);
-            }
+            $this->marketplace->normalizeCover($listing);
 
             $now = now();
             TenantDB::table('marketplace_listings')->where('id', $listing)->update([
@@ -459,8 +540,8 @@ final class MarketplaceController extends Controller
                 $join->on('e.id', '=', 'lm.evidence_id')
                     ->on('e.tenant_id', '=', 'lm.tenant_id');
             })
-            ->whereColumn('lm.marketplace_listing_id', 'l.id')
-            ->whereNull('e.archived_at')->where('e.mime', 'like', 'image/%')
+            ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
+            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
             ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
             ->limit(1)->select('lm.id');
 
@@ -472,7 +553,7 @@ final class MarketplaceController extends Controller
             ->join('tenants as t', 't.id', '=', 'l.tenant_id')
             ->where('l.status', 'published')
             ->whereNull('l.archived_at')
-            ->whereNotNull('l.published_at')
+            ->whereNotNull('l.published_at')->whereNotNull('l.consent_at')->whereExists((clone $cover)->reorder()->selectRaw('1'))
             ->where(function (Builder $expiry): void {
                 $expiry->whereNull('l.publication_expires_at')
                     ->orWhere('l.publication_expires_at', '>', now());
@@ -529,8 +610,11 @@ final class MarketplaceController extends Controller
                 $join->on('e.id', '=', 'lm.evidence_id')
                     ->on('e.tenant_id', '=', 'lm.tenant_id');
             })
-            ->where('lm.marketplace_listing_id', $listingId)
-            ->whereNull('e.archived_at')->where('e.mime', 'like', 'image/%')
+            ->join('marketplace_listings as l', function ($join): void {
+                $join->on('l.id', '=', 'lm.marketplace_listing_id')->on('l.tenant_id', '=', 'lm.tenant_id');
+            })
+            ->where('lm.marketplace_listing_id', $listingId)->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
+            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
             ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
             ->get(['lm.id', 'lm.is_cover', 'e.mime', 'e.size_bytes'])
             ->map(static fn (object $row): array => [

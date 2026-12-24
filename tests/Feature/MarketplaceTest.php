@@ -140,6 +140,47 @@ final class MarketplaceTest extends TestCase
         $this->getJson('/api/v1/marketplace/listings')->assertOk();
     }
 
+    public function test_marketplace_rejects_document_images_and_revokes_reclassified_photos(): void
+    {
+        [, $token] = $this->operatorToken('marketplace-photo-safety');
+        $vehicle = $this->vehicle($token);
+        $document = $this->withToken($token)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('documento.jpg'), 'document_type' => 'crlv',
+        ])->assertCreated()->json('data.id');
+        $photo = $this->withToken($token)->post('/api/v1/repasse-cases/'.$vehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('veiculo.jpg'), 'document_type' => 'foto_veiculo',
+        ])->assertCreated()->json('data.id');
+        $id = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle, 'title' => 'Veículo de teste', 'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/media', [
+            'evidence_id' => $document,
+        ])->assertNotFound();
+        $attached = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/media', [
+            'evidence_id' => $photo,
+        ])->assertOk()->json('data.media.0.id');
+        $this->withToken($token)->patchJson('/api/v1/marketplace/my-listings/'.$id.'/media/order', [
+            'media_ids' => [$attached], 'cover_id' => $attached,
+        ])->assertOk()->assertJsonPath('data.media.0.is_cover', true);
+        $this->withToken($token)->patchJson('/api/v1/repasse-cases/'.$vehicle.'/evidence/'.$photo, [
+            'document_type' => 'crlv',
+        ])->assertOk();
+        $this->withToken($token)->patchJson('/api/v1/repasse-cases/'.$vehicle.'/evidence/'.$photo, [
+            'document_type' => 'foto_veiculo',
+        ])->assertOk();
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/submit', [
+            'confirm_publication' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrors('media');
+    }
+
+    public function test_marketplace_rejects_invalid_filter_ranges(): void
+    {
+        $this->getJson('/api/v1/marketplace/listings?min_year=2025&max_year=2020')
+            ->assertUnprocessable()->assertJsonValidationErrors('max_year');
+        $this->getJson('/api/v1/marketplace/listings?sort=invalid')
+            ->assertUnprocessable()->assertJsonValidationErrors('sort');
+    }
+
     /** @return array{0: User, 1: string} */
     private function operatorToken(string $slug): array
     {
