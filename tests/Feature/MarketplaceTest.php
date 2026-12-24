@@ -84,6 +84,16 @@ final class MarketplaceTest extends TestCase
         $this->assertCount(1, $detail['media']);
         $mediaResponse = $this->get($detail['media'][0]['url'])->assertOk();
         $this->assertStringContainsString('no-store', $mediaResponse->headers->get('Cache-Control'));
+        $expires = \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->value('publication_expires_at');
+        \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->update(['publication_expires_at' => now()->subDay()]);
+        $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])->assertNotFound();
+        $this->get($detail['media'][0]['url'])->assertNotFound();
+        $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
+        \Illuminate\Support\Facades\DB::table('marketplace_listings')->where('id', $listing)->update(['publication_expires_at' => $expires]);
+        \Illuminate\Support\Facades\DB::table('repasse_cases')->where('id', $vehicle)->update(['sold_on' => now()->toDateString()]);
+        $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])->assertNotFound();
+        $this->get($detail['media'][0]['url'])->assertNotFound();
+        \Illuminate\Support\Facades\DB::table('repasse_cases')->where('id', $vehicle)->update(['sold_on' => null]);
         $this->withToken($adminToken)->postJson('/api/v1/marketplace/listings/'.$public['public_id'].'/report', [
             'category' => 'misleading',
             'details' => 'Denúncia de teste para a fila de moderação.',
