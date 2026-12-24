@@ -163,6 +163,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/chats', [ConversationsController::class, 'index']);
             Route::post('/chats/direct', [ConversationsController::class, 'direct'])
                 ->middleware('throttle:repasse-admin-write');
+            Route::get('/chats/{conversation}/context', [ConversationsController::class, 'context'])->whereNumber('conversation');
             Route::get('/chats/{conversation}/messages', [ConversationsController::class, 'messages']);
             Route::post('/chats/{conversation}/messages', [ConversationsController::class, 'send'])
                 ->middleware('throttle:repasse-admin-write');
@@ -173,6 +174,14 @@ Route::prefix('v1')->group(function (): void {
         });
 
     Route::prefix('marketplace')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function (): void {
+        Route::get('/favorites', [MarketplaceController::class, 'favorites'])->middleware('throttle:marketplace-public');
+        Route::get('/listings/{publicId}/favorite', [MarketplaceController::class, 'favoriteStatus'])->whereUuid('publicId')->middleware('throttle:marketplace-public');
+        Route::put('/listings/{publicId}/favorite', [MarketplaceController::class, 'addFavorite'])->whereUuid('publicId')->middleware('throttle:marketplace-write');
+        Route::delete('/listings/{publicId}/favorite', [MarketplaceController::class, 'removeFavorite'])->whereUuid('publicId')->middleware('throttle:marketplace-write');
+        Route::post('/listings/{publicId}/interest', [MarketplaceController::class, 'interest'])->whereUuid('publicId')->middleware('throttle:marketplace-write');
+        Route::get('/contacts', [MarketplaceController::class, 'contacts'])->middleware('throttle:marketplace-public');
+        Route::get('/contacts/{conversation}', [MarketplaceController::class, 'contact'])->whereNumber('conversation')->middleware('throttle:marketplace-public');
+        Route::patch('/contacts/{conversation}/block', [MarketplaceController::class, 'blockContact'])->whereNumber('conversation')->middleware('throttle:marketplace-write');
         // Denúncia exige identidade autenticada, mas não exige permissão de operação.
         Route::post('/listings/{publicId}/report', [MarketplaceController::class, 'report'])
             ->whereUuid('publicId')->middleware('throttle:marketplace-write')
@@ -193,6 +202,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/', [MarketplaceController::class, 'mine'])->name('api.v1.marketplace.mine');
         Route::post('/', [MarketplaceController::class, 'store'])
             ->middleware('throttle:marketplace-write')->name('api.v1.marketplace.store');
+        Route::get('/{listing}/metrics', [MarketplaceController::class, 'metrics'])->whereNumber('listing')->middleware('throttle:marketplace-public');
         Route::get('/{listing}', [MarketplaceController::class, 'showMine'])
             ->whereNumber('listing')->name('api.v1.marketplace.show');
         Route::patch('/{listing}', [MarketplaceController::class, 'update'])

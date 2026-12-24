@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\User;
 use App\Support\TenantDB;
 use Illuminate\Http\Request;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class MarketplaceListingService
@@ -12,6 +14,45 @@ final class MarketplaceListingService
     public const PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 
     public const STATUSES = ['draft', 'pending_review', 'published', 'paused', 'rejected'];
+
+    public function publicQuery(): Builder
+    {
+        $cover = DB::table('marketplace_listing_media as lm')
+            ->join('repasse_case_evidence as e', function ($join): void {
+                $join->on('e.id', '=', 'lm.evidence_id')
+                    ->on('e.tenant_id', '=', 'lm.tenant_id');
+            })
+            ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
+            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
+            ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
+            ->limit(1)->select('lm.id');
+
+        return DB::table('marketplace_listings as l')
+            ->join('repasse_cases as c', function ($join): void {
+                $join->on('c.id', '=', 'l.repasse_case_id')
+                    ->on('c.tenant_id', '=', 'l.tenant_id');
+            })
+            ->join('tenants as t', 't.id', '=', 'l.tenant_id')
+            ->where('l.status', 'published')
+            ->whereNull('l.archived_at')
+            ->whereNotNull('l.published_at')->whereNotNull('l.consent_at')->whereExists((clone $cover)->reorder()->selectRaw('1'))
+            ->where(function (Builder $expiry): void {
+                $expiry->whereNull('l.publication_expires_at')
+                    ->orWhere('l.publication_expires_at', '>', now());
+            })
+            ->where('c.status', 'draft')
+            ->whereNull('c.sold_on')
+            ->whereNull('c.admin_deleted_at')
+            ->where('t.is_active', true)
+            ->select([
+                'l.id', 'l.public_id', 'l.title', 'l.description', 'l.seller_display_name',
+                'l.city', 'l.state', 'l.asking_price_cents', 'l.is_negotiable',
+                'l.published_at', 'l.publication_expires_at',
+                'c.brand as vehicle_brand', 'c.model as vehicle_model', 'c.model_year',
+                'c.vehicle_type', 'c.vehicle_version',
+            ])
+            ->selectSub($cover, 'cover_media_id');
+    }
 
     public function listing(int $id, bool $lock = false): object
     {

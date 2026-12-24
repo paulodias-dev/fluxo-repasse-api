@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\CollaborationAccess;
 use App\Services\MediaStorage;
+use App\Services\MarketplaceCommercialAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ final class ConversationsController extends Controller
         $result = [];
         foreach ($records as $row) {
             try {
-                $this->access->activeMember($request, (int) $row->id);
+                $member = $this->access->activeMember($request, (int) $row->id);
             } catch (HttpException $e) {
                 continue;
             }
@@ -48,15 +49,33 @@ final class ConversationsController extends Controller
                 ->where('m.conversation_id', $row->id)
                 ->where('m.user_id', '<>', $actor->id)->whereNull('m.removed_at')
                 ->get(['u.id', 'u.name']);
+            $commercial = $row->kind === 'marketplace'
+                ? app(MarketplaceCommercialAccess::class)->payload(app(MarketplaceCommercialAccess::class)->contact((int) $row->id, $actor), $actor) : null;
+            if ($commercial && $last && (int) $last->sender_id !== (int) $actor->id) {
+                $last->sender_id = 0;
+            }
             $result[] = [
                 'id' => (int) $row->id, 'kind' => $row->kind,
                 'vehicle_id' => $row->vehicle_id,
-                'title' => $row->kind === 'vehicle' ? $row->vehicle_title : ($others->first()?->name ?? 'Conversa'),
-                'participants' => $others, 'unread' => $unread, 'last_message' => $last,
+                'title' => $commercial ? 'Marketplace · '.$commercial['title'] : ($row->kind === 'vehicle' ? $row->vehicle_title : ($others->first()?->name ?? 'Conversa')),
+                'participants' => $commercial ? [] : $others,
+                ...($commercial ? ['marketplace' => $commercial] : []), 'unread' => $unread, 'last_message' => $last,
             ];
         }
 
         return response()->json(['data' => $result])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function context(Request $request, int $conversation): JsonResponse
+    {
+        $member = $this->access->activeMember($request, $conversation);
+        $data = ['kind' => $member->kind];
+        if ($member->kind === 'marketplace') {
+            $commercial = app(MarketplaceCommercialAccess::class);
+            $actor = $this->access->actor($request);
+            $data['marketplace'] = $commercial->payload($commercial->contact($conversation, $actor), $actor);
+        }
+        return response()->json(['data' => $data])->header('Cache-Control', 'no-store, private');
     }
 
     public function direct(Request $request): JsonResponse
@@ -91,6 +110,32 @@ final class ConversationsController extends Controller
                 'm.file_mime', 'm.file_size', 'm.created_at'])->all();
     }
 
+    private function commercialMessage(object $message, object $member, int $actorId): object
+    {
+        if ($member->kind !== 'marketplace') {
+            return $message;
+        }
+        $own = (int) $message->sender_id === $actorId;
+        $message->sender_id = $own ? $actorId : 0;
+        $message->sender_name = $own ? 'Você' : 'Participante da negociação';
+        return $message;
+    }
+
+    private function assertCommercialWritable(Request $request, object $member, bool $lock = false): void
+    {
+        if ($member->kind !== 'marketplace') {
+            return;
+        }
+        $commercial = app(MarketplaceCommercialAccess::class);
+        $contact = $commercial->contact((int) $member->conversation_id, $this->access->actor($request));
+        if ($lock) {
+            DB::table('marketplace_listings')->where('id', $contact->listing_id)->lockForUpdate()->firstOrFail();
+        }
+        abort_unless($commercial->writable($contact), 409, 'Negociação indisponível ou bloqueada.');
+        // MVP comercial é texto; não permita anexar documentos ao chat de anúncio.
+        abort_if($request->hasFile('file'), 422, 'Anexos não estão disponíveis nas negociações do Marketplace.');
+    }
+
     public function messages(Request $request, int $conversation): JsonResponse
     {
         $member = $this->access->activeMember($request, $conversation);
@@ -121,6 +166,8 @@ final class ConversationsController extends Controller
                 ->reverse()->values();
         }
 
+        $actorId = (int) $this->access->actor($request)->id;
+        $rows = $rows->map(fn (object $message) => $this->commercialMessage($message, $member, $actorId));
         return response()->json(['data' => $rows])->header('Cache-Control', 'no-store, private');
     }
 
@@ -137,6 +184,7 @@ final class ConversationsController extends Controller
     {
         $actor = $this->access->actor($request);
         $member = $this->access->activeMember($request, $conversation);
+        $this->assertCommercialWritable($request, $member);
         $data = $request->validate([
             'body' => ['sometimes', 'nullable', 'string', 'max:4000'],
             'file' => ['sometimes', 'nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp'],
@@ -176,7 +224,8 @@ final class ConversationsController extends Controller
                 // a chave idempotente: só uma mensagem será gravada.
                 DB::table('collab_conversations')->where('id', $conversation)
                     ->lockForUpdate()->firstOrFail();
-                $this->access->activeMember($request, $conversation);
+                $current = $this->access->activeMember($request, $conversation);
+                $this->assertCommercialWritable($request, $current, true);
                 $again = DB::table('collab_messages')->where('conversation_id', $conversation)
                     ->where('sender_id', $actor->id)->where('request_key', $data['request_key'])->first();
                 if ($again) {
@@ -227,6 +276,7 @@ final class ConversationsController extends Controller
     public function download(Request $request, int $conversation, int $message): StreamedResponse
     {
         $member = $this->access->activeMember($request, $conversation);
+        abort_if($member->kind === 'marketplace', 404);
         $file = DB::table('collab_messages')->where('id', $message)
             ->where('conversation_id', $conversation)
             ->where('id', '>', $member->joined_after_message_id)
@@ -273,7 +323,7 @@ final class ConversationsController extends Controller
                     $cursor = (int) $message->id;
                     echo 'id: '.$cursor."\n";
                     echo "event: message\n";
-                    echo 'data: '.json_encode($message, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n\n";
+                    echo 'data: '.json_encode($this->commercialMessage($message, $current, (int) $request->user('api')->id), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n\n";
                 }
                 if ($rows === []) {
                     echo ": heartbeat\n\n";
