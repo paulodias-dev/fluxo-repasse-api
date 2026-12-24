@@ -127,6 +127,7 @@ Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])-
         Route::post('gateways/{environment}/test',[Platform::class,'probe']);
         Route::get('lookup/config', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'config']);
         Route::get('lookup/metrics', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'metrics']);
+        Route::get('lookup/executive', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'executive']);
         Route::get('lookup/audit', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'audit']);
         Route::put('lookup/providers/{provider}', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'updateProvider']);
         Route::post('lookup/providers/{provider}/balance', [\App\Http\Controllers\Api\V1\PlatformLookupController::class, 'syncBalance']);

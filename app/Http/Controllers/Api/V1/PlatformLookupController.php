@@ -5,10 +5,15 @@ namespace App\Http\Controllers\Api\V1;
 use App\Services\BillingAudit;
 use App\Services\LookupCreditService;
 use App\Services\LookupProviderRegistry;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class PlatformLookupController
 {
@@ -52,6 +57,9 @@ final class PlatformLookupController
             $row = DB::table('lookup_providers')->where('code', $provider)->lockForUpdate()->first();
             abort_unless($row, 404);
             $nextBaseUrl = rtrim($data['base_url'], '/');
+            if ((string) $row->driver === LookupProviderRegistry::PLACA_FIPE_DRIVER) {
+                $nextBaseUrl = LookupProviderRegistry::PLACA_FIPE_BASE_URL;
+            }
             $newTokenProvided = array_key_exists('token', $data) && trim((string) ($data['token'] ?? '')) !== '';
             $tokenCleared = ($data['clear_token'] ?? false) === true;
             $connectionChanged = rtrim((string) $row->base_url, '/') !== $nextBaseUrl
@@ -93,7 +101,11 @@ final class PlatformLookupController
         abort_unless($row, 404);
         $balance = $this->providers->balance($provider);
         abort_unless($balance !== null, 502, 'Não foi possível consultar o saldo do provedor.');
-        DB::table('lookup_providers')->where('id', $row->id)->update(['balance_units' => $balance, 'balance_checked_at' => now(), 'updated_at' => now()]);
+        $update = ['balance_units' => $balance, 'balance_checked_at' => now(), 'updated_at' => now()];
+        if ((string) $row->driver === LookupProviderRegistry::PLACA_FIPE_DRIVER) {
+            $update['base_url'] = LookupProviderRegistry::PLACA_FIPE_BASE_URL;
+        }
+        DB::table('lookup_providers')->where('id', $row->id)->update($update);
         BillingAudit::record($request, 'lookup_provider_balance_synced', 'lookup_provider', $provider, null, ['balance_units' => $balance], $reason);
 
         return response()->json(['data' => $this->provider(DB::table('lookup_providers')->find($row->id))]);
@@ -106,7 +118,6 @@ final class PlatformLookupController
             'name' => ['required', 'string', 'max:140'],
             'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'provider_code' => ['required', 'string', 'exists:lookup_providers,code'],
-            'endpoint' => ['required', 'string', 'max:180', 'regex:/^(?:\{value\}|[A-Za-z0-9_\/-]+(?:\{value\})?)$/'],
             'enabled' => ['required', 'boolean'],
             'user_visible' => ['required', 'boolean'],
             'free_allowed' => ['required', 'boolean'],
@@ -115,8 +126,6 @@ final class PlatformLookupController
             'sale_price_cents' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'cache_ttl_minutes' => ['required', 'integer', 'min:1', 'max:10080'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
-        ], [
-            'endpoint.regex' => 'O endpoint deve ser {value} ou um caminho terminado em {value}.',
         ]);
 
         return DB::transaction(function () use ($request, $product, $data, $reason) {
@@ -124,10 +133,7 @@ final class PlatformLookupController
             abort_unless($row, 404);
             $providerRow = DB::table('lookup_providers')->where('code', $data['provider_code'])->first();
             abort_unless($providerRow, 422, 'Selecione um provedor válido para o produto.');
-            if ($product === 'plate_registration' && $data['provider_code'] === 'puxaplaca'
-                && trim($data['endpoint'], '/') !== 'consulta/{value}') {
-                abort(422, 'Para o PuxaPlaca, o cadastro por placa deve usar o endpoint /consulta/{value}.');
-            }
+            $endpoint = $this->providers->endpointForProduct($product, $providerRow, (string) $row->endpoint);
             $providerCostCents = array_key_exists('provider_cost_cents', $data)
                 ? $data['provider_cost_cents']
                 : $row->provider_cost_cents;
@@ -140,7 +146,7 @@ final class PlatformLookupController
                 'name' => trim($data['name']),
                 'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
                 'provider_code' => $data['provider_code'],
-                'endpoint' => '/'.ltrim($data['endpoint'], '/'),
+                'endpoint' => $endpoint,
                 'enabled' => (bool) $data['enabled'],
                 'user_visible' => (bool) $data['user_visible'],
                 'free_allowed' => (bool) $data['free_allowed'],
@@ -202,6 +208,63 @@ final class PlatformLookupController
     public function metrics()
     {
         return response()->json(['data' => $this->lookupMetrics()]);
+    }
+
+    /**
+     * Retorna o estado operacional das integrações de consulta para a Visão
+     * Executiva. O saldo externo é atualizado somente quando estiver vencido;
+     * o último saldo confirmado continua disponível se o provedor estiver
+     * temporariamente indisponível.
+     */
+    public function executive(Request $request)
+    {
+        $data = $request->validate([
+            'days' => ['sometimes', 'integer', 'in:7,30,90,365'],
+            'from' => ['sometimes', 'date_format:Y-m-d', 'required_with:to'],
+            'to' => ['sometimes', 'date_format:Y-m-d', 'required_with:from'],
+        ]);
+
+        if (array_key_exists('days', $data) && (array_key_exists('from', $data) || array_key_exists('to', $data))) {
+            throw ValidationException::withMessages([
+                'period' => 'Escolha um período pronto ou informe as duas datas, não os dois formatos.',
+            ]);
+        }
+
+        $today = CarbonImmutable::today();
+        if (array_key_exists('from', $data) && array_key_exists('to', $data)) {
+            $from = CarbonImmutable::createFromFormat('Y-m-d', $data['from'])->startOfDay();
+            $to = CarbonImmutable::createFromFormat('Y-m-d', $data['to'])->endOfDay();
+        } else {
+            $days = (int) ($data['days'] ?? 30);
+            $from = $today->subDays($days - 1)->startOfDay();
+            $to = $today->endOfDay();
+        }
+
+        if ($from->gt($to) || $to->toDateString() > $today->toDateString() || $from->diffInDays($to) > 365) {
+            throw ValidationException::withMessages([
+                'period' => 'Escolha datas válidas, sem datas futuras e com no máximo 366 dias.',
+            ]);
+        }
+
+        $this->refreshStaleBalances();
+        $providerRows = DB::table('lookup_providers')->orderBy('id')->get();
+        $usage = $this->executiveUsage($from, $to);
+        $providers = $providerRows->map(fn (object $row): array => $this->executiveProvider($row, $usage->get($row->code)))->values();
+
+        return response()->json([
+            'period' => [
+                'from' => $from->toDateString(),
+                'to' => $to->toDateString(),
+                'generated_at' => now()->toIso8601String(),
+            ],
+            'refresh' => [
+                'automatic' => true,
+                'dashboard_seconds' => 60,
+                'provider_balance_seconds' => self::BALANCE_REFRESH_SECONDS,
+            ],
+            'totals' => $this->executiveTotals($usage),
+            'providers' => $providers,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function audit(Request $request)
@@ -281,6 +344,225 @@ final class PlatformLookupController
             'cost_data_available' => (clone $succeeded)->whereNotNull('provider_cost_cents')->exists(),
             'cost_data_complete' => (clone $succeeded)->whereNull('provider_cost_cents')->doesntExist(),
         ];
+    }
+
+    private const BALANCE_REFRESH_SECONDS = 300;
+
+    private function refreshStaleBalances(): void
+    {
+        $rows = DB::table('lookup_providers')
+            ->where('enabled', true)
+            ->whereNotNull('token_ciphertext')
+            ->get(['code', 'balance_checked_at']);
+
+        foreach ($rows as $row) {
+            $code = (string) $row->code;
+            $failureKey = $this->balanceFailureKey($code);
+            if (Cache::has($failureKey)) {
+                continue;
+            }
+            if ($row->balance_checked_at !== null
+                && CarbonImmutable::parse($row->balance_checked_at)->gt(now()->subSeconds(self::BALANCE_REFRESH_SECONDS))) {
+                continue;
+            }
+
+            try {
+                Cache::lock('lookup-provider-balance:'.$code, 30)->get(function () use ($code, $failureKey): void {
+                    $current = DB::table('lookup_providers')->where('code', $code)->first();
+                    if (! $current || ! (bool) $current->enabled || $current->token_ciphertext === null) {
+                        return;
+                    }
+                    if ($current->balance_checked_at !== null
+                        && CarbonImmutable::parse($current->balance_checked_at)->gt(now()->subSeconds(self::BALANCE_REFRESH_SECONDS))) {
+                        return;
+                    }
+
+                    $balance = $this->providers->balance($code);
+                    if ($balance === null) {
+                        Cache::put($failureKey, true, self::BALANCE_REFRESH_SECONDS);
+                        Log::warning('Falha ao atualizar saldo de provedor de consultas.', [
+                            'provider' => $code,
+                        ]);
+
+                        return;
+                    }
+
+                    DB::table('lookup_providers')->where('id', $current->id)->update([
+                        'balance_units' => $balance,
+                        'balance_checked_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    Cache::forget($failureKey);
+                });
+            } catch (Throwable $exception) {
+                // A disponibilidade do dashboard não pode depender do cache ou
+                // de uma consulta de saldo externa. O erro detalhado fica fora
+                // da resposta e não registra credenciais.
+                Log::warning('Não foi possível iniciar a atualização do saldo do provedor.', [
+                    'provider' => $code,
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+    }
+
+    private function executiveUsage(CarbonImmutable $from, CarbonImmutable $to)
+    {
+        return DB::table('lookup_requests')
+            ->whereBetween('created_at', [$from, $to])
+            ->select('provider_code')
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw("SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) as succeeded")
+            ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed")
+            ->selectRaw("SUM(CASE WHEN status = 'not_found' THEN 1 ELSE 0 END) as not_found")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'succeeded' THEN provider_cost_cents ELSE 0 END), 0) as provider_cost_cents")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'succeeded' THEN sale_price_cents ELSE 0 END), 0) as sale_price_cents")
+            ->selectRaw("SUM(CASE WHEN status = 'succeeded' AND provider_cost_cents IS NULL THEN 1 ELSE 0 END) as missing_cost_count")
+            ->selectRaw('MAX(created_at) as last_request_at')
+            ->selectRaw("MAX(CASE WHEN status IN ('failed', 'not_found') THEN created_at ELSE NULL END) as last_failure_at")
+            ->groupBy('provider_code')
+            ->get()
+            ->keyBy('provider_code');
+    }
+
+    private function executiveTotals($usage): array
+    {
+        $totals = [
+            'total' => 0,
+            'succeeded' => 0,
+            'failed' => 0,
+            'not_found' => 0,
+            'pending' => 0,
+            'availability_percent' => null,
+            'success_rate_percent' => null,
+            'provider_cost_cents' => 0,
+            'sale_price_cents' => 0,
+            'margin_cents' => 0,
+            'margin_percent' => null,
+            'cost_data_complete' => true,
+            'last_request_at' => null,
+            'last_failure_at' => null,
+        ];
+
+        foreach ($usage as $row) {
+            $payload = $this->usagePayload($row);
+            foreach (['total', 'succeeded', 'failed', 'not_found', 'pending', 'provider_cost_cents', 'sale_price_cents', 'margin_cents'] as $key) {
+                $totals[$key] += (int) $payload[$key];
+            }
+            $totals['cost_data_complete'] = $totals['cost_data_complete'] && $payload['cost_data_complete'];
+            $totals['last_request_at'] = $this->latestTimestamp($totals['last_request_at'], $payload['last_request_at']);
+            $totals['last_failure_at'] = $this->latestTimestamp($totals['last_failure_at'], $payload['last_failure_at']);
+        }
+
+        $completed = $totals['succeeded'] + $totals['failed'] + $totals['not_found'];
+        $totals['pending'] = max(0, $totals['total'] - $completed);
+        $totals['availability_percent'] = $totals['total'] > 0
+            ? round(($totals['succeeded'] / $totals['total']) * 100, 2)
+            : null;
+        $totals['success_rate_percent'] = $completed > 0
+            ? round(($totals['succeeded'] / $completed) * 100, 2)
+            : null;
+        $totals['margin_percent'] = $totals['sale_price_cents'] > 0
+            ? round(($totals['margin_cents'] / $totals['sale_price_cents']) * 100, 2)
+            : null;
+
+        return $totals;
+    }
+
+    private function executiveProvider(object $row, ?object $usage): array
+    {
+        return [
+            'id' => (int) $row->id,
+            'code' => $row->code,
+            'name' => $row->name,
+            'driver' => $row->driver,
+            'enabled' => (bool) $row->enabled,
+            'token_configured' => $row->token_ciphertext !== null,
+            'balance_kind' => (string) $row->driver === LookupProviderRegistry::PLACA_FIPE_DRIVER ? 'queries' : 'currency',
+            'balance_status' => $this->balanceStatus($row),
+            'balance_units' => $row->balance_units === null ? null : (string) $row->balance_units,
+            'low_balance_units' => (string) $row->low_balance_units,
+            'balance_checked_at' => $row->balance_checked_at,
+            'usage' => $this->usagePayload($usage),
+        ];
+    }
+
+    private function usagePayload(?object $row): array
+    {
+        if ($row === null) {
+            return [
+                'total' => 0, 'succeeded' => 0, 'failed' => 0, 'not_found' => 0, 'pending' => 0,
+                'availability_percent' => null, 'success_rate_percent' => null,
+                'provider_cost_cents' => 0, 'sale_price_cents' => 0, 'revenue_cents' => 0,
+                'margin_cents' => 0, 'margin_percent' => null, 'cost_data_complete' => true,
+                'last_request_at' => null, 'last_failure_at' => null,
+            ];
+        }
+
+        $total = (int) $row->total;
+        $succeeded = (int) $row->succeeded;
+        $failed = (int) $row->failed;
+        $notFound = (int) $row->not_found;
+        $completed = $succeeded + $failed + $notFound;
+        $providerCost = (int) $row->provider_cost_cents;
+        $revenue = (int) $row->sale_price_cents;
+        $margin = $revenue - $providerCost;
+
+        return [
+            'total' => $total,
+            'succeeded' => $succeeded,
+            'failed' => $failed,
+            'not_found' => $notFound,
+            'pending' => max(0, $total - $completed),
+            'availability_percent' => $total > 0 ? round(($succeeded / $total) * 100, 2) : null,
+            'success_rate_percent' => $completed > 0 ? round(($succeeded / $completed) * 100, 2) : null,
+            'provider_cost_cents' => $providerCost,
+            'sale_price_cents' => $revenue,
+            'revenue_cents' => $revenue,
+            'margin_cents' => $margin,
+            'margin_percent' => $revenue > 0 ? round(($margin / $revenue) * 100, 2) : null,
+            'cost_data_complete' => (int) $row->missing_cost_count === 0,
+            'last_request_at' => $row->last_request_at,
+            'last_failure_at' => $row->last_failure_at,
+        ];
+    }
+
+    private function balanceStatus(object $row): string
+    {
+        if (! (bool) $row->enabled) {
+            return 'disabled';
+        }
+        if ($row->token_ciphertext === null) {
+            return 'not_configured';
+        }
+        if (Cache::has($this->balanceFailureKey((string) $row->code))) {
+            return 'unavailable';
+        }
+        if ($row->balance_units === null || $row->balance_checked_at === null) {
+            return 'unverified';
+        }
+        if (CarbonImmutable::parse($row->balance_checked_at)->lt(now()->subSeconds(self::BALANCE_REFRESH_SECONDS))) {
+            return 'unverified';
+        }
+        if ((float) $row->balance_units <= (float) $row->low_balance_units) {
+            return 'low';
+        }
+
+        return 'ready';
+    }
+
+    private function balanceFailureKey(string $code): string
+    {
+        return 'lookup-provider-balance-failed:'.$code;
+    }
+
+    private function latestTimestamp(?string $current, ?string $candidate): ?string
+    {
+        if ($candidate === null || $candidate === '') {
+            return $current;
+        }
+
+        return $current === null || $candidate > $current ? $candidate : $current;
     }
 
     private function provider(object $row): array

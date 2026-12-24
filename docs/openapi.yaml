@@ -7627,14 +7627,39 @@ paths:
       description: |
         JWT, session.current, cases.manage e quota por usuário/empresa.
         Apenas dados automotivos estritamente necessários são retornados.
-        Ausência de PLACAEFIPE_API_KEY devolve status unavailable e permite cadastro manual.
+        O provedor Placa Fipe usa POST /getplacafipe com a placa e o token no
+        corpo JSON; ausência de credencial ou falha do provedor devolve status
+        unavailable e permite cadastro manual.
         O provedor é terceiro, não a FIPE oficial; sem dados de proprietário.
+        Após a primeira consulta bem-sucedida, o resultado é gravado em
+        vehicle_lookup_snapshots e as leituras seguintes retornam o último
+        resultado persistido sem nova cobrança ou chamada ao provedor. Para
+        consultar novamente e criar uma nova versão do histórico, use
+        refresh=true; essa operação pode consumir cota/crédito.
       parameters:
         - {
             name: plate,
             in: query,
             required: true,
             schema: { type: string, maxLength: 10 },
+          }
+        - {
+            name: request_key,
+            in: query,
+            schema: { type: string, format: uuid },
+            description: Chave de idempotência da primeira consulta,
+          }
+        - {
+            name: refresh,
+            in: query,
+            schema: { type: boolean, default: false },
+            description: Cria uma nova consulta cobrada e preserva a versão anterior,
+          }
+        - {
+            name: vehicle_id,
+            in: query,
+            schema: { type: integer, minimum: 1 },
+            description: Veículo da empresa ao qual o snapshot deve ser associado,
           }
       responses:
         "200":
@@ -7645,6 +7670,69 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { description: Limite de uso excedido }
+  /vehicle-lookup/history/{product}:
+    get:
+      tags: [Veículos]
+      summary: Consultar o histórico permanente de uma consulta veicular
+      description: |
+        Não chama o provedor e não consome cota ou crédito. Retorna as versões
+        persistidas da consulta, da mais recente para a mais antiga, incluindo
+        payload automotivo, provedor e data da consulta. O produto permitido é
+        plate_registration, chassis, motor, recall ou auction_history.
+      parameters:
+        - {
+            name: product,
+            in: path,
+            required: true,
+            schema: { type: string, enum: [plate_registration, chassis, motor, recall, auction_history] },
+          }
+        - {
+            name: value,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 3, maxLength: 40 },
+            description: Placa, chassi, motor ou identificador do produto,
+          }
+        - {
+            name: vehicle_id,
+            in: query,
+            schema: { type: integer, minimum: 1 },
+            description: Restringe o histórico ao veículo da empresa,
+          }
+      responses:
+        "200": { description: data.items com current, consulted_at e payload de cada versão }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Produto ou veículo fora do escopo }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: Limite de uso excedido }
+  /platform/lookup/providers/{provider}/balance:
+    post:
+      tags: [Central comercial]
+      summary: Sincronizar o saldo ou quota restante de um provedor de consultas
+      description: |
+        Requer JWT, sessão atual, escopo commercial.write e MFA quando exigido.
+        Para o provedor Placa Fipe, consulta POST /getquotas com o token no corpo
+        JSON e grava limite_diario menos uso_diario, sem persistir o token.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Saldo/quota sincronizado sem expor a credencial }
+        '401': { description: Sessão inválida }
+        '403': { description: Escopo insuficiente ou MFA ausente }
+        '404': { description: Provedor inexistente }
+        '422': { description: Dados inválidos }
+        '502': { description: Provedor indisponível ou credencial rejeitada }
   /vehicle-lookup/catalog/{resource}:
     get:
       tags: [Veículos]
@@ -8523,6 +8611,42 @@ paths:
             },
         },
     }
+  /platform/lookup/executive:
+    get:
+      tags: [Administração de usuários]
+      summary: Saldos e uso das APIs de consultas para a visão executiva
+      description: Atualiza automaticamente saldos vencidos dos provedores configurados, preserva o último saldo confirmado quando um provedor externo estiver indisponível e agrega o consumo, os custos, a receita e a margem do período solicitado.
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: days, in: query, schema: {type: integer, enum: [7, 30, 90, 365], default: 30}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Estado operacional agregado dos provedores de consulta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period, refresh, totals, providers]
+                properties:
+                  period:
+                    type: object
+                    properties:
+                      from: {type: string, format: date}
+                      to: {type: string, format: date}
+                      generated_at: {type: string, format: date-time}
+                  refresh:
+                    type: object
+                    properties:
+                      automatic: {type: boolean}
+                      dashboard_seconds: {type: integer}
+                      provider_balance_seconds: {type: integer}
+                  totals: {type: object, additionalProperties: true}
+                  providers: {type: array, items: {type: object, additionalProperties: true}}
+        '401': {description: Sessão inválida}
+        '403': {description: Escopo analytics.read insuficiente}
+        '422': {description: Período inválido}
   /platform/analytics/overview:
     get:
       tags: [Administração de usuários]

@@ -111,7 +111,7 @@ return new class extends Migration
                 'code' => 'placaefipe',
                 'name' => 'Placa e FIPE',
                 'driver' => 'legacy_placaefipe',
-                'base_url' => 'https://api.placaefipe.com.br/v1/placas',
+                'base_url' => 'https://api.placafipe.com.br',
                 'enabled' => true,
                 'low_balance_units' => 0,
                 'created_at' => now(),

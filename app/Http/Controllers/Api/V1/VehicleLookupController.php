@@ -17,10 +17,18 @@ final class VehicleLookupController extends Controller
         $data = $request->validate([
             'plate' => ['required', 'string', 'max:10'],
             'request_key' => ['sometimes', 'uuid'],
+            'refresh' => ['sometimes', 'boolean'],
+            'vehicle_id' => ['sometimes', 'integer', 'min:1'],
         ]);
         $plate = VehicleLookupService::normalizePlate($data['plate']);
         if (! $plate) return response()->json(['message' => 'Informe uma placa válida.'], 422);
-        return $this->reply($this->service->plate($plate, (int) $request->user('api')->id, $data['request_key'] ?? null));
+        return $this->reply($this->service->plate(
+            $plate,
+            (int) $request->user('api')->id,
+            $data['request_key'] ?? null,
+            (bool) ($data['refresh'] ?? false),
+            isset($data['vehicle_id']) ? (int) $data['vehicle_id'] : null,
+        ));
     }
 
     public function catalog(Request $request, string $resource): JsonResponse
@@ -55,13 +63,46 @@ final class VehicleLookupController extends Controller
         $rules = [
             'value' => ['required', 'string', 'min:3', 'max:40'],
             'request_key' => ['sometimes', 'uuid'],
+            'refresh' => ['sometimes', 'boolean'],
+            'vehicle_id' => ['sometimes', 'integer', 'min:1'],
         ];
         if (in_array($product, ['chassis', 'recall'], true)) {
             $rules['value'][] = 'regex:/^[A-HJ-NPR-Z0-9]{17}$/i';
         }
         $data = $request->validate($rules);
         return $this->reply($this->service->paid($product, strtoupper(trim($data['value'])),
-            (int) $request->user('api')->id, $data['request_key'] ?? null));
+            (int) $request->user('api')->id,
+            $data['request_key'] ?? null,
+            (bool) ($data['refresh'] ?? false),
+            isset($data['vehicle_id']) ? (int) $data['vehicle_id'] : null));
+    }
+
+    public function history(Request $request, string $product): JsonResponse
+    {
+        abort_unless(in_array($product, [
+            'plate_registration', 'chassis', 'motor', 'recall', 'auction_history',
+        ], true), 404);
+
+        $data = $request->validate([
+            'value' => ['required', 'string', 'min:3', 'max:40'],
+            'vehicle_id' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        if (in_array($product, ['plate_registration'], true)) {
+            $value = VehicleLookupService::normalizePlate($data['value']);
+            if (! $value) return response()->json(['message' => 'Informe uma placa válida.'], 422);
+        } else {
+            $value = strtoupper(trim($data['value']));
+            if (in_array($product, ['chassis', 'recall'], true)
+                && ! preg_match('/^[A-HJ-NPR-Z0-9]{17}$/i', $value)) {
+                return response()->json(['message' => 'Informe um chassi válido.'], 422);
+            }
+        }
+
+        return $this->reply($this->service->history(
+            $product,
+            $value,
+            isset($data['vehicle_id']) ? (int) $data['vehicle_id'] : null,
+        ));
     }
 
     private function reply(array $data): JsonResponse

@@ -9,7 +9,10 @@ use Illuminate\Support\Str;
 
 final class LookupCreditService
 {
-    public function __construct(private readonly LookupProviderRegistry $providers) {}
+    public function __construct(
+        private readonly LookupProviderRegistry $providers,
+        private readonly VehicleLookupSnapshotService $snapshots,
+    ) {}
 
     public function isMetered(string $productCode): bool
     {
@@ -20,36 +23,124 @@ final class LookupCreditService
         }
     }
 
+    public function hasProduct(string $productCode): bool
+    {
+        try {
+            return (bool) DB::table('lookup_products')->where('code', $productCode)->exists();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** @param callable(object):array $operation */
-    public function run(string $productCode, string $input, int $userId, callable $operation, ?string $requestKey = null): array
+    public function run(
+        string $productCode,
+        string $input,
+        int $userId,
+        callable $operation,
+        ?string $requestKey = null,
+        bool $refresh = false,
+        ?int $vehicleId = null,
+    ): array
     {
         $tenant = TenantContext::requireId();
+        $normalized = trim($input);
+        $inputHash = hash('sha256', $productCode.'|'.$normalized);
+
+        // Atualização é uma nova operação cobrada. Nunca reutilize uma chave
+        // idempotente anterior quando o cliente pediu refresh explicitamente.
+        if ($refresh) {
+            $requestKey = null;
+        }
+
+        // O histórico persistido é a fonte de leitura. A existência de uma
+        // consulta anterior não depende de TTL, saldo ou disponibilidade atual
+        // do provedor. Uma atualização só acontece quando o cliente solicita
+        // explicitamente refresh=true.
+        if (! $refresh) {
+            $stored = $this->snapshots->latest($tenant, $productCode, $inputHash, $vehicleId);
+            if ($stored !== null) {
+                $storedStatus = (string) $stored->status === 'not_found' ? 'not_found' : 'matched';
+                return [
+                    'status' => $storedStatus,
+                    'payload' => $this->snapshots->payload($stored),
+                    'message' => $storedStatus === 'not_found' ? 'A consulta anterior não encontrou registros.' : null,
+                    'provider_request_id' => $stored->provider_request_id,
+                    'lookup' => $this->snapshots->metadata($stored, true, $vehicleId),
+                    // Mantém compatibilidade com o contrato antigo; lookup
+                    // identifica que a origem verdadeira foi o banco.
+                    'consumption' => $this->consumption($tenant, $productCode, 'cache', false),
+                ];
+            }
+        }
+
         $product = $this->providers->product($productCode);
         if (! $product || ! (bool) $product->enabled) {
-            return ['status' => 'unavailable', 'payload' => [], 'message' => 'Esta consulta não está disponível.'];
+            return [
+                'status' => 'unavailable',
+                'payload' => [],
+                'message' => 'Esta consulta está temporariamente indisponível. Tente novamente mais tarde.',
+            ];
         }
         $provider = $this->providers->provider((string) $product->provider_code);
         if (! $provider || ! (bool) $provider->enabled) {
-            return ['status' => 'unavailable', 'payload' => [], 'message' => 'Provedor de consulta não habilitado.'];
+            return [
+                'status' => 'unavailable',
+                'payload' => [],
+                'message' => 'O serviço externo de consultas está temporariamente indisponível. Tente novamente mais tarde.',
+            ];
         }
         if ($provider->balance_units !== null
             && (float) $provider->low_balance_units > 0
             && (float) $provider->balance_units <= (float) $provider->low_balance_units) {
-            return ['status' => 'unavailable', 'payload' => [], 'message' => 'Consulta temporariamente indisponível.'];
+            return [
+                'status' => 'unavailable',
+                'payload' => [],
+                'message' => 'O provedor está com saldo baixo para esta consulta. Tente novamente mais tarde ou verifique o saldo no administrador.',
+            ];
         }
 
-        $normalized = trim($input);
-        $inputHash = hash('sha256', $productCode.'|'.$normalized);
         $cacheKey = 'lookup:v1:'.$tenant.':'.$productCode.':'.$inputHash;
-        $cached = Cache::get($cacheKey);
-        if (is_array($cached) && isset($cached['status'], $cached['payload'])) {
-            return $cached + ['consumption' => $this->consumption($tenant, $productCode, 'cache', false)];
-        }
-        $persisted = $this->persistedCache($tenant, $productCode, $inputHash, (int) $product->cache_ttl_minutes);
-        if ($persisted !== null) {
-            Cache::put($cacheKey, $persisted, now()->addMinutes(max(1, (int) $product->cache_ttl_minutes)));
+        if (! $refresh) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && isset($cached['status'], $cached['payload'])) {
+                $snapshot = $this->persistCachedSnapshot(
+                    $tenant,
+                    $userId,
+                    $product,
+                    $normalized,
+                    $inputHash,
+                    $cached,
+                    $vehicleId,
+                );
 
-            return $persisted + ['consumption' => $this->consumption($tenant, $productCode, 'cache', false)];
+                return $cached + [
+                    'consumption' => $this->consumption($tenant, $productCode, 'cache', false),
+                    'lookup' => $snapshot === null
+                        ? null
+                        : $this->snapshots->metadata($snapshot, true, $vehicleId),
+                ];
+            }
+            $persisted = $this->persistedCache($tenant, $productCode, $inputHash);
+            if ($persisted !== null) {
+                Cache::put($cacheKey, $persisted, now()->addMinutes(max(1, (int) $product->cache_ttl_minutes)));
+                $snapshot = $this->persistCachedSnapshot(
+                    $tenant,
+                    $userId,
+                    $product,
+                    $normalized,
+                    $inputHash,
+                    $persisted,
+                    $vehicleId,
+                );
+
+                return $persisted + [
+                    'consumption' => $this->consumption($tenant, $productCode, 'cache', false),
+                    'lookup' => $snapshot === null
+                        ? null
+                        : $this->snapshots->metadata($snapshot, true, $vehicleId),
+                ];
+            }
         }
 
         $reservation = $this->reserve($tenant, $userId, $product, $normalized, $inputHash, $requestKey);
@@ -71,11 +162,14 @@ final class LookupCreditService
             $status = (string) ($result['status'] ?? 'unavailable');
             $payload = is_array($result['payload'] ?? null) ? $result['payload'] : [];
             $charge = $status === 'matched' || ($status === 'not_found' && (bool) $product->charge_on_not_found);
-            $this->settle(
+            $snapshot = $this->settle(
                 $reservation,
                 $result,
                 $charge,
                 in_array($status, ['matched', 'not_found'], true) ? $payload : null,
+                $normalized,
+                $inputHash,
+                $vehicleId,
             );
 
             if ($status === 'matched' || ($status === 'not_found' && ! (bool) $product->charge_on_not_found)) {
@@ -88,14 +182,25 @@ final class LookupCreditService
                 'message' => $result['message'] ?? null,
                 'consumption' => $this->consumption($tenant, $productCode, $reservation['source'], $charge),
                 'provider_request_id' => $result['provider_request_id'] ?? null,
+                'lookup' => $snapshot === null
+                    ? null
+                    : $this->snapshots->metadata($snapshot, false, $vehicleId),
             ];
         } catch (\Throwable $error) {
-            $this->settle($reservation, ['error' => $error->getMessage()], false, null);
+            $this->settle(
+                $reservation,
+                ['error' => $error->getMessage()],
+                false,
+                null,
+                $normalized,
+                $inputHash,
+                $vehicleId,
+            );
 
             return [
                 'status' => 'unavailable',
                 'payload' => [],
-                'message' => 'Consulta indisponível no momento. Nenhum crédito foi consumido.',
+                'message' => 'Não foi possível concluir a consulta externa. Tente novamente em instantes. Nenhum crédito foi consumido.',
                 'consumption' => $this->consumption($tenant, $productCode, $reservation['source'], false),
             ];
         }
@@ -249,12 +354,28 @@ final class LookupCreditService
         }, 3);
     }
 
-    private function settle(array $reservation, array $result, bool $charge, ?array $payload): void
+    private function settle(
+        array $reservation,
+        array $result,
+        bool $charge,
+        ?array $payload,
+        string $normalized,
+        string $inputHash,
+        ?int $vehicleId = null,
+    ): ?object
     {
-        DB::transaction(function () use ($reservation, $result, $charge, $payload): void {
+        return DB::transaction(function () use (
+            $reservation,
+            $result,
+            $charge,
+            $payload,
+            $normalized,
+            $inputHash,
+            $vehicleId,
+        ): ?object {
             $request = DB::table('lookup_requests')->where('id', $reservation['id'])->lockForUpdate()->first();
             if (! $request || $request->status !== 'reserved') {
-                return;
+                return null;
             }
             $status = ($result['status'] ?? null) === 'not_found'
                 ? 'not_found'
@@ -269,8 +390,24 @@ final class LookupCreditService
                 'updated_at' => now(),
             ];
             DB::table('lookup_requests')->where('id', $request->id)->update($update);
+            $snapshot = null;
+            if (in_array($status, ['succeeded', 'not_found'], true) && $payload !== null) {
+                $snapshot = $this->snapshots->store(
+                    (int) $request->tenant_id,
+                    (int) $request->user_id,
+                    (string) $request->product_code,
+                    $normalized,
+                    $inputHash,
+                    $payload,
+                    $request->provider_code,
+                    $result['provider_request_id'] ?? null,
+                    (int) $request->id,
+                    $vehicleId,
+                    $status === 'not_found' ? 'not_found' : 'matched',
+                );
+            }
             if ($request->consumption_source !== 'wallet') {
-                return;
+                return $snapshot;
             }
             $wallet = $this->lockedWallet((int) $request->tenant_id);
             $balance = (int) $wallet->balance_units;
@@ -298,6 +435,7 @@ final class LookupCreditService
                     'created_at' => now(),
                 ]);
             }
+            return $snapshot;
         }, 3);
     }
 
@@ -353,7 +491,7 @@ final class LookupCreditService
         ];
     }
 
-    private function persistedCache(int $tenant, string $productCode, string $inputHash, int $ttlMinutes): ?array
+    private function persistedCache(int $tenant, string $productCode, string $inputHash): ?array
     {
         $row = DB::table('lookup_requests')
             ->where('tenant_id', $tenant)
@@ -361,7 +499,6 @@ final class LookupCreditService
             ->where('input_hash', $inputHash)
             ->whereIn('status', ['succeeded', 'not_found'])
             ->whereNotNull('response_summary')
-            ->where('updated_at', '>=', now()->subMinutes(max(1, $ttlMinutes)))
             ->orderByDesc('id')
             ->first();
         if (! $row) {
@@ -381,5 +518,60 @@ final class LookupCreditService
             'message' => $row->error_message,
             'provider_request_id' => $row->provider_request_id,
         ];
+    }
+
+    private function persistCachedSnapshot(
+        int $tenant,
+        int $userId,
+        object $product,
+        string $normalized,
+        string $inputHash,
+        array $result,
+        ?int $vehicleId,
+    ): ?object {
+        if (! in_array($result['status'] ?? null, ['matched', 'not_found'], true)
+            || ! is_array($result['payload'] ?? null)) {
+            return null;
+        }
+
+        return DB::transaction(function () use (
+            $tenant,
+            $userId,
+            $product,
+            $normalized,
+            $inputHash,
+            $result,
+            $vehicleId,
+        ): ?object {
+            $sourceRequest = DB::table('lookup_requests')
+                ->where('tenant_id', $tenant)
+                ->where('product_code', $product->code)
+                ->where('input_hash', $inputHash)
+                ->whereIn('status', ['succeeded', 'not_found'])
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            // A concurrent cache hit may have materialized the snapshot while
+            // this request waited for the source request lock.
+            $existing = $this->snapshots->latest($tenant, (string) $product->code, $inputHash, $vehicleId);
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            return $this->snapshots->store(
+                $tenant,
+                $sourceRequest?->user_id !== null ? (int) $sourceRequest->user_id : $userId,
+                (string) $product->code,
+                $normalized,
+                $inputHash,
+                $result['payload'],
+                $sourceRequest?->provider_code ?? $product->provider_code,
+                $sourceRequest?->provider_request_id ?? $result['provider_request_id'] ?? null,
+                $sourceRequest?->id !== null ? (int) $sourceRequest->id : null,
+                $vehicleId,
+                ($result['status'] ?? null) === 'not_found' ? 'not_found' : 'matched',
+            );
+        }, 3);
     }
 }

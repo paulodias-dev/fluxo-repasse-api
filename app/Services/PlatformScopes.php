@@ -98,6 +98,7 @@ final class PlatformScopes
         'POST gateways/{environment}/test' => 'settings.write',
         'GET lookup/config' => 'commercial.read',
         'GET lookup/metrics' => 'commercial.read',
+        'GET lookup/executive' => 'analytics.read',
         'GET lookup/audit' => 'commercial.read',
         'PUT lookup/providers/{provider}' => 'commercial.write',
         'POST lookup/providers/{provider}/balance' => 'commercial.write',

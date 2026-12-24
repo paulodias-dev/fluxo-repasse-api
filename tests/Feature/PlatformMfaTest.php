@@ -4,7 +4,9 @@ use App\Models\User;
 use App\Models\Role;
 use App\Services\PlatformMfa;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 final class PlatformMfaTest extends TestCase {
@@ -57,10 +59,31 @@ final class PlatformMfaTest extends TestCase {
     $provider=DB::table('lookup_providers')->where('code','placaefipe')->firstOrFail();
     $this->putJson('/api/v1/platform/lookup/providers/placaefipe',[
         'base_url'=>$provider->base_url,'enabled'=>true,'low_balance_units'=>'0',
-    ])->assertOk()->assertJsonPath('data.code','placaefipe');
+    ])->assertOk()
+      ->assertJsonPath('data.code','placaefipe')
+      ->assertJsonPath('data.base_url','https://api.placafipe.com.br');
     $this->assertDatabaseHas('saas_billing_audits',['event'=>'lookup_provider_saved','resource_id'=>'placaefipe','reason'=>'Alteração de consultas pelo administrador autenticado.']);
  }
- public function test_lookup_product_accepts_value_placeholder_and_returns_portuguese_endpoint_error():void {
+ public function test_placafipe_balance_sync_uses_getquotas_and_persists_remaining_units():void {
+    config()->set('auth.platform_mfa_required',false);
+    [, $jwt]=$this->operator();$this->withToken($jwt);
+    DB::table('lookup_providers')->where('code','placaefipe')->update([
+        'base_url'=>'https://api.placaefipe.com.br/v1/placas',
+        'token_ciphertext'=>Crypt::encryptString('provider-token'),
+        'enabled'=>true,
+    ]);
+    Http::fake(['https://api.placafipe.com.br/getquotas'=>Http::response([
+        'codigo'=>1,'limite_diario'=>185,'uso_diario'=>'10',
+    ])]);
+    $response=$this->postJson('/api/v1/platform/lookup/providers/placaefipe/balance',[])
+        ->assertOk()->assertJsonPath('data.base_url','https://api.placafipe.com.br');
+    $this->assertSame(175.0,(float)$response->json('data.balance_units'));
+    $this->assertDatabaseHas('saas_billing_audits',['event'=>'lookup_provider_balance_synced','resource_id'=>'placaefipe']);
+    Http::assertSent(fn($request):bool=>$request->method()==='POST'
+        && $request->url()==='https://api.placafipe.com.br/getquotas'
+        && $request->data()===['token'=>'provider-token']);
+ }
+ public function test_lookup_product_applies_provider_route_without_technical_endpoint_input():void {
     config()->set('auth.platform_mfa_required',false);
     [, $jwt]=$this->operator();$this->withToken($jwt);
     $product=DB::table('lookup_products')->where('code','plate_registration')->firstOrFail();
@@ -68,22 +91,21 @@ final class PlatformMfaTest extends TestCase {
         'name'=>$product->name,
         'description'=>$product->description,
         'provider_code'=>$product->provider_code,
-        'endpoint'=>'{value}',
         'enabled'=>(bool)$product->enabled,
         'user_visible'=>(bool)$product->user_visible,
         'free_allowed'=>(bool)$product->free_allowed,
         'charge_on_not_found'=>(bool)$product->charge_on_not_found,
-        'provider_cost_units'=>(string)$product->provider_cost_units,
+        'provider_cost_cents'=>$product->provider_cost_cents,
         'sale_price_cents'=>(int)$product->sale_price_cents,
         'cache_ttl_minutes'=>(int)$product->cache_ttl_minutes,
         'sort_order'=>(int)$product->sort_order,
     ];
     $this->putJson('/api/v1/platform/lookup/products/plate_registration',$payload)
         ->assertOk()->assertJsonPath('data.endpoint','/{value}');
-    $payload['endpoint']='endpoint inválido';
+    $payload['provider_code']='puxaplaca';
+    $payload['enabled']=false;
     $this->putJson('/api/v1/platform/lookup/products/plate_registration',$payload)
-        ->assertUnprocessable()
-        ->assertJsonPath('errors.endpoint.0','O endpoint deve ser {value} ou um caminho terminado em {value}.');
+        ->assertOk()->assertJsonPath('data.endpoint','/consulta/{value}');
  }
  public function test_lookup_entitlement_can_be_activated_without_password_or_reason():void {
     config()->set('auth.platform_mfa_required',false);

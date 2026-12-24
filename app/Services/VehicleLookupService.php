@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\TenantContext;
+use App\Support\TenantDB;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -11,12 +12,13 @@ use Illuminate\Support\Str;
 final class VehicleLookupService
 {
     private const FIPE_URL = 'https://fipe.parallelum.com.br/api/v2';
-    private const PLATE_URL = 'https://api.placaefipe.com.br/v1/placas';
+    private const PLATE_URL = 'https://api.placafipe.com.br/getplacafipe';
 
     public function __construct(
         private readonly VehicleCatalogStore $catalogStore,
         private readonly LookupCreditService $lookupCredits,
         private readonly LookupProviderRegistry $lookupProviders,
+        private readonly VehicleLookupSnapshotService $snapshots,
     ) {}
 
     public static function normalizePlate(?string $value): ?string
@@ -28,19 +30,48 @@ final class VehicleLookupService
         return preg_match('/^[A-Z]{3}(?:[0-9]{4}|[0-9][A-Z][0-9]{2})$/', $plate) ? $plate : null;
     }
 
-    public function plate(string $plate, int $userId, ?string $requestKey = null): array
+    public function plate(
+        string $plate,
+        int $userId,
+        ?string $requestKey = null,
+        bool $refresh = false,
+        ?int $vehicleId = null,
+    ): array
     {
-        if ($this->lookupCredits->isMetered('plate_registration')) {
-            return $this->meteredPlate($plate, $userId, $requestKey);
+        $this->assertVehicleBelongsToTenant($vehicleId);
+        $hasStoredSnapshot = ! $refresh && $this->snapshots->latest(
+            TenantContext::requireId(),
+            'plate_registration',
+            hash('sha256', 'plate_registration|'.$plate),
+            $vehicleId,
+        ) !== null;
+
+        // Once a result exists in the permanent history, keep reading it
+        // through the metered path even if the product/provider is disabled.
+        // This preserves access to already paid/consumed data without allowing
+        // a disabled product to execute a new provider call.
+        if ($this->lookupCredits->hasProduct('plate_registration')
+            || $this->lookupCredits->isMetered('plate_registration')
+            || $hasStoredSnapshot) {
+            return $this->meteredPlate($plate, $userId, $requestKey, $refresh, $vehicleId);
         }
 
-        return $this->legacyPlate($plate, $userId);
+        return $this->legacyPlate($plate, $userId, $refresh, $vehicleId);
     }
 
-    public function paid(string $productCode, string $value, int $userId, ?string $requestKey = null): array
+    public function paid(
+        string $productCode,
+        string $value,
+        int $userId,
+        ?string $requestKey = null,
+        bool $refresh = false,
+        ?int $vehicleId = null,
+    ): array
     {
+        $this->assertVehicleBelongsToTenant($vehicleId);
         $run = $this->lookupCredits->run($productCode, $value, $userId,
-            fn (object $product): array => $this->lookupProviders->lookup($product, $value), $requestKey);
+            fn (object $product): array => $this->lookupProviders->lookup($product, $value),
+            $requestKey, $refresh, $vehicleId);
         if ($run['status'] !== 'matched') {
             return [
                 'status' => $run['status'],
@@ -48,6 +79,7 @@ final class VehicleLookupService
                 'data' => null,
                 'message' => $run['message'] ?? 'Consulta indisponível.',
                 'consumption' => $run['consumption'] ?? null,
+                'lookup' => $run['lookup'] ?? null,
             ];
         }
 
@@ -56,33 +88,83 @@ final class VehicleLookupService
             'product' => $productCode,
             'data' => $run['payload'],
             'consumption' => $run['consumption'],
+            'lookup' => $run['lookup'] ?? null,
         ];
     }
 
-    private function meteredPlate(string $plate, int $userId, ?string $requestKey = null): array
+    public function history(
+        string $productCode,
+        string $value,
+        ?int $vehicleId = null,
+    ): array {
+        $this->assertVehicleBelongsToTenant($vehicleId);
+        $normalized = $productCode === 'plate_registration'
+            ? self::normalizePlate($value)
+            : strtoupper(trim($value));
+        if ($normalized === null || $normalized === '') {
+            return ['status' => 'invalid', 'items' => [], 'message' => 'Informe um identificador válido.'];
+        }
+
+        $tenant = TenantContext::requireId();
+        $inputHash = hash('sha256', $productCode.'|'.$normalized);
+
+        return [
+            'status' => 'ok',
+            'product' => $productCode,
+            'value' => $normalized,
+            'items' => $this->snapshots->history($tenant, $productCode, $inputHash, $vehicleId),
+        ];
+    }
+
+    private function meteredPlate(
+        string $plate,
+        int $userId,
+        ?string $requestKey = null,
+        bool $refresh = false,
+        ?int $vehicleId = null,
+    ): array
     {
         $run = $this->lookupCredits->run('plate_registration', $plate, $userId,
-            fn (object $product): array => $this->lookupProviders->lookup($product, $plate), $requestKey);
+            fn (object $product): array => $this->lookupProviders->lookup($product, $plate),
+            $requestKey, $refresh, $vehicleId);
         if ($run['status'] === 'credit_required') {
             return [
                 'status' => 'credit_required', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [], 'message' => $run['message'],
-                'consumption' => $run['consumption'],
+                'consumption' => $run['consumption'], 'lookup' => $run['lookup'] ?? null,
             ];
         }
         if ($run['status'] === 'not_found') {
             return ['status' => 'not_found', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [], 'message' => 'Placa não encontrada.',
-                'consumption' => $run['consumption'] ?? null];
+                'consumption' => $run['consumption'] ?? null, 'lookup' => $run['lookup'] ?? null];
         }
         if ($run['status'] !== 'matched' || ! is_array($run['payload'] ?? null)) {
             return ['status' => 'unavailable', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [],
                 'message' => $run['message'] ?? 'Consulta indisponível no momento. Continue pelo cadastro guiado.',
-                'consumption' => $run['consumption'] ?? null];
+                'consumption' => $run['consumption'] ?? null, 'lookup' => $run['lookup'] ?? null];
         }
 
-        $raw = $this->platePayload($run['payload']);
+        return $this->formatPlateResult(
+            $plate,
+            $userId,
+            $run['payload'],
+            $run['consumption'] ?? null,
+            $run['lookup'] ?? null,
+            'lookup_provider',
+        );
+    }
+
+    private function formatPlateResult(
+        string $plate,
+        int $userId,
+        array $payload,
+        ?array $consumption,
+        ?array $lookup,
+        string $fipeSource,
+    ): array {
+        $raw = $this->platePayload($payload);
         $vehicle = [
             'brand' => $this->safeText($raw['marca'] ?? null, 100),
             'model' => $this->safeText($raw['modelo'] ?? null, 120),
@@ -104,7 +186,7 @@ final class VehicleLookupService
                 'vehicle_version' => $vehicle['version'], 'fipe_code' => $fipe['codigo'],
                 'fipe_price_cents' => (int) round($fipeValue * 100),
                 'fipe_reference_month' => $this->safeText($fipe['referencia'], 60),
-                'fipe_source' => 'lookup_provider',
+                'fipe_source' => $fipeSource,
             ]);
         }
         return ['status' => $alternatives !== [] ? 'ambiguous' : 'matched',
@@ -112,83 +194,117 @@ final class VehicleLookupService
             'alternatives' => array_slice(array_map(fn ($item) => [
                 'label' => $this->safeText($item['versao'] ?? $item['modelo'] ?? null, 180),
             ], array_filter($alternatives, 'is_array')), 0, 15),
-            'consumption' => $run['consumption'] ?? null];
+            'consumption' => $consumption,
+            'lookup' => $lookup,
+        ];
     }
 
-    private function legacyPlate(string $plate, int $userId): array
-    {
+    private function legacyPlate(
+        string $plate,
+        int $userId,
+        bool $refresh = false,
+        ?int $vehicleId = null,
+    ): array {
         $tenant = TenantContext::requireId();
+        $inputHash = hash('sha256', 'plate_registration|'.$plate);
+
+        // A leitura normal sempre parte do histórico permanente. O cache abaixo
+        // existe apenas para reduzir latência no primeiro preenchimento legado.
+        if (! $refresh) {
+            $stored = $this->snapshots->latest($tenant, 'plate_registration', $inputHash, $vehicleId);
+            if ($stored !== null) {
+                return $this->formatPlateResult(
+                    $plate,
+                    $userId,
+                    $this->snapshots->payload($stored),
+                    null,
+                    $this->snapshots->metadata($stored, true, $vehicleId),
+                    'placaefipe',
+                );
+            }
+        }
+
         $secret = (string) config('services.vehicle_plate.token');
         if ($secret === '') {
             return ['status' => 'unavailable', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [], 'message' => 'Consulta por placa ainda não configurada. Você pode escolher o veículo manualmente.'];
         }
+
         try {
             $key = 'vehicle-plate:v1:'.$tenant.':'.hash('sha256', $plate);
-            $data = Cache::remember($key, now()->addHours(6), function () use ($plate, $secret) {
-                $r = Http::acceptJson()->withToken($secret)->connectTimeout(2)->timeout(6)
-                    ->withoutRedirecting()->get(self::PLATE_URL.'/'.$plate, ['tipo' => 'basica']);
-                if ($r->status() === 404) return ['status' => 'not_found'];
-                if (! $r->successful() || ! is_array($r->json()) || ($r->json('error') === true)) {
+            $data = $refresh ? null : Cache::get($key);
+            if (! is_array($data) || ! isset($data['status'])) {
+                $response = Http::acceptJson()->asJson()->connectTimeout(2)->timeout(6)
+                    ->withoutRedirecting()->post(self::PLATE_URL, [
+                        'placa' => $plate,
+                        'token' => $secret,
+                    ]);
+                $json = $response->json();
+                if (! $response->successful() || ! is_array($json) || $this->placaFipeReportedFailure($json)) {
                     throw new \RuntimeException('Plate provider unavailable');
                 }
-                $raw = $r->json();
-                // Minimize ANTES de cachear: nunca guardar CPF, proprietário,
-                // município, restrições, saldos ou payload completo do fornecedor.
-                $safe = array_intersect_key($raw, array_flip([
-                    'marca', 'modelo', 'versao', 'ano_modelo',
-                ]));
-                $fipe = is_array($raw['fipe'] ?? null) ? $raw['fipe'] : [];
-                $safe['fipe'] = [
-                    'codigo' => $fipe['codigo'] ?? null,
-                    'valor' => $fipe['valor'] ?? null,
-                    'referencia' => $fipe['referencia'] ?? null,
-                    'versoes' => array_values(array_map(
-                        fn (array $v): array => array_intersect_key($v,
-                            array_flip(['versao', 'modelo'])),
-                        array_filter(is_array($fipe['versoes'] ?? null)
-                            ? $fipe['versoes'] : [], 'is_array')
-                    )),
+                // Persiste os campos veiculares úteis (motor, Renavam etc.)
+                // sem dados pessoais, usando a mesma política dos provedores
+                // configuráveis. O histórico deixa de depender do TTL.
+                $data = [
+                    'status' => 'matched',
+                    'response' => $this->lookupProviders->sanitizePayload($json),
                 ];
-                return ['status' => 'matched', 'response' => $safe];
-            });
-            if ($data['status'] === 'not_found') {
-                return ['status' => 'not_found', 'plate' => $plate, 'vehicle' => null, 'quote' => null, 'alternatives' => []];
+                Cache::put($key, $data, now()->addHours(6));
             }
-            $raw = $data['response'];
-            $vehicle = [
-                'brand' => $this->safeText($raw['marca'] ?? null, 100),
-                'model' => $this->safeText($raw['modelo'] ?? null, 120),
-                'version' => $this->safeText($raw['versao'] ?? null, 180),
-                'model_year' => $this->validYear($raw['ano_modelo'] ?? null),
-                'vehicle_type' => null,
-            ];
-            $fipe = is_array($raw['fipe'] ?? null) ? $raw['fipe'] : [];
-            $alternatives = is_array($fipe['versoes'] ?? null) ? $fipe['versoes'] : [];
-            // Sem escolha exata da versão, nunca atribuir cotação arbitrária.
-            $quote = null;
-            if ($alternatives === [] && is_string($fipe['codigo'] ?? null)
-                && preg_match('/^[0-9]{6}-[0-9]$/', $fipe['codigo'])
-                && is_numeric($fipe['valor'] ?? null)
-                && ($fipe['valor'] ?? 0) > 0 && is_string($fipe['referencia'] ?? null)
-                && $vehicle['brand'] && $vehicle['model'] && $vehicle['model_year']) {
-                $cents = (int) round((float) $fipe['valor'] * 100);
-                $quote = $this->issueQuote($userId, [
-                    'brand' => $vehicle['brand'], 'model' => $vehicle['model'],
-                    'model_year' => $vehicle['model_year'], 'vehicle_type' => null,
-                    'vehicle_version' => $vehicle['version'],
-                    'fipe_code' => $fipe['codigo'],
-                    'fipe_price_cents' => $cents,
-                    'fipe_reference_month' => $this->safeText($fipe['referencia'], 60),
-                    'fipe_source' => 'placaefipe',
-                ]);
+
+            if (($data['status'] ?? null) === 'not_found') {
+                $snapshot = $this->snapshots->store(
+                    $tenant,
+                    $userId,
+                    'plate_registration',
+                    $plate,
+                    $inputHash,
+                    [],
+                    'placaefipe',
+                    null,
+                    null,
+                    $vehicleId,
+                    'not_found',
+                );
+
+                return [
+                    'status' => 'not_found',
+                    'plate' => $plate,
+                    'vehicle' => null,
+                    'quote' => null,
+                    'alternatives' => [],
+                    'message' => 'Placa não encontrada.',
+                    'lookup' => $this->snapshots->metadata($snapshot, false, $vehicleId),
+                ];
             }
-            return ['status' => $alternatives !== [] ? 'ambiguous' : 'matched',
-                'plate' => $plate, 'vehicle' => $vehicle, 'quote' => $quote,
-                // Evitar expor payloads brutos do fornecedor ou dados de terceiros.
-                'alternatives' => array_slice(array_map(fn ($item) => [
-                    'label' => $this->safeText($item['versao'] ?? $item['modelo'] ?? null, 180),
-                ], array_filter($alternatives, 'is_array')), 0, 15)];
+
+            $payload = is_array($data['response'] ?? null) ? $data['response'] : null;
+            if ($payload === null) {
+                throw new \RuntimeException('Plate provider returned an invalid payload');
+            }
+
+            $snapshot = $this->snapshots->store(
+                $tenant,
+                $userId,
+                'plate_registration',
+                $plate,
+                $inputHash,
+                $payload,
+                'placaefipe',
+                null,
+                null,
+                $vehicleId,
+            );
+
+            return $this->formatPlateResult(
+                $plate,
+                $userId,
+                $payload,
+                null,
+                $this->snapshots->metadata($snapshot, false, $vehicleId),
+                'placaefipe',
+            );
         } catch (\Throwable) {
             return ['status' => 'unavailable', 'plate' => $plate, 'vehicle' => null,
                 'quote' => null, 'alternatives' => [], 'message' => 'Consulta indisponível no momento. Continue pelo cadastro guiado.'];
@@ -198,6 +314,10 @@ final class VehicleLookupService
     private function platePayload(array $payload): array
     {
         $raw = $this->unwrapPayload($payload);
+        $vehicle = $payload['informacoes_veiculo'] ?? $raw['informacoes_veiculo'] ?? [];
+        if (is_array($vehicle)) {
+            $raw = array_merge($raw, $vehicle);
+        }
         $fipe = $raw['fipe'] ?? $payload['fipe'] ?? $raw['fipe_data'] ?? $payload['fipe_data'] ?? [];
         $fipe = $this->normalizeFipePayload($fipe);
         return [
@@ -217,7 +337,7 @@ final class VehicleLookupService
     private function normalizeFipePayload(mixed $value): array
     {
         if (! is_array($value)) return [];
-        $rows = $value['dados'] ?? null;
+        $rows = array_is_list($value) ? $value : ($value['dados'] ?? null);
         if (! is_array($rows)) return $value;
         if (! array_is_list($rows)) $rows = [$rows];
         $rows = array_values(array_filter($rows, 'is_array'));
@@ -234,6 +354,15 @@ final class VehicleLookupService
             'referencia' => $first['referencia'] ?? $first['mes_referencia'] ?? $first['mesReferencia'] ?? null,
             'versoes' => count($versions) > 1 ? $versions : [],
         ];
+    }
+
+    private function placaFipeReportedFailure(array $json): bool
+    {
+        if (! array_key_exists('codigo', $json) || ! is_numeric($json['codigo'])) {
+            return false;
+        }
+
+        return ! in_array((int) $json['codigo'], [1, 22], true);
     }
 
     private function unwrapPayload(array $payload, int $depth = 0): array
@@ -511,5 +640,21 @@ final class VehicleLookupService
         // Agrupamento de apresentação, sem supor correspondência entre versões.
         $words = preg_split('/\s+/u', mb_strtoupper(trim($label)));
         return mb_substr((string) ($words[0] ?? ''), 0, 60);
+    }
+
+    private function assertVehicleBelongsToTenant(?int $vehicleId): void
+    {
+        if ($vehicleId === null) {
+            return;
+        }
+
+        abort_unless(
+            TenantDB::table('repasse_cases')
+                ->where('id', $vehicleId)
+                ->whereNull('admin_deleted_at')
+                ->exists(),
+            404,
+            'Veículo não encontrado nesta empresa.'
+        );
     }
 }
