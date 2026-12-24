@@ -9203,6 +9203,103 @@ paths:
       responses:
         "201": { description: Denúncia registrada }
         "409": { description: Usuário já denunciou este anúncio }
+  /marketplace/favorites:
+    get:
+      summary: Favoritos da identidade primária autenticada
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Página de favoritos; anúncio indisponível retorna listing nulo }
+        "403": { description: Contexto não autorizado }
+  /marketplace/listings/{publicId}/favorite:
+    parameters:
+      - { name: publicId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Consultar favorito próprio
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: data.favorite booleano }
+    put:
+      summary: Favoritar anúncio público de forma idempotente
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Favorito ativo }
+        "404": { description: Anúncio não disponível }
+    delete:
+      summary: Remover favorito próprio inclusive quando indisponível
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Favorito removido }
+  /marketplace/listings/{publicId}/interest:
+    post:
+      summary: Iniciar ou retomar negociação privada sem conexão prévia
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: publicId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201": { description: Conversa criada com mensagem de interesse e notificação }
+        "200": { description: Conversa existente sem duplicar mensagem }
+        "404": { description: Publicação indisponível }
+        "409": { description: Anunciante indisponível }
+        "422": { description: Anúncio da própria empresa }
+        "429": { description: Limite diário de novos contatos }
+  /marketplace/contacts:
+    get:
+      summary: Contatos comerciais exclusivos do participante autenticado
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: role, in: query, schema: { type: string, enum: [buyer, seller] } }
+        - { name: public_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Página de contatos com conversation_id, public_id, title, role, writable, blocked_by_me e unread }
+  /marketplace/contacts/{conversation}:
+    parameters:
+      - { name: conversation, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      summary: Contexto comercial de uma conversa própria
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Contexto comercial do participante }
+        "404": { description: Conversa inacessível }
+  /marketplace/contacts/{conversation}/block:
+    patch:
+      summary: Bloquear ou retirar exclusivamente o próprio bloqueio
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: conversation, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blocked]
+              properties:
+                blocked: { type: boolean }
+      responses:
+        "200": { description: Histórico preservado, envio condicionado ao estado e aos dois bloqueios }
+        "404": { description: Conversa inacessível }
+  /marketplace/my-listings/{listing}/metrics:
+    get:
+      summary: Indicadores agregados do anúncio do tenant (sem dados de compradores)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: detail_views (total de aberturas desde a migration), favorites, contacts, published_at }
+        "403": { description: Permissão cases.manage ou contexto ausente }
+        "404": { description: Anúncio fora do tenant }
+  /connections/chats/{conversation}/context:
+    get:
+      summary: Contexto autorizado do chat, inclusive negociação comercial
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: conversation, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: kind (direct, vehicle, marketplace); marketplace apenas para conversa comercial }
+        "404": { description: Participante não autorizado }
   /marketplace/my-listings:
     get:
       summary: Listar meus anúncios

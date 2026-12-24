@@ -73,7 +73,9 @@ final class CollaborationAccess
             $active = DB::table('user_connections')->where('id', $member->connection_id)
                 ->where('status', 'accepted')->exists();
             abort_unless($active, 404);
-        } else {
+        } elseif ($member->kind === 'marketplace') {
+            app(MarketplaceCommercialAccess::class)->contact($conversationId, $actor);
+        } elseif ($member->kind === 'vehicle') {
             $owner = DB::table('repasse_cases')->where('id', $member->vehicle_id)
                 ->where('tenant_id', $member->owner_tenant_id)->first();
             abort_unless($owner && $owner->status === 'draft' && $owner->admin_deleted_at === null
@@ -86,6 +88,8 @@ final class CollaborationAccess
                 ->where('recipient_id', $actor->id)
                 ->where('status', 'active')->whereNull('revoked_at')->exists();
             abort_unless($owns || $grant, 404);
+        } else {
+            abort(404);
         }
 
         return $member;

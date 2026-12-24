@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\MarketplaceListingService;
+use App\Services\MarketplaceCommercialAccess;
+use App\Services\CollaborationAccess;
 use App\Services\MediaStorage;
 use App\Support\TenantDB;
 use Illuminate\Database\Query\Builder;
@@ -21,6 +23,155 @@ final class MarketplaceController extends Controller
         private readonly MarketplaceListingService $marketplace,
         private readonly MediaStorage $media,
     ) {}
+
+    public function favorites(Request $request, CollaborationAccess $access): JsonResponse
+    {
+        $actor = $access->actor($request);
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000']]);
+        $page = DB::table('marketplace_favorites as f')->join('marketplace_listings as l', 'l.id', '=', 'f.listing_id')
+            ->where('f.user_id', $actor->id)->orderByDesc('f.id')->paginate(20, ['l.public_id', 'f.created_at']);
+        $ids = $page->getCollection()->pluck('public_id');
+        $public = $this->publicQuery()->whereIn('l.public_id', $ids)->get()->keyBy('public_id');
+        $page->getCollection()->transform(function ($row) use ($public): array {
+            $listing = $public->get($row->public_id);
+            return ['public_id' => $row->public_id, 'available' => $listing !== null,
+                'listing' => $listing ? $this->publicPayload($listing) : null, 'favorited_at' => $row->created_at];
+        });
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function favoriteStatus(Request $request, string $publicId, CollaborationAccess $access): JsonResponse
+    {
+        $actor = $access->actor($request);
+        $found = DB::table('marketplace_favorites as f')->join('marketplace_listings as l', 'l.id', '=', 'f.listing_id')
+            ->where('f.user_id', $actor->id)->where('l.public_id', $publicId)->exists();
+        return response()->json(['data' => ['favorite' => $found]])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function addFavorite(Request $request, string $publicId, CollaborationAccess $access): JsonResponse
+    {
+        $actor = $access->actor($request);
+        DB::transaction(function () use ($actor, $publicId): void {
+            $listing = DB::table('marketplace_listings')->where('public_id', $publicId)->lockForUpdate()->first();
+            abort_unless($listing && $this->publicQuery()->where('l.id', $listing->id)->exists(), 404);
+            DB::table('marketplace_favorites')->insertOrIgnore(['user_id' => $actor->id, 'listing_id' => $listing->id, 'created_at' => now()]);
+        }, 3);
+        return response()->json(['data' => ['favorite' => true]])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function removeFavorite(Request $request, string $publicId, CollaborationAccess $access): JsonResponse
+    {
+        $actor = $access->actor($request);
+        DB::table('marketplace_favorites')->where('user_id', $actor->id)
+            ->whereIn('listing_id', DB::table('marketplace_listings')->where('public_id', $publicId)->select('id'))->delete();
+        return response()->json(['data' => ['favorite' => false]])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function interest(Request $request, string $publicId, CollaborationAccess $access, MarketplaceCommercialAccess $commercial): JsonResponse
+    {
+        MarketplaceListingService::rejectUnknown($request, []);
+        $actor = $access->actor($request);
+        $result = DB::transaction(function () use ($actor, $request, $publicId, $access, $commercial): array {
+            DB::table('users')->where('id', $actor->id)->lockForUpdate()->firstOrFail();
+            $access->actor($request);
+            $listing = DB::table('marketplace_listings')->where('public_id', $publicId)->lockForUpdate()->first();
+            abort_unless($listing && $this->publicQuery()->where('l.id', $listing->id)->exists(), 404);
+            $recipient = $commercial->activeRecipient($listing);
+            abort_unless($recipient, 409, 'Anunciante indisponível.');
+            abort_if((int) $recipient->id === (int) $actor->id || (int) $listing->tenant_id === (int) $actor->tenant_id, 422, 'Não é possível negociar anúncio da própria empresa.');
+            $existing = DB::table('marketplace_contacts')->where('listing_id', $listing->id)
+                ->where('buyer_user_id', $actor->id)->where('seller_user_id', $recipient->id)->first();
+            if ($existing) {
+                return $commercial->payload($existing, $actor) + ['created' => false];
+            }
+            abort_if(DB::table('marketplace_contacts')->where('buyer_user_id', $actor->id)
+                ->where('created_at', '>=', now()->subDay())->count() >= 20, 429, 'Limite diário de novos contatos atingido.');
+            $chat = DB::table('collab_conversations')->insertGetId([
+                'kind' => 'marketplace', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $id = DB::table('marketplace_contacts')->insertGetId([
+                'listing_id' => $listing->id, 'conversation_id' => $chat,
+                'buyer_user_id' => $actor->id, 'buyer_tenant_id' => $actor->tenant_id,
+                'seller_user_id' => $recipient->id, 'seller_tenant_id' => $listing->tenant_id,
+                'listing_title' => $listing->title, 'created_at' => now(),
+            ]);
+            $access->conversationMember($chat, $actor->id);
+            $access->conversationMember($chat, $recipient->id);
+            // A ação explícita "Tenho interesse" inicia a conversa com uma mensagem neutra.
+            $message = DB::table('collab_messages')->insertGetId([
+                'conversation_id' => $chat, 'sender_id' => $actor->id,
+                'body' => 'Olá! Tenho interesse neste veículo.', 'request_key' => (string) Str::uuid(), 'created_at' => now(),
+            ]);
+            $access->notify((int) $recipient->id, 'new_message', ['chat_id' => $chat, 'message_id' => $message]);
+            return $commercial->payload(DB::table('marketplace_contacts')->where('id', $id)->first(), $actor) + ['created' => true];
+        }, 3);
+        return response()->json(['data' => $result], $result['created'] ? 201 : 200)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function contacts(Request $request, CollaborationAccess $access, MarketplaceCommercialAccess $commercial): JsonResponse
+    {
+        $actor = $access->actor($request);
+        $params = $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'role' => ['sometimes', Rule::in(['buyer', 'seller'])], 'public_id' => ['sometimes', 'uuid']]);
+        $query = DB::table('marketplace_contacts as mc')->join('marketplace_listings as l', 'l.id', '=', 'mc.listing_id');
+        $role = $params['role'] ?? null;
+        $query->where(function (Builder $q) use ($actor, $role): void {
+            if ($role !== 'seller') {
+                $q->orWhere(fn (Builder $b) => $b->where('mc.buyer_user_id', $actor->id)->where('mc.buyer_tenant_id', $actor->tenant_id));
+            }
+            if ($role !== 'buyer') {
+                $q->orWhere(fn (Builder $b) => $b->where('mc.seller_user_id', $actor->id)->where('mc.seller_tenant_id', $actor->tenant_id));
+            }
+        });
+        if (isset($params['public_id'])) {
+            $query->where('l.public_id', $params['public_id']);
+        }
+        $page = $query->orderByDesc('mc.id')->paginate(20, ['mc.*']);
+        $page->getCollection()->transform(function ($contact) use ($actor, $commercial, $access, $request): array {
+            $member = $access->activeMember($request, (int) $contact->conversation_id);
+            $unread = DB::table('collab_messages')->where('conversation_id', $contact->conversation_id)
+                ->where('id', '>', max((int) $member->last_read_message_id, (int) $member->joined_after_message_id))
+                ->where('sender_id', '<>', $actor->id)->count();
+            return $commercial->payload($contact, $actor) + ['unread' => $unread];
+        });
+        return response()->json($page)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function contact(Request $request, int $conversation, CollaborationAccess $access, MarketplaceCommercialAccess $commercial): JsonResponse
+    {
+        $actor = $access->actor($request);
+        $access->activeMember($request, $conversation);
+        return response()->json(['data' => $commercial->payload($commercial->contact($conversation, $actor), $actor)])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function blockContact(Request $request, int $conversation, CollaborationAccess $access, MarketplaceCommercialAccess $commercial): JsonResponse
+    {
+        MarketplaceListingService::rejectUnknown($request, ['blocked']);
+        $params = $request->validate(['blocked' => ['required', 'boolean']]);
+        $actor = $access->actor($request);
+        $contact = DB::transaction(function () use ($request, $actor, $conversation, $params, $access, $commercial): object {
+            DB::table('collab_conversations')->where('id', $conversation)->lockForUpdate()->firstOrFail();
+            $access->activeMember($request, $conversation);
+            $contact = $commercial->contact($conversation, $actor);
+            $field = (int) $contact->buyer_user_id === (int) $actor->id ? 'buyer_blocked_at' : 'seller_blocked_at';
+            DB::table('marketplace_contacts')->where('id', $contact->id)->update([$field => $params['blocked'] ? now() : null]);
+            return $commercial->contact($conversation, $actor);
+        }, 3);
+        return response()->json(['data' => $commercial->payload($contact, $actor)])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function metrics(Request $request, int $listing, CollaborationAccess $access): JsonResponse
+    {
+        $access->actor($request);
+        $row = $this->marketplace->listing($listing);
+        return response()->json(['data' => [
+            'detail_views' => (int) $row->detail_views,
+            'favorites' => DB::table('marketplace_favorites')->where('listing_id', $listing)->count(),
+            'contacts' => DB::table('marketplace_contacts')->where('listing_id', $listing)->count(),
+            'published_at' => $row->published_at,
+        ]])->header('Cache-Control', 'no-store, private');
+    }
 
     public function publicIndex(Request $request): JsonResponse
     {
@@ -120,6 +271,8 @@ final class MarketplaceController extends Controller
     {
         $row = $this->publicQuery()->where('l.public_id', $publicId)->first();
         abort_unless($row, 404);
+        // Total de aberturas do detalhe; sem IP, cookies ou identificação de visitantes.
+        DB::table('marketplace_listings')->where('id', $row->id)->increment('detail_views');
 
         return response()->json(['data' => $this->publicPayload($row, true)])
             ->header('Cache-Control', 'no-store, private');
@@ -564,44 +717,10 @@ final class MarketplaceController extends Controller
 
     private function publicQuery(): Builder
     {
-        $cover = DB::table('marketplace_listing_media as lm')
-            ->join('repasse_case_evidence as e', function ($join): void {
-                $join->on('e.id', '=', 'lm.evidence_id')
-                    ->on('e.tenant_id', '=', 'lm.tenant_id');
-            })
-            ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
-            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
-            ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
-            ->limit(1)->select('lm.id');
-
-        return DB::table('marketplace_listings as l')
-            ->join('repasse_cases as c', function ($join): void {
-                $join->on('c.id', '=', 'l.repasse_case_id')
-                    ->on('c.tenant_id', '=', 'l.tenant_id');
-            })
-            ->join('tenants as t', 't.id', '=', 'l.tenant_id')
-            ->where('l.status', 'published')
-            ->whereNull('l.archived_at')
-            ->whereNotNull('l.published_at')->whereNotNull('l.consent_at')->whereExists((clone $cover)->reorder()->selectRaw('1'))
-            ->where(function (Builder $expiry): void {
-                $expiry->whereNull('l.publication_expires_at')
-                    ->orWhere('l.publication_expires_at', '>', now());
-            })
-            ->where('c.status', 'draft')
-            ->whereNull('c.sold_on')
-            ->whereNull('c.admin_deleted_at')
-            ->where('t.is_active', true)
-            ->select([
-                'l.id', 'l.public_id', 'l.title', 'l.description', 'l.seller_display_name',
-                'l.city', 'l.state', 'l.asking_price_cents', 'l.is_negotiable',
-                'l.published_at', 'l.publication_expires_at',
-                'c.brand as vehicle_brand', 'c.model as vehicle_model', 'c.model_year',
-                'c.vehicle_type', 'c.vehicle_version',
-            ])
-            ->selectSub($cover, 'cover_media_id');
+        return $this->marketplace->publicQuery();
     }
 
-    private function publicPayload(object $row, bool $withMedia = false): array
+    public function publicPayload(object $row, bool $withMedia = false): array
     {
         $payload = [
             'public_id' => (string) $row->public_id,
