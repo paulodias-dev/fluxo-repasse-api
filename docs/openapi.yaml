@@ -9065,6 +9065,14 @@ paths:
   /platform/gateways/{environment}: {"put":{"summary":"Configurar Mercado Pago","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Operação concluída"}},"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"token":{"type":"string"},"secret":{"type":"string"},"return_url":{"type":"string"},"active":{"type":"boolean"},"password":{"type":"string","format":"password","writeOnly":true},"reason":{"type":"string","minLength":5,"maxLength":500}},"required":["password","reason"]}}},"required":true}}}
   /platform/gateways/{environment}/test: {"post":{"summary":"Verificar credencial","security":[{"BearerAuth":[]}],"parameters":[{"name":"environment","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Operação concluída"}}}}
 
+  /marketplace/filter-options:
+    get:
+      summary: Opções limitadas aos anúncios públicos válidos (até 100 por campo)
+      security: []
+      parameters:
+        - { name: vehicle_type, in: query, schema: { type: string, enum: [cars, motorcycles, trucks] } }
+      responses:
+        "200": { description: Categorias, marcas, modelos, UFs, cidades e anos }
   /marketplace/listings:
     get:
       summary: Listar anúncios públicos do marketplace
@@ -9324,6 +9332,15 @@ paths:
       responses:
         "200": { description: Página de veículos elegíveis }
         "403": { description: Sem autorização }
+  /marketplace/my-listings/candidates/{case}:
+    get:
+      summary: Dados públicos potenciais de veículo elegível
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: case, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: Marca, modelo, ano, categoria e versão }
+        "404": { description: Veículo não encontrado }
   /marketplace/my-listings/candidates/{case}/photos:
     get:
       summary: Fotos autorizáveis do veículo (JPEG, PNG ou WEBP)

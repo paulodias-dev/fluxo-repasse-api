@@ -70,12 +70,19 @@ final class MarketplaceTest extends TestCase
         $this->assertArrayNotHasKey('asking_price_cents', $public['vehicle']);
         $this->assertNotEmpty($public['cover_url']);
 
+        $this->getJson('/api/v1/marketplace/listings?brand=Marca&model=Modelo&state=SP&city=S%C3%A3o%20Paulo&min_price_cents=4000000&sort=price_asc')
+            ->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/marketplace/listings?state=SE')
+            ->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/v1/marketplace/filter-options')
+            ->assertOk()->assertJsonPath('data.states.0', 'SP');
         $detail = $this->getJson('/api/v1/marketplace/listings/'.$public['public_id'])
             ->assertOk()->assertJsonPath('data.vehicle.brand', 'Marca privada')
             ->assertJsonMissingPath('data.vehicle.plate')
             ->json('data');
         $this->assertCount(1, $detail['media']);
-        $this->get($detail['media'][0]['url'])->assertOk();
+        $mediaResponse = $this->get($detail['media'][0]['url'])->assertOk();
+        $this->assertStringContainsString('no-store', $mediaResponse->headers->get('Cache-Control'));
         $this->withToken($adminToken)->postJson('/api/v1/marketplace/listings/'.$public['public_id'].'/report', [
             'category' => 'misleading',
             'details' => 'Denúncia de teste para a fila de moderação.',
@@ -171,6 +178,24 @@ final class MarketplaceTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/submit', [
             'confirm_publication' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors('media');
+    }
+
+    public function test_marketplace_cannot_attach_a_photo_from_another_tenant(): void
+    {
+        [, $ownerToken] = $this->operatorToken('marketplace-isolation-owner');
+        [, $otherToken] = $this->operatorToken('marketplace-isolation-other');
+        $vehicle = $this->vehicle($ownerToken);
+        $otherVehicle = $this->vehicle($otherToken);
+        $photo = $this->withToken($otherToken)->post('/api/v1/repasse-cases/'.$otherVehicle.'/evidence', [
+            'file' => UploadedFile::fake()->image('outro.jpg'), 'document_type' => 'foto_veiculo',
+        ])->assertCreated()->json('data.id');
+        $listing = $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle, 'title' => 'Veículo exclusivo', 'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/media', [
+            'evidence_id' => $photo,
+        ])->assertNotFound();
+        $this->withToken($otherToken)->getJson('/api/v1/marketplace/my-listings/'.$listing)->assertNotFound();
     }
 
     public function test_marketplace_rejects_invalid_filter_ranges(): void

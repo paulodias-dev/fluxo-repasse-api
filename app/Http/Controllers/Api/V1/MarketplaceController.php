@@ -99,6 +99,23 @@ final class MarketplaceController extends Controller
         return response()->json($page)->header('Cache-Control', 'no-store, private');
     }
 
+    public function filterOptions(Request $request): JsonResponse
+    {
+        $filters = $request->validate(['vehicle_type' => ['sometimes', Rule::in(['cars', 'motorcycles', 'trucks'])]]);
+        $query = $this->publicQuery();
+        if (isset($filters['vehicle_type'])) {
+            $query->where('c.vehicle_type', $filters['vehicle_type']);
+        }
+        $options = ['vehicle_types' => ['cars', 'motorcycles', 'trucks']];
+        foreach (['brands' => 'c.brand', 'models' => 'c.model', 'states' => 'l.state', 'cities' => 'l.city'] as $key => $column) {
+            $options[$key] = (clone $query)->select($column)->whereNotNull($column)
+                ->where($column, '<>', '')->distinct()->orderBy($column)->limit(100)->pluck($column);
+        }
+        $options['years'] = (clone $query)->select('c.model_year')->whereNotNull('c.model_year')
+            ->distinct()->orderByDesc('c.model_year')->limit(100)->pluck('c.model_year');
+        return response()->json(['data' => $options])->header('Cache-Control', 'no-store, private');
+    }
+
     public function publicShow(string $publicId): JsonResponse
     {
         $row = $this->publicQuery()->where('l.public_id', $publicId)->first();
@@ -120,6 +137,7 @@ final class MarketplaceController extends Controller
                     ->on('e.tenant_id', '=', 'l.tenant_id')->on('e.repasse_case_id', '=', 'l.repasse_case_id');
             })
             ->where('l.id', $listing->id)->whereColumn('lm.tenant_id', 'l.tenant_id')
+            ->whereIn('l.id', $this->publicQuery()->select('l.id')->where('l.public_id', $publicId))
             ->where('lm.id', $media)
             ->whereNull('e.archived_at')
             ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
@@ -144,6 +162,17 @@ final class MarketplaceController extends Controller
             ->where('c.status', 'draft')->whereNull('c.sold_on')->whereNull('c.admin_deleted_at')
             ->orderByDesc('c.id')->paginate(20, ['c.id', 'c.brand', 'c.model', 'c.model_year', 'c.vehicle_type', 'l.id as listing_id']);
         return response()->json($page)->header('Cache-Control', 'no-store, private');
+    }
+
+    public function candidate(Request $request, int $case): JsonResponse
+    {
+        DB::transaction(fn () => $this->marketplace->guardWrite($request->user('api')));
+        $vehicle = $this->marketplace->writableCase($case);
+        return response()->json(['data' => [
+            'id' => (int) $vehicle->id, 'brand' => $vehicle->brand,
+            'model' => $vehicle->model, 'model_year' => $vehicle->model_year,
+            'vehicle_type' => $vehicle->vehicle_type, 'version' => $vehicle->vehicle_version,
+        ]])->header('Cache-Control', 'no-store, private');
     }
 
     public function candidatePhotos(Request $request, int $case): JsonResponse
@@ -593,11 +622,10 @@ final class MarketplaceController extends Controller
                 'version' => $row->vehicle_version,
             ],
         ];
+        $payload['cover_url'] = $row->cover_media_id === null
+            ? null : '/api/v1/marketplace/listings/'.$row->public_id.'/media/'.$row->cover_media_id;
         if ($withMedia) {
             $payload['media'] = $this->publicMediaPayload((int) $row->id, (string) $row->public_id);
-        } else {
-            $payload['cover_url'] = $row->cover_media_id === null
-                ? null : '/api/v1/marketplace/listings/'.$row->public_id.'/media/'.$row->cover_media_id;
         }
 
         return $payload;
@@ -617,9 +645,9 @@ final class MarketplaceController extends Controller
             ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
             ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
             ->get(['lm.id', 'lm.is_cover', 'e.mime', 'e.size_bytes'])
-            ->map(static fn (object $row): array => [
+            ->map(static fn (object $row, int $index): array => [
                 'id' => (int) $row->id,
-                'is_cover' => (bool) $row->is_cover,
+                'is_cover' => $index === 0,
                 'mime' => (string) $row->mime,
                 'size_bytes' => (int) $row->size_bytes,
                 'url' => '/api/v1/marketplace/listings/'.$publicId.'/media/'.$row->id,

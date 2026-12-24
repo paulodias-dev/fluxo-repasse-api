@@ -52,6 +52,8 @@ Route::prefix('v1')->group(function (): void {
     // Marketplace self-hosted: somente dados explicitamente publicados,
     // sem placa, chassi, financeiro ou documentos privados.
     Route::prefix('marketplace')->group(function (): void {
+        Route::get('/filter-options', [MarketplaceController::class, 'filterOptions'])
+            ->middleware('throttle:marketplace-public')->name('api.v1.marketplace.public.filter-options');
         Route::get('/listings', [MarketplaceController::class, 'publicIndex'])
             ->middleware('throttle:marketplace-public')->name('api.v1.marketplace.public.index');
         Route::get('/listings/{publicId}/media/{media}', [MarketplaceController::class, 'publicMedia'])
@@ -184,6 +186,8 @@ Route::prefix('v1')->group(function (): void {
         'permission:cases.manage',
     ])->group(function (): void {
         Route::get('/candidates', [MarketplaceController::class, 'candidates'])->name('api.v1.marketplace.candidates');
+        Route::get('/candidates/{case}', [MarketplaceController::class, 'candidate'])
+            ->whereNumber('case')->name('api.v1.marketplace.candidate');
         Route::get('/candidates/{case}/photos', [MarketplaceController::class, 'candidatePhotos'])
             ->whereNumber('case')->name('api.v1.marketplace.candidate.photos');
         Route::get('/', [MarketplaceController::class, 'mine'])->name('api.v1.marketplace.mine');
