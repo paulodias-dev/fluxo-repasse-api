@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -183,7 +184,7 @@ final class MarketplaceTest extends TestCase
     public function test_marketplace_cannot_attach_a_photo_from_another_tenant(): void
     {
         [, $ownerToken] = $this->operatorToken('marketplace-isolation-owner');
-        [, $otherToken] = $this->operatorToken('marketplace-isolation-other');
+        [, $otherToken] = $this->operatorToken('marketplace-isolation-other', true);
         $vehicle = $this->vehicle($ownerToken);
         $otherVehicle = $this->vehicle($otherToken);
         $photo = $this->withToken($otherToken)->post('/api/v1/repasse-cases/'.$otherVehicle.'/evidence', [
@@ -207,9 +208,13 @@ final class MarketplaceTest extends TestCase
     }
 
     /** @return array{0: User, 1: string} */
-    private function operatorToken(string $slug): array
+    private function operatorToken(string $slug, bool $separateTenant = false): array
     {
-        $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
+        $attributes = ['password' => 'Strong-Passphrase-123!'];
+        if ($separateTenant) {
+            $attributes['tenant_id'] = Tenant::query()->create(['slug' => $slug, 'name' => 'Empresa isolada', 'is_active' => true])->id;
+        }
+        $user = User::factory()->create($attributes);
         $role = Role::query()->create([
             'tenant_id' => $user->tenant_id,
             'slug' => $slug,
