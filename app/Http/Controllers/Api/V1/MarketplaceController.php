@@ -722,6 +722,8 @@ final class MarketplaceController extends Controller
         $reporter = $request->user('api');
 
         DB::transaction(function () use ($data, $listing, $reporter): void {
+            DB::table('marketplace_listings')->where('id', $listing->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->publicQuery()->where('l.id', $listing->id)->exists(), 404);
             if (DB::table('marketplace_listing_reports')->where('marketplace_listing_id', $listing->id)
                 ->where('reporter_user_id', $reporter->id)->exists()) {
                 abort(409, 'Você já denunciou este anúncio.');

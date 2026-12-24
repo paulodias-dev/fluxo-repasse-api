@@ -130,6 +130,10 @@ final class PlatformMarketplaceController extends Controller
     {
         $public = $this->publicIds();
         $query->addSelect('l.detail_views', 'c.vehicle_type')
+            ->selectSub(DB::table('marketplace_favorites')->whereColumn('listing_id', 'l.id')->selectRaw('COUNT(*)'), 'favorite_count')
+            ->selectSub(DB::table('marketplace_contacts')->whereColumn('listing_id', 'l.id')->selectRaw('COUNT(*)'), 'contact_count')
+            ->selectSub(DB::table('marketplace_listing_reports')->whereColumn('marketplace_listing_id', 'l.id')->selectRaw('COUNT(*)'), 'report_count')
+            ->selectSub(DB::table('marketplace_contact_reports as cr')->join('marketplace_contacts as mc', 'mc.id', '=', 'cr.contact_id')->whereColumn('mc.listing_id', 'l.id')->selectRaw('COUNT(*)'), 'contact_report_count')
             ->selectRaw("CASE WHEN l.status = 'published' AND l.publication_expires_at <= ? THEN 'expired' WHEN l.status = 'published' AND l.id NOT IN (".$public->toSql().") THEN 'unavailable' ELSE l.status END AS effective_status",
                 [now(), ...$public->getBindings()]);
     }

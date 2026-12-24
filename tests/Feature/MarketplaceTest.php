@@ -281,12 +281,6 @@ final class MarketplaceTest extends TestCase
         $this->withToken($seller)->getJson('/api/v1/marketplace/my-listings/'.$id.'/metrics')
             ->assertJsonPath('data.favorites', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.detail_views', 1);
         $this->withToken($buyer)->getJson('/api/v1/marketplace/my-listings/'.$id.'/metrics')->assertNotFound();
-        $this->withToken($seller)->postJson('/api/v1/marketplace/my-listings/'.$id.'/pause')->assertOk();
-        $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('data.0.available', false)->assertJsonPath('data.0.listing', null);
-        $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk();
-        $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Indisponível', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
-        $this->withToken($buyer)->deleteJson($public.'/favorite')->assertOk();
-        $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('total', 0);
         $reportPath = '/api/v1/marketplace/contacts/'.$chat.'/report';
         $this->withToken($third)->postJson($reportPath, ['category' => 'spam'])->assertNotFound();
         $report = $this->withToken($buyer)->postJson($reportPath, ['category' => 'harassment', 'details' => 'Relato explícito para moderação.'])->assertOk()->json('data.id');
@@ -299,9 +293,20 @@ final class MarketplaceTest extends TestCase
             'decision' => 'restrict', 'password' => 'Strong-Passphrase-123!', 'reason' => 'Restrição após revisão do relato.',
         ])->assertOk();
         $this->withToken($admin)->getJson('/api/v1/platform/marketplace/overview?listing_id='.$id)
-            ->assertOk()->assertJsonPath('data.contact_reports', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.favorites', 0);
+            ->assertOk()->assertJsonPath('data.contact_reports', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.favorites', 1);
         $this->assertDatabaseHas('marketplace_contact_reports', ['id' => $report, 'status' => 'resolved', 'resolution' => 'restrict']);
         $this->assertDatabaseHas('platform_client_audits', ['resource' => 'market_contact_report', 'resource_id' => $report, 'action' => 'report_resolved']);
+        $this->withToken($buyer)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => false])->assertJsonPath('data.writable', false);
+        $this->withToken($seller)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => false])->assertJsonPath('data.writable', false);
+        $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Tentativa após restrição administrativa', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
+        $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk()->assertJsonCount(2, 'data');
+        $this->withToken($seller)->postJson('/api/v1/marketplace/my-listings/'.$id.'/pause')->assertOk();
+        $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('data.0.available', false)->assertJsonPath('data.0.listing', null);
+        $this->withToken($buyer)->getJson($chatPath.'/messages')->assertOk();
+        $this->withToken($buyer)->postJson($chatPath.'/messages', ['body' => 'Indisponível', 'request_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
+        $this->withToken($buyer)->deleteJson($public.'/favorite')->assertOk();
+        $this->withToken($buyer)->getJson('/api/v1/marketplace/favorites')->assertJsonPath('total', 0);
+
     }
 
     /** @return array{0: User, 1: string} */
