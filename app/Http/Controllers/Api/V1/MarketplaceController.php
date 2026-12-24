@@ -161,6 +161,31 @@ final class MarketplaceController extends Controller
         return response()->json(['data' => $commercial->payload($contact, $actor)])->header('Cache-Control', 'no-store, private');
     }
 
+    public function reportContact(Request $request, int $conversation, CollaborationAccess $access, MarketplaceCommercialAccess $commercial): JsonResponse
+    {
+        MarketplaceListingService::rejectUnknown($request, ['category', 'details']);
+        $data = $request->validate([
+            'category' => ['required', Rule::in(['spam', 'fraud', 'harassment', 'privacy', 'other'])],
+            'details' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+        $actor = $access->actor($request);
+        $id = DB::transaction(function () use ($request, $actor, $conversation, $access, $commercial, $data): int {
+            DB::table('collab_conversations')->where('id', $conversation)->lockForUpdate()->firstOrFail();
+            $access->activeMember($request, $conversation);
+            $contact = $commercial->contact($conversation, $actor);
+            $existing = DB::table('marketplace_contact_reports')->where('contact_id', $contact->id)->where('reporter_user_id', $actor->id)->first();
+            if ($existing) {
+                return (int) $existing->id;
+            }
+            return DB::table('marketplace_contact_reports')->insertGetId([
+                'contact_id' => $contact->id, 'reporter_user_id' => $actor->id, 'category' => $data['category'],
+                'details' => trim((string) ($data['details'] ?? '')) ?: null,
+                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }, 3);
+        return response()->json(['data' => ['id' => $id, 'received' => true]])->header('Cache-Control', 'no-store, private');
+    }
+
     public function metrics(Request $request, int $listing, CollaborationAccess $access): JsonResponse
     {
         $access->actor($request);
@@ -354,7 +379,7 @@ final class MarketplaceController extends Controller
                     ->on('c.tenant_id', '=', 'l.tenant_id');
             })
             ->select([
-                'l.id', 'l.public_id', 'l.repasse_case_id', 'l.title', 'l.description',
+                'l.id', 'l.public_id', 'l.tenant_id', 'l.archived_at', 'l.repasse_case_id', 'l.title', 'l.description',
                 'l.seller_display_name', 'l.city', 'l.state', 'l.asking_price_cents',
                 'l.is_negotiable', 'l.status', 'l.consent_at', 'l.submitted_at',
                 'l.reviewed_at', 'l.review_reason', 'l.published_at',

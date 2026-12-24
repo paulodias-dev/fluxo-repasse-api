@@ -9511,6 +9511,138 @@ paths:
           "200": { description: Enviado para análise },
           "422": { description: Consentimento ou foto ausente },
         }
+  /marketplace/contacts/{conversation}/report:
+    post:
+      summary: Denunciar negociação comercial (participante autorizado, idempotente por participante)
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: conversation, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category]
+              properties:
+                category: { type: string, enum: [spam, fraud, harassment, privacy, other] }
+                details: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '200': { description: Relato recebido; histórico de mensagens não é compartilhado. }
+        '404': { description: Conversa inexistente ou não autorizada }
+        '422': { description: Relato inválido }
+        '429': { description: Limite de requisições }
+  /platform/marketplace/overview:
+    get:
+      summary: BI de anúncios criados no período; status atual e interações acumuladas do conjunto
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: tenant_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: listing_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: vehicle_type, in: query, schema: { type: string, enum: [cars, motorcycles, trucks] } }
+        - { name: state, in: query, schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: city, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Totais reais, sem visitantes únicos; período baseado na criação de anúncio.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      statuses:
+                        type: object
+                        properties:
+                          draft: {type: integer}
+                          pending_review: {type: integer}
+                          published: {type: integer}
+                          paused: {type: integer}
+                          rejected: {type: integer}
+                          expired: {type: integer}
+                          unavailable: {type: integer}
+                      detail_views: {type: integer}
+                      favorites: {type: integer}
+                      contacts: {type: integer}
+                      reports: {type: integer}
+                      contact_reports: {type: integer}
+                      period_basis: {type: string, enum: [listing_created_at]}
+                      activity_basis: {type: string, enum: [lifetime_for_selected_listings]}
+        '403': {description: Requer moderation.read}
+  /platform/marketplace/listings/{listing}:
+    get:
+      summary: Detalhe sanitizado e histórico paginado para moderação
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - {name: listing, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - {name: history_page, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Dados comerciais, referências internas, mídia autorizada e histórico de eventos; sem dossiê privado}
+        '403': {description: Requer moderation.read}
+        '404': {description: Anúncio inexistente}
+  /platform/marketplace/listings/{listing}/media/{media}:
+    get:
+      summary: Visualizar foto consentida de anúncio em análise ou publicado; registro de acesso
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - {name: listing, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - {name: media, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - {name: X-Platform-MFA, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: Foto autorizada, sem cache
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+        '403': {description: Requer moderation.read e MFA conforme política}
+        '404': {description: Foto inexistente, revogada ou não autorizada}
+  /platform/marketplace/contact-reports:
+    get:
+      summary: Denúncias de negociação sem acesso às mensagens ou identidade do denunciante
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [all, pending, resolved]}}
+        - {name: category, in: query, schema: {type: string, maxLength: 24}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: tenant_id, in: query, schema: {type: integer, minimum: 1}}
+        - {name: listing_id, in: query, schema: {type: integer, minimum: 1}}
+        - {name: vehicle_type, in: query, schema: {type: string, enum: [cars, motorcycles, trucks]}}
+        - {name: state, in: query, schema: {type: string}}
+        - {name: city, in: query, schema: {type: string}}
+        - {name: search, in: query, schema: {type: string}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200': {description: Fila paginada de relatos voluntários}
+        '403': {description: Requer moderation.read}
+  /platform/marketplace/contact-reports/{report}/resolve:
+    post:
+      summary: Encerrar relato ou restringir novos envios na negociação, com justificativa
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - {name: report, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - {name: X-Platform-MFA, in: header, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: {type: string, enum: [dismiss, restrict]}
+                reason: {type: string, minLength: 10, maxLength: 500}
+                password: {type: string, format: password, writeOnly: true}
+      responses:
+        '200': {description: Decisão auditada; restrição administrativa não pode ser removida pelos participantes}
+        '403': {description: Requer moderation.write e MFA conforme política}
+        '409': {description: Denúncia já resolvida}
+        '422': {description: Justificativa ou decisão inválida}
   /platform/marketplace/listings:
     get:
       summary: Fila de moderação do marketplace
@@ -9522,12 +9654,20 @@ paths:
             schema:
               {
                 type: string,
-                enum: [all, draft, pending_review, published, paused, rejected],
+                enum: [all, draft, pending_review, published, paused, rejected, expired, unavailable],
                 default: pending_review,
               },
           }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: tenant_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: listing_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: vehicle_type, in: query, schema: { type: string, enum: [cars, motorcycles, trucks] } }
+        - { name: state, in: query, schema: { type: string, maxLength: 2 } }
+        - { name: city, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: activity, in: query, schema: { type: string, enum: [views, favorites, contacts, reports] } }
       responses:
         {
           "200":
@@ -9546,19 +9686,17 @@ paths:
       summary: Listar denúncias do marketplace
       security: [{ BearerAuth: [] }]
       parameters:
-        [
-          {
-            name: status,
-            in: query,
-            schema:
-              {
-                type: string,
-                enum: [pending, resolved, all],
-                default: pending,
-              },
-          },
-          { name: page, in: query, schema: { type: integer, minimum: 1 } },
-        ]
+        - { name: status, in: query, schema: { type: string, enum: [pending, resolved, all], default: pending } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: category, in: query, schema: { type: string, maxLength: 24 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: tenant_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: listing_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: vehicle_type, in: query, schema: { type: string, enum: [cars, motorcycles, trucks] } }
+        - { name: state, in: query, schema: { type: string, maxLength: 2 } }
+        - { name: city, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
       responses:
         { "200": { description: Denúncias sanitizadas para moderação } }
   /platform/marketplace/reports/{report}/resolve:

@@ -163,11 +163,13 @@ final class MarketplaceListingService
     public function privatePayload(object $listing): array
     {
         $case = TenantDB::table('repasse_cases')->where('id', $listing->repasse_case_id)->first();
-        $available = $case && $case->status === 'draft' && $case->sold_on === null && $case->admin_deleted_at === null;
+        $available = $case && $case->status === 'draft' && $case->sold_on === null && $case->admin_deleted_at === null
+            && DB::table('tenants')->where('id', $listing->tenant_id)->where('is_active', true)->exists();
         $media = $this->media((int) $listing->id);
         $effective = ! $available ? 'unavailable' : (
             $listing->status === 'published' && $listing->publication_expires_at && now()->gte($listing->publication_expires_at)
-                ? 'expired' : ($listing->status === 'published' && $media === [] ? 'unavailable_media' : $listing->status)
+                ? 'expired' : ($listing->status === 'published' && $media === [] ? 'unavailable_media' : (
+                    $listing->status === 'published' && (! $listing->consent_at || ! $listing->published_at || $listing->archived_at) ? 'unavailable' : $listing->status))
         );
         return [
             'effective_status' => $effective,

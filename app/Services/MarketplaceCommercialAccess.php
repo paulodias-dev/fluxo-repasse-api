@@ -43,7 +43,7 @@ final class MarketplaceCommercialAccess
 
     public function writable(object $contact): bool
     {
-        if ($contact->buyer_blocked_at || $contact->seller_blocked_at) {
+        if ($contact->buyer_blocked_at || $contact->seller_blocked_at || $contact->admin_blocked_at) {
             return false;
         }
         $listing = DB::table('marketplace_listings')->where('id', $contact->listing_id)->first();

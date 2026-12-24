@@ -66,3 +66,6 @@ Alpha interno (5–10), beta (30–50), comercial controlado (100–300), expans
 
 ## Governança
 Proprietário aprova escopo, baseline de pesos, novas fontes de receita, mudanças arquiteturais e merge. Equipe executa e produz evidência. Priorização P0/P1/P2/P3; segurança e integridade acima de RICE. Para hipóteses opcionais, RICE = alcance × impacto × confiança / esforço, com unidade de esforço comparável. Revisar incidentes semanalmente, prioridades quinzenalmente, métricas comerciais mensalmente, roadmap trimestralmente. Cadências sugeridas. Alterações de escopo registradas no Decision Log e backlog.
+
+### Marketplace — governança (Macroentrega 03)
+Consultar [matriz de aderência, implementação e gates](MARKETPLACE-MACRO-03.md). Homologação e publicação permanecem pendentes.
