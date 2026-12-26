@@ -155,7 +155,7 @@ final class MarketplaceTest extends TestCase
         ])->assertCreated()->json('data.id');
         $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/submit', [
             'confirm_publication' => true,
-        ])->assertUnprocessable()->assertJsonValidationErrors('media');
+        ])->assertOk()->assertJsonPath('data.status', 'pending_review');
 
         $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/pause')
             ->assertUnprocessable()->assertJsonValidationErrors('status');
@@ -203,7 +203,59 @@ final class MarketplaceTest extends TestCase
         ])->assertOk();
         $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/submit', [
             'confirm_publication' => true,
-        ])->assertUnprocessable()->assertJsonValidationErrors('media');
+        ])->assertOk()->assertJsonPath('data.status', 'pending_review');
+    }
+
+    public function test_marketplace_supports_parts_accessories_and_services_without_photos(): void
+    {
+        [, $token] = $this->operatorToken('marketplace-generic-items');
+        $vehicle = $this->vehicle($token);
+
+        $part = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'listing_type' => 'part', 'repasse_case_id' => $vehicle,
+            'title' => 'Motor de partida seminovo', 'seller_display_name' => 'Auto Peças',
+            'category' => 'Elétrica', 'item_condition' => 'used',
+            'origin_type' => 'linked_vehicle', 'quantity' => 2,
+            'asking_price_cents' => 35000, 'price_type' => 'fixed',
+        ])->assertCreated()->assertJsonPath('data.listing_type', 'part')->json('data.id');
+        $secondPart = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'listing_type' => 'part', 'repasse_case_id' => $vehicle,
+            'title' => 'Alternador para reparo', 'seller_display_name' => 'Auto Peças',
+            'category' => 'Elétrica', 'item_condition' => 'for_repair',
+            'origin_type' => 'linked_vehicle', 'price_type' => 'quote',
+        ])->assertCreated()->json('data.id');
+        $service = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'listing_type' => 'service', 'title' => 'Funilaria e pintura',
+            'seller_display_name' => 'Oficina', 'category' => 'Funilaria e pintura',
+            'price_type' => 'quote',
+        ])->assertCreated()->assertJsonPath('data.listing_type', 'service')->json('data.id');
+        $accessory = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'listing_type' => 'accessory', 'title' => 'Rack de teto',
+            'seller_display_name' => 'Acessórios', 'category' => 'Exterior',
+            'item_condition' => 'new', 'origin_type' => 'own_stock',
+            'price_type' => 'fixed', 'asking_price_cents' => 120000,
+        ])->assertCreated()->json('data.id');
+
+        foreach ([$part, $secondPart, $service, $accessory] as $id) {
+            $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$id.'/submit', [
+                'confirm_publication' => true,
+            ])->assertOk()->assertJsonPath('data.status', 'pending_review');
+        }
+
+        $admin = $this->platformAdminToken();
+        foreach ([$part, $secondPart, $service, $accessory] as $id) {
+            $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$id.'/review', [
+                'decision' => 'approve', 'reason' => 'Item revisado e apto para publicação.',
+                'password' => 'Strong-Passphrase-123!',
+            ])->assertOk()->assertJsonPath('data.status', 'published');
+        }
+
+        $this->getJson('/api/v1/marketplace/listings?listing_type=part')
+            ->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.vehicle', null);
+        $this->getJson('/api/v1/marketplace/listings?listing_type=service')
+            ->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.cover_url', null);
     }
 
     public function test_marketplace_cannot_attach_a_photo_from_another_tenant(): void

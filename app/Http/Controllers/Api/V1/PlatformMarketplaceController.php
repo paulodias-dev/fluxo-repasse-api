@@ -35,6 +35,7 @@ final class PlatformMarketplaceController extends Controller
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'tenant_id' => ['sometimes', 'integer', 'min:1'],
             'listing_id' => ['sometimes', 'integer', 'min:1'],
+            'listing_type' => ['sometimes', Rule::in(MarketplaceListingService::LISTING_TYPES)],
             'vehicle_type' => ['sometimes', Rule::in(['cars', 'motorcycles', 'trucks'])],
             'state' => ['sometimes', 'string', 'size:2'],
             'city' => ['sometimes', 'string', 'max:100'],
@@ -49,7 +50,7 @@ final class PlatformMarketplaceController extends Controller
     private function listings(array $filters): Builder
     {
         $query = DB::table('marketplace_listings as l')
-            ->join('repasse_cases as c', function ($join): void {
+            ->leftJoin('repasse_cases as c', function ($join): void {
                 $join->on('c.id', '=', 'l.repasse_case_id')
                     ->on('c.tenant_id', '=', 'l.tenant_id');
             })
@@ -59,8 +60,9 @@ final class PlatformMarketplaceController extends Controller
                     ->on('owner.tenant_id', '=', 'l.tenant_id');
             })
             ->select([
-                'l.id', 'l.public_id', 'l.tenant_id', 'l.repasse_case_id', 'l.title',
+                'l.id', 'l.public_id', 'l.tenant_id', 'l.repasse_case_id', 'l.listing_type', 'l.title',
                 'l.seller_display_name', 'l.city', 'l.state', 'l.asking_price_cents',
+                'l.category', 'l.item_condition', 'l.item_brand', 'l.item_model', 'l.part_number',
                 'l.status', 'l.submitted_at', 'l.reviewed_at', 'l.review_reason',
                 'l.published_at', 'l.publication_expires_at', 'l.created_at', 'l.updated_at',
                 'c.brand as vehicle_brand', 'c.model as vehicle_model',
@@ -68,17 +70,24 @@ final class PlatformMarketplaceController extends Controller
             ])
             ->selectSub(
                 DB::table('marketplace_listing_media as lm')
-                    ->join('repasse_case_evidence as e', function ($join): void {
+                    ->leftJoin('repasse_case_evidence as e', function ($join): void {
                         $join->on('e.id', '=', 'lm.evidence_id')
                             ->on('e.tenant_id', '=', 'lm.tenant_id');
                     })
-                    ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
-                    ->whereNull('e.archived_at')
-                    ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', \App\Services\MarketplaceListingService::PHOTO_MIMES)
+                    ->whereColumn('lm.marketplace_listing_id', 'l.id')->whereColumn('lm.tenant_id', 'l.tenant_id')
+                    ->where(function (Builder $media): void {
+                        $media->where(function (Builder $direct): void {
+                            $direct->whereNotNull('lm.storage_path')->whereIn('lm.mime', MarketplaceListingService::PHOTO_MIMES);
+                        })->orWhere(function (Builder $evidence): void {
+                            $evidence->whereNotNull('lm.evidence_id')->whereColumn('e.repasse_case_id', 'l.repasse_case_id')
+                                ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')
+                                ->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES);
+                        });
+                    })
                     ->selectRaw('COUNT(*)'),
                 'media_count'
             );
-        foreach (['tenant_id' => 'l.tenant_id', 'listing_id' => 'l.id', 'vehicle_type' => 'c.vehicle_type', 'state' => 'l.state', 'city' => 'l.city'] as $key => $column) {
+        foreach (['tenant_id' => 'l.tenant_id', 'listing_id' => 'l.id', 'listing_type' => 'l.listing_type', 'vehicle_type' => 'c.vehicle_type', 'state' => 'l.state', 'city' => 'l.city'] as $key => $column) {
             if (isset($filters[$key])) {
                 $query->where($column, $key === 'state' ? strtoupper($filters[$key]) : $filters[$key]);
             }
@@ -96,6 +105,10 @@ final class PlatformMarketplaceController extends Controller
                 $search->where('l.title', 'like', '%'.$escaped.'%')
                     ->orWhere('c.brand', 'like', '%'.$escaped.'%')
                     ->orWhere('c.model', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.item_brand', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.item_model', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.part_number', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.category', 'like', '%'.$escaped.'%')
                     ->orWhere('company.name', 'like', '%'.$escaped.'%')
                     ->orWhere('owner.email', 'like', '%'.$escaped.'%');
             });
@@ -180,12 +193,19 @@ final class PlatformMarketplaceController extends Controller
             ->join('marketplace_listings as l', function ($join): void {
                 $join->on('l.id', '=', 'lm.marketplace_listing_id')->on('l.tenant_id', '=', 'lm.tenant_id');
             })
-            ->join('repasse_case_evidence as e', function ($join): void {
+            ->leftJoin('repasse_case_evidence as e', function ($join): void {
                 $join->on('e.id', '=', 'lm.evidence_id')->on('e.tenant_id', '=', 'l.tenant_id')->on('e.repasse_case_id', '=', 'l.repasse_case_id');
             })
             ->where('l.id', $listing)->whereIn('l.status', ['pending_review', 'published'])
             ->whereNotNull('l.consent_at')->whereNull('l.archived_at')
-            ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES);
+            ->where(function (Builder $media): void {
+                $media->where(function (Builder $direct): void {
+                    $direct->whereNotNull('lm.storage_path')->whereIn('lm.mime', MarketplaceListingService::PHOTO_MIMES);
+                })->orWhere(function (Builder $evidence): void {
+                    $evidence->whereNotNull('lm.evidence_id')->whereNull('e.archived_at')
+                        ->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES);
+                });
+            });
     }
 
     public function show(Request $request, int $listing): JsonResponse
@@ -193,10 +213,15 @@ final class PlatformMarketplaceController extends Controller
         $request->validate(['history_page' => ['sometimes', 'integer', 'min:1']]);
         $query = $this->listings(['listing_id' => $listing]);
         $this->selectEffective($query);
-        $row = $query->addSelect('l.description', 'l.consent_at', 'l.is_negotiable', 'c.model_year', 'c.vehicle_version')->first();
+        $row = $query->addSelect(
+            'l.description', 'l.consent_at', 'l.is_negotiable', 'l.price_type', 'l.category',
+            'l.item_condition', 'l.item_brand', 'l.item_model', 'l.part_number', 'l.oem_code',
+            'l.quantity', 'l.origin_type', 'l.metadata', 'l.availability_status',
+            'c.model_year', 'c.vehicle_version'
+        )->first();
         abort_unless($row, 404);
         $photos = $this->authorizedPhotos($listing)->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
-            ->get(['lm.id', 'lm.is_cover', 'lm.display_order', 'e.mime']);
+            ->get(['lm.id', 'lm.is_cover', 'lm.display_order', 'lm.mime as direct_mime', 'e.mime as evidence_mime']);
         $history = DB::table('marketplace_listing_events')->where('marketplace_listing_id', $listing)->where('tenant_id', $row->tenant_id)
             ->orderByDesc('id')->paginate(25, ['id', 'event_type', 'from_status', 'to_status', 'note', 'actor_user_id', 'created_at'], 'history_page');
         return response()->json(['data' => $row, 'media' => $photos, 'history' => $history])
@@ -206,7 +231,10 @@ final class PlatformMarketplaceController extends Controller
     public function photo(Request $request, int $listing, int $media, MediaStorage $storage): Response
     {
         PlatformVehicleAccess::mfa($request);
-        $row = $this->authorizedPhotos($listing)->where('lm.id', $media)->first(['e.storage_path', 'e.mime']);
+        $row = $this->authorizedPhotos($listing)->where('lm.id', $media)->first([
+            DB::raw('COALESCE(lm.storage_path, e.storage_path) as storage_path'),
+            DB::raw('COALESCE(lm.mime, e.mime) as mime'),
+        ]);
         abort_unless($row && $storage->exists($row->storage_path), 404);
         DB::table('platform_client_audits')->insert([
             'actor_id' => $request->user('api')->id, 'resource' => 'market_listing', 'resource_id' => $listing,
@@ -233,10 +261,9 @@ final class PlatformMarketplaceController extends Controller
         $row = DB::transaction(function () use ($data, $actor, $listing): object {
             $current = DB::table('marketplace_listings')->where('id', $listing)->lockForUpdate()->first();
             abort_unless($current, 404);
-            $case = DB::table('repasse_cases')->where('id', $current->repasse_case_id)->where('tenant_id', $current->tenant_id)->lockForUpdate()->first([
-                'id', 'status', 'sold_on', 'admin_deleted_at',
-            ]);
-            abort_unless($case, 404);
+            $case = $current->repasse_case_id === null ? null : DB::table('repasse_cases')
+                ->where('id', $current->repasse_case_id)->where('tenant_id', $current->tenant_id)
+                ->lockForUpdate()->first(['id', 'status', 'sold_on', 'admin_deleted_at']);
 
             $next = match ($data['decision']) {
                 'approve' => 'published',
@@ -247,22 +274,17 @@ final class PlatformMarketplaceController extends Controller
                 if ($current->status !== 'pending_review') {
                     throw ValidationException::withMessages(['status' => 'Somente anúncios em análise podem ser aprovados.']);
                 }
-                if ($case->status !== 'draft' || $case->sold_on !== null || $case->admin_deleted_at !== null) {
+                if ($current->listing_type === 'vehicle'
+                    && (! $case || $case->status !== 'draft' || $case->sold_on !== null || $case->admin_deleted_at !== null)) {
                     throw ValidationException::withMessages(['listing' => 'O veículo não está disponível para publicação.']);
+                }
+                if ($current->listing_type !== 'vehicle'
+                    && ($current->availability_status ?? 'available') !== 'available') {
+                    throw ValidationException::withMessages(['listing' => 'O item ou serviço precisa estar disponível para publicação.']);
                 }
                 if (! $current->consent_at || $current->archived_at || ($current->publication_expires_at && now()->gte($current->publication_expires_at))
                     || ! DB::table('tenants')->where('id', $current->tenant_id)->where('is_active', true)->exists()) {
                     throw ValidationException::withMessages(['listing' => 'Consentimento, validade ou empresa indisponível. Solicite novo envio.']);
-                }
-                $hasMedia = DB::table('marketplace_listing_media as lm')
-                    ->join('repasse_case_evidence as e', function ($join): void {
-                        $join->on('e.id', '=', 'lm.evidence_id')
-                            ->on('e.tenant_id', '=', 'lm.tenant_id');
-                    })
-                    ->where('lm.marketplace_listing_id', $listing)->where('lm.tenant_id', $current->tenant_id)->where('e.repasse_case_id', $current->repasse_case_id)
-                    ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', \App\Services\MarketplaceListingService::PHOTO_MIMES)->exists();
-                if (! $hasMedia) {
-                    throw ValidationException::withMessages(['media' => 'O anúncio precisa de ao menos uma foto válida.']);
                 }
             }
             if ($data['decision'] === 'reject' && $current->status !== 'pending_review') {
@@ -446,7 +468,8 @@ final class PlatformMarketplaceController extends Controller
             'id' => (int) $row->id,
             'public_id' => (string) $row->public_id,
             'tenant_id' => (int) $row->tenant_id,
-            'repasse_case_id' => (int) $row->repasse_case_id,
+            'listing_type' => (string) ($row->listing_type ?? 'vehicle'),
+            'repasse_case_id' => $row->repasse_case_id === null ? null : (int) $row->repasse_case_id,
             'title' => (string) $row->title,
             'status' => (string) $row->status,
             'review_reason' => $row->review_reason,

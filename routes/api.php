@@ -195,6 +195,7 @@ Route::prefix('v1')->group(function (): void {
         'session.current',
         'permission:cases.manage',
     ])->group(function (): void {
+        Route::get('/sources', [MarketplaceController::class, 'sources'])->name('api.v1.marketplace.sources');
         Route::get('/candidates', [MarketplaceController::class, 'candidates'])->name('api.v1.marketplace.candidates');
         Route::get('/candidates/{case}', [MarketplaceController::class, 'candidate'])
             ->whereNumber('case')->name('api.v1.marketplace.candidate');
@@ -210,6 +211,8 @@ Route::prefix('v1')->group(function (): void {
             ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.update');
         Route::post('/{listing}/media', [MarketplaceController::class, 'attachMedia'])
             ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.media.attach');
+        Route::post('/{listing}/media/upload', [MarketplaceController::class, 'uploadMedia'])
+            ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.media.upload');
         Route::patch('/{listing}/media/order', [MarketplaceController::class, 'orderMedia'])
             ->whereNumber('listing')->middleware('throttle:marketplace-write')->name('api.v1.marketplace.media.order');
         Route::delete('/{listing}/media/{media}', [MarketplaceController::class, 'detachMedia'])
