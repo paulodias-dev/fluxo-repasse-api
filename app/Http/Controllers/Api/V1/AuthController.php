@@ -214,6 +214,7 @@ final class AuthController extends Controller
             'theme_mode' => ['sometimes', 'required', Rule::in(['light', 'dark', 'system'])],
             'sidebar_collapsed' => ['sometimes', 'required', 'boolean'],
             'vehicle_view' => ['sometimes', 'required', Rule::in(['list', 'grid'])],
+            'marketplace_view' => ['sometimes', 'required', Rule::in(['list', 'grid'])],
         ]);
 
         $preferences = DB::transaction(function () use ($request, $changes): array {
@@ -321,7 +322,12 @@ final class AuthController extends Controller
     /** @return array<string, mixed> */
     private function defaultPreferences(): array
     {
-        return ['theme_mode' => 'system', 'sidebar_collapsed' => false, 'vehicle_view' => 'list'];
+        return [
+            'theme_mode' => 'system',
+            'sidebar_collapsed' => false,
+            'vehicle_view' => 'list',
+            'marketplace_view' => 'list',
+        ];
     }
 
     private function profileData(User $user): array

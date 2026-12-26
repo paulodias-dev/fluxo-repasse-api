@@ -30,7 +30,7 @@ final class AccountPrivacyController extends Controller
                 'scope' => 'Dados cadastrais próprios, preferências, termos, provedores vinculados, vínculos e solicitação de encerramento. Não inclui documentos, conversas, dados de terceiros ou dossiês de empresas.',
                 'profile' => $user->only(['id', 'name', 'email', 'phone', 'company_name', 'usage_profile',
                     'email_verified_at', 'terms_accepted_at', 'terms_version', 'created_at']),
-                'preferences' => array_intersect_key($user->preferences ?? [], array_flip(['theme_mode', 'sidebar_collapsed', 'vehicle_view'])),
+                'preferences' => array_intersect_key($user->preferences ?? [], array_flip(['theme_mode', 'sidebar_collapsed', 'vehicle_view', 'marketplace_view'])),
                 'linked_providers' => $providers,
                 'workspace_memberships' => $memberships,
                 'deletion_request' => $deletion,

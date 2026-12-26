@@ -397,14 +397,67 @@ final class MarketplaceController extends Controller
 
     public function candidates(Request $request): JsonResponse
     {
-        $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:10000']]);
+        $filters = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'vehicle_type' => ['sometimes', Rule::in(['cars', 'motorcycles', 'trucks'])],
+            'availability' => ['sometimes', Rule::in(['all', 'available', 'listed'])],
+            'sort' => ['sometimes', Rule::in(['recent', 'oldest', 'name'])],
+        ]);
         DB::transaction(fn () => $this->marketplace->guardWrite($request->user('api')));
         $page = TenantDB::table('repasse_cases as c')
             ->leftJoin('marketplace_listings as l', function ($join): void {
-                $join->on('l.repasse_case_id', '=', 'c.id')->on('l.tenant_id', '=', 'c.tenant_id');
+                $join->on('l.repasse_case_id', '=', 'c.id')
+                    ->on('l.tenant_id', '=', 'c.tenant_id')
+                    ->whereNull('l.archived_at')
+                    ->where('l.listing_type', 'vehicle');
             })
             ->where('c.status', 'draft')->whereNull('c.sold_on')->whereNull('c.admin_deleted_at')
-            ->orderByDesc('c.id')->paginate(20, ['c.id', 'c.brand', 'c.model', 'c.model_year', 'c.vehicle_type', 'l.id as listing_id']);
+            ->select([
+                'c.id', 'c.title', 'c.brand', 'c.model', 'c.model_year', 'c.vehicle_type',
+                'c.vehicle_version', 'c.plate', 'c.operational_status', 'c.created_at',
+                'l.id as listing_id',
+            ])
+            ->selectSub(
+                TenantDB::table('repasse_case_evidence as e')
+                    ->whereColumn('e.repasse_case_id', 'c.id')
+                    ->whereColumn('e.tenant_id', 'c.tenant_id')
+                    ->whereNull('e.archived_at')
+                    ->where('e.mime', 'like', 'image/%')
+                    ->where(function (Builder $image): void {
+                        $image->where('e.document_type', 'foto_veiculo')->orWhereNull('e.document_type');
+                    })
+                    ->orderByDesc('e.is_cover')->orderByDesc('e.id')->select('e.id')->limit(1),
+                'image_document_id'
+            );
+        $term = trim((string) ($filters['search'] ?? ''));
+        if ($term !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
+            $page->where(function (Builder $search) use ($escaped, $term): void {
+                $search->where('c.title', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.brand', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.model', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.vehicle_version', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.plate', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.model_year', $term);
+            });
+        }
+        if (isset($filters['vehicle_type'])) {
+            $page->where('c.vehicle_type', $filters['vehicle_type']);
+        }
+        if (($filters['availability'] ?? 'all') === 'available') {
+            $page->whereNull('l.id');
+        } elseif (($filters['availability'] ?? 'all') === 'listed') {
+            $page->whereNotNull('l.id');
+        }
+        if (($filters['sort'] ?? 'recent') === 'name') {
+            $page->orderBy('c.brand')->orderBy('c.model')->orderByDesc('c.id');
+        } elseif (($filters['sort'] ?? 'recent') === 'oldest') {
+            $page->orderBy('c.id');
+        } else {
+            $page->orderByDesc('c.id');
+        }
+        $page = $page->paginate(20);
         return response()->json($page)->header('Cache-Control', 'no-store, private');
     }
 
@@ -458,6 +511,8 @@ final class MarketplaceController extends Controller
             'status' => ['sometimes', Rule::in(['all', ...MarketplaceListingService::STATUSES])],
             'listing_type' => ['sometimes', Rule::in(MarketplaceListingService::LISTING_TYPES)],
             'repasse_case_id' => ['sometimes', 'integer', 'min:1'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'sort' => ['sometimes', Rule::in(['recent', 'oldest', 'name'])],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
         $query = TenantDB::table('marketplace_listings as l')
@@ -486,7 +541,30 @@ final class MarketplaceController extends Controller
         if (isset($filters['listing_type'])) {
             $query->where('l.listing_type', $filters['listing_type']);
         }
-        $page = $query->orderByDesc('l.updated_at')->orderByDesc('l.id')->paginate(20);
+        $term = trim((string) ($filters['search'] ?? ''));
+        if ($term !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
+            $query->where(function (Builder $search) use ($escaped): void {
+                $search->where('l.title', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.description', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.brand', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.model', 'like', '%'.$escaped.'%')
+                    ->orWhere('c.vehicle_version', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.item_brand', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.item_model', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.part_number', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.category', 'like', '%'.$escaped.'%')
+                    ->orWhere('l.city', 'like', '%'.$escaped.'%');
+            });
+        }
+        if (($filters['sort'] ?? 'recent') === 'name') {
+            $query->orderBy('l.title')->orderByDesc('l.id');
+        } elseif (($filters['sort'] ?? 'recent') === 'oldest') {
+            $query->orderBy('l.updated_at')->orderBy('l.id');
+        } else {
+            $query->orderByDesc('l.updated_at')->orderByDesc('l.id');
+        }
+        $page = $query->paginate(20);
         $page->getCollection()->transform(fn (object $row): array => $this->privatePayloadWithVehicle($row));
 
         return response()->json($page)->header('Cache-Control', 'no-store, private');
