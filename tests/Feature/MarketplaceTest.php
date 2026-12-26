@@ -67,11 +67,9 @@ final class MarketplaceTest extends TestCase
         $this->withToken($token)->get($adminMedia)->assertForbidden();
         $this->withToken($adminToken)->get($adminMedia)->assertOk();
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
-            'decision' => 'approve', 'password' => 'Strong-Passphrase-123!',
-        ])->assertUnprocessable()->assertJsonValidationErrors('reason');
-        $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
-            'decision' => 'approve', 'reason' => 'Publicação e mídia revisadas.', 'password' => 'Strong-Passphrase-123!',
-        ])->assertOk()->assertJsonPath('data.status', 'published');
+            'decision' => 'approve',
+        ])->assertOk()->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.review_reason', null);
 
         $public = $this->getJson('/api/v1/marketplace/listings')
             ->assertOk()->assertJsonPath('total', 1)
@@ -118,8 +116,7 @@ final class MarketplaceTest extends TestCase
         $report = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
             ->json('data.0.id');
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$report.'/resolve', [
-            'decision' => 'dismiss', 'password' => 'Strong-Passphrase-123!',
-            'reason' => 'Denúncia revisada e não confirmada.',
+            'decision' => 'dismiss', 'reason' => 'Denúncia revisada e não confirmada.',
         ])->assertOk()->assertJsonPath('data.resolution', 'dismissed');
         $reporter = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
         \Illuminate\Support\Facades\DB::table('marketplace_listing_reports')->insert([
@@ -133,8 +130,7 @@ final class MarketplaceTest extends TestCase
         $secondReport = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
             ->assertOk()->json('data.0.id');
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$secondReport.'/resolve', [
-            'decision' => 'pause', 'password' => 'Strong-Passphrase-123!',
-            'reason' => 'Publicação pausada até a verificação do relato.',
+            'decision' => 'pause', 'reason' => 'Publicação pausada até a verificação do relato.',
         ])->assertOk()->assertJsonPath('data.resolution', 'paused');
         $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonPath('total', 0);
         $this->assertDatabaseHas('marketplace_listing_events', [
@@ -142,6 +138,31 @@ final class MarketplaceTest extends TestCase
             'event_type' => 'admin_approve',
             'to_status' => 'published',
         ]);
+    }
+
+    public function test_marketplace_non_approval_decisions_require_justification_without_password(): void
+    {
+        [, $token] = $this->operatorToken('marketplace-review-reason');
+        $vehicle = $this->vehicle($token);
+        $listing = $this->withToken($token)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle,
+            'title' => 'Anúncio para recusa',
+            'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/submit', [
+            'confirm_publication' => true,
+        ])->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+        $admin = $this->platformAdminToken();
+        $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
+            'decision' => 'reject',
+        ])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
+            'decision' => 'reject',
+            'reason' => 'Dados insuficientes para publicação.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.review_reason', 'Dados insuficientes para publicação.');
     }
 
     public function test_owner_can_pause_but_cannot_edit_a_published_listing_until_paused(): void
@@ -245,8 +266,7 @@ final class MarketplaceTest extends TestCase
         $admin = $this->platformAdminToken();
         foreach ([$part, $secondPart, $service, $accessory] as $id) {
             $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$id.'/review', [
-                'decision' => 'approve', 'reason' => 'Item revisado e apto para publicação.',
-                'password' => 'Strong-Passphrase-123!',
+                'decision' => 'approve',
             ])->assertOk()->assertJsonPath('data.status', 'published');
         }
 
@@ -304,7 +324,7 @@ final class MarketplaceTest extends TestCase
         $this->withToken($buyer)->postJson($public.'/interest')->assertNotFound();
         $admin = $this->platformAdminToken();
         $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$id.'/review', [
-            'decision' => 'approve', 'reason' => 'Publicação e mídia revisadas.', 'password' => 'Strong-Passphrase-123!',
+            'decision' => 'approve',
         ])->assertOk();
         $this->withToken($seller)->postJson($public.'/interest')->assertUnprocessable();
         $this->withToken($buyer)->putJson($public.'/favorite')->assertOk();
@@ -370,7 +390,7 @@ final class MarketplaceTest extends TestCase
         $this->withToken($admin)->getJson('/api/v1/platform/marketplace/contact-reports?listing_id='.$id.'&category=harassment')
             ->assertOk()->assertJsonPath('total', 1)->assertJsonMissingPath('data.0.reporter_user_id')->assertJsonMissingPath('data.0.conversation_id');
         $this->withToken($admin)->postJson('/api/v1/platform/marketplace/contact-reports/'.$report.'/resolve', [
-            'decision' => 'restrict', 'password' => 'Strong-Passphrase-123!', 'reason' => 'Restrição após revisão do relato.',
+            'decision' => 'restrict', 'reason' => 'Restrição após revisão do relato.',
         ])->assertOk();
         $this->withToken($admin)->getJson('/api/v1/platform/marketplace/overview?listing_id='.$id)
             ->assertOk()->assertJsonPath('data.contact_reports', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.favorites', 1);

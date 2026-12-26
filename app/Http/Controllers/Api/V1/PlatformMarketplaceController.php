@@ -244,18 +244,31 @@ final class PlatformMarketplaceController extends Controller
         return $storage->response($row->storage_path, ['Content-Type' => $row->mime, 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    private function requireReason(Request $request): void
+    private function moderationData(Request $request, array $decisions, bool $reasonRequired): array
     {
         $request->merge(['reason' => is_string($request->input('reason')) ? trim($request->input('reason')) : $request->input('reason')]);
-        $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
+        PlatformVehicleAccess::mfa($request);
+        return $request->validate([
+            'decision' => ['required', Rule::in($decisions)],
+            'reason' => $reasonRequired
+                ? ['required', 'string', 'min:10', 'max:500']
+                : ['sometimes', 'nullable', 'string', 'max:500'],
+            'password' => ['prohibited'],
+        ]);
     }
 
     public function review(Request $request, int $listing): JsonResponse
     {
-        $this->requireReason($request);
-        $data = PlatformVehicleAccess::confirmation($request, [
-            'decision' => ['required', Rule::in(['approve', 'reject', 'suspend'])],
-        ]);
+        $data = $this->moderationData($request, ['approve', 'reject', 'suspend'], false);
+        $reason = trim((string) ($data['reason'] ?? ''));
+        if ($data['decision'] !== 'approve' && strlen($reason) < 10) {
+            throw ValidationException::withMessages([
+                'reason' => 'Informe uma justificativa com pelo menos 10 caracteres para esta decisão.',
+            ]);
+        }
+        // Aprovação não possui justificativa: mesmo que um cliente antigo envie
+        // esse campo, ele não deve ser persistido como motivo de moderação.
+        $data['reason'] = $data['decision'] === 'approve' ? null : $reason;
         $actor = $request->user('api');
 
         $row = DB::transaction(function () use ($data, $actor, $listing): object {
@@ -299,7 +312,7 @@ final class PlatformMarketplaceController extends Controller
                 'status' => $next,
                 'reviewed_at' => $now,
                 'reviewed_by' => $actor->getAuthIdentifier(),
-                'review_reason' => $data['reason'] ?? null,
+                'review_reason' => $data['reason'],
                 'updated_at' => $now,
             ];
             if ($next === 'published') {
@@ -314,7 +327,7 @@ final class PlatformMarketplaceController extends Controller
                 'event_type' => 'admin_'.$data['decision'],
                 'from_status' => $current->status,
                 'to_status' => $next,
-                'note' => isset($data['reason']) ? trim((string) $data['reason']) : null,
+                'note' => $data['reason'],
                 'created_at' => $now,
             ]);
 
@@ -352,10 +365,7 @@ final class PlatformMarketplaceController extends Controller
 
     public function resolveReport(Request $request, int $report): JsonResponse
     {
-        $this->requireReason($request);
-        $data = PlatformVehicleAccess::confirmation($request, [
-            'decision' => ['required', Rule::in(['dismiss', 'pause'])],
-        ]);
+        $data = $this->moderationData($request, ['dismiss', 'pause'], true);
         $actor = $request->user('api');
 
         $row = DB::transaction(function () use ($data, $actor, $report): object {
@@ -435,8 +445,7 @@ final class PlatformMarketplaceController extends Controller
 
     public function resolveContactReport(Request $request, int $report): JsonResponse
     {
-        $this->requireReason($request);
-        $data = PlatformVehicleAccess::confirmation($request, ['decision' => ['required', Rule::in(['dismiss', 'restrict'])]]);
+        $data = $this->moderationData($request, ['dismiss', 'restrict'], true);
         $actor = $request->user('api');
         DB::transaction(function () use ($data, $actor, $report): void {
             $row = DB::table('marketplace_contact_reports')->where('id', $report)->lockForUpdate()->first();

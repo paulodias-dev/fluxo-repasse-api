@@ -9637,7 +9637,6 @@ paths:
               properties:
                 decision: {type: string, enum: [dismiss, restrict]}
                 reason: {type: string, minLength: 10, maxLength: 500}
-                password: {type: string, format: password, writeOnly: true}
       responses:
         '200': {description: Decisão auditada; restrição administrativa não pode ser removida pelos participantes}
         '403': {description: Requer moderation.write e MFA conforme política}
@@ -9676,10 +9675,26 @@ paths:
         }
   /platform/marketplace/listings/{listing}/review:
     post:
-      summary: Aprovar, recusar ou suspender anúncio
+      summary: Aprovar, recusar ou suspender anúncio; aprovação não exige senha nem justificativa
       security: [{ BearerAuth: [] }]
       parameters: [{ name: X-Platform-MFA, in: header, required: true, schema: { type: string } }, { name: listing, in: path, required: true, schema: { type: integer, minimum: 1 } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, password, reason], properties: { decision: { type: string, enum: [approve, reject, suspend] }, password: { type: string, format: password, writeOnly: true }, reason: { type: string, minLength: 10, maxLength: 500 } } } } } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [decision]
+                  properties:
+                    decision: { type: string, enum: [approve] }
+                  additionalProperties: false
+                - type: object
+                  required: [decision, reason]
+                  properties:
+                    decision: { type: string, enum: [reject, suspend] }
+                    reason: { type: string, minLength: 10, maxLength: 500 }
+                  additionalProperties: false
       responses: { '200': { description: Decisão registrada }, '403': { description: Acesso não autorizado }, '422': { description: Transição inválida } }
   /platform/marketplace/reports:
     get:
@@ -9704,7 +9719,7 @@ paths:
       summary: Encerrar denúncia ou pausar publicação denunciada
       security: [{ BearerAuth: [] }]
       parameters: [{ name: X-Platform-MFA, in: header, required: true, schema: { type: string } }, { name: report, in: path, required: true, schema: { type: integer, minimum: 1 } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, password, reason], properties: { decision: { type: string, enum: [dismiss, pause] }, password: {type: string, format: password, writeOnly: true}, reason: { type: string, minLength: 10, maxLength: 500 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision, reason], properties: { decision: { type: string, enum: [dismiss, pause] }, reason: { type: string, minLength: 10, maxLength: 500 } } } } } }
       responses: { '200': { description: Denúncia revisada }, '422': { description: Denúncia ou publicação em estado incompatível } }
 
 components:
