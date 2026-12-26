@@ -8,15 +8,28 @@ use Illuminate\Support\Facades\Http;
 
 final class FcmPushDelivery
 {
+    private static function credentialsPath(): string
+    {
+        $configured=trim((string)config('services.fcm.credentials_path'));
+        if ($configured==='') return '';
+
+        $absolute=str_starts_with($configured,'/') || preg_match('/^[A-Za-z]:[\\\\\\/]/D',$configured)===1;
+        $path=$absolute ? $configured : base_path(ltrim($configured,'/\\\\'));
+
+        // Accept both the full file path and the firebase credentials directory.
+        if (is_dir($path)) $path=rtrim($path,'/\\\\').DIRECTORY_SEPARATOR.'firebase-credentials.json';
+        return $path;
+    }
+
     public static function configured(): bool
     {
         return (bool)config('services.fcm.enabled') && preg_match('/^[a-z][a-z0-9-]{4,62}$/D',(string)config('services.fcm.project_id')) === 1
-            && is_file((string)config('services.fcm.credentials_path')) && is_readable((string)config('services.fcm.credentials_path'));
+            && is_file(self::credentialsPath()) && is_readable(self::credentialsPath());
     }
     private static function b64(string $value): string { return rtrim(strtr(base64_encode($value),'+/','-_'),'='); }
     private function accessToken(): string
     {
-        $path=(string)config('services.fcm.credentials_path');
+        $path=self::credentialsPath();
         $credentials=json_decode(file_get_contents($path),true,16,JSON_THROW_ON_ERROR);
         if (($credentials['type']??null)!=='service_account' || ($credentials['project_id']??null)!==config('services.fcm.project_id')
             || !is_string($credentials['client_email']??null) || !is_string($credentials['private_key']??null)) throw new \RuntimeException('FCM indisponível.');
