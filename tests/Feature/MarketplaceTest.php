@@ -165,6 +165,26 @@ final class MarketplaceTest extends TestCase
             ->assertJsonPath('data.review_reason', 'Dados insuficientes para publicação.');
     }
 
+    public function test_marketplace_approval_does_not_require_password_or_mfa(): void
+    {
+        config()->set('auth.platform_mfa_required', true);
+        [, $ownerToken] = $this->operatorToken('marketplace-approval-without-mfa');
+        $vehicle = $this->vehicle($ownerToken);
+        $listing = $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings', [
+            'repasse_case_id' => $vehicle,
+            'title' => 'Oferta sem segundo fator',
+            'seller_display_name' => 'Loja de teste',
+        ])->assertCreated()->json('data.id');
+        $this->withToken($ownerToken)->postJson('/api/v1/marketplace/my-listings/'.$listing.'/submit', [
+            'confirm_publication' => true,
+        ])->assertOk()->assertJsonPath('data.status', 'pending_review');
+
+        $admin = $this->platformAdminToken(false);
+        $this->withToken($admin)->postJson('/api/v1/platform/marketplace/listings/'.$listing.'/review', [
+            'decision' => 'approve',
+        ])->assertOk()->assertJsonPath('data.status', 'published');
+    }
+
     public function test_owner_can_pause_but_cannot_edit_a_published_listing_until_paused(): void
     {
         [, $token] = $this->operatorToken('marketplace-pause-owner');
@@ -449,7 +469,7 @@ final class MarketplaceTest extends TestCase
         return [$user, $token];
     }
 
-    private function platformAdminToken(): string
+    private function platformAdminToken(bool $grantMfa = true): string
     {
         $user = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
         $role = Role::query()->firstOrCreate(
@@ -464,12 +484,14 @@ final class MarketplaceTest extends TestCase
             'email' => $user->email,
             'password' => 'Strong-Passphrase-123!',
         ])->assertOk()->json('access_token');
-        $token = bin2hex(random_bytes(32));
-        \Illuminate\Support\Facades\DB::table('platform_mfa_grants')->insert([
-            'token_hash' => hash('sha256', $token), 'user_id' => $user->id, 'jwt_hash' => hash('sha256', $jwt),
-            'expires_at' => now()->addMinutes(30), 'created_at' => now(),
-        ]);
-        $this->withHeader('X-Platform-MFA', $token);
+        if ($grantMfa) {
+            $token = bin2hex(random_bytes(32));
+            \Illuminate\Support\Facades\DB::table('platform_mfa_grants')->insert([
+                'token_hash' => hash('sha256', $token), 'user_id' => $user->id, 'jwt_hash' => hash('sha256', $jwt),
+                'expires_at' => now()->addMinutes(30), 'created_at' => now(),
+            ]);
+            $this->withHeader('X-Platform-MFA', $token);
+        }
         return $jwt;
     }
 

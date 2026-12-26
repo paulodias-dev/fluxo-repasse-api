@@ -18,7 +18,12 @@ final class PlatformOperator
         }
         $authorized = PlatformMfa::authorized($request);
         $mfaRequired = PlatformMfa::required($user->id);
-        if ($mfaRequired && ! $authorized) {
+        // Publicar um anúncio já submetido é uma decisão comercial simples.
+        // O administrador continua sujeito ao JWT, ao papel global e ao
+        // escopo moderation.write, mas essa decisão não deve abrir senha/MFA.
+        $approvalWithoutMfa = $request->routeIs('platform.marketplace.review')
+            && $request->input('decision') === 'approve';
+        if ($mfaRequired && ! $authorized && ! $approvalWithoutMfa) {
             return $this->mfaRequired();
         }
         if (! $request->routeIs('platform.capabilities')) {

@@ -244,10 +244,12 @@ final class PlatformMarketplaceController extends Controller
         return $storage->response($row->storage_path, ['Content-Type' => $row->mime, 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    private function moderationData(Request $request, array $decisions, bool $reasonRequired): array
+    private function moderationData(Request $request, array $decisions, bool $reasonRequired, bool $requireMfa = true): array
     {
         $request->merge(['reason' => is_string($request->input('reason')) ? trim($request->input('reason')) : $request->input('reason')]);
-        PlatformVehicleAccess::mfa($request);
+        if ($requireMfa) {
+            PlatformVehicleAccess::mfa($request);
+        }
         return $request->validate([
             'decision' => ['required', Rule::in($decisions)],
             'reason' => $reasonRequired
@@ -259,7 +261,12 @@ final class PlatformMarketplaceController extends Controller
 
     public function review(Request $request, int $listing): JsonResponse
     {
-        $data = $this->moderationData($request, ['approve', 'reject', 'suspend'], false);
+        // Aprovar não exige senha nem segundo fator. O middleware ainda
+        // valida o administrador global e o escopo moderation.write.
+        $data = $this->moderationData($request, ['approve', 'reject', 'suspend'], false, false);
+        if ($data['decision'] !== 'approve') {
+            PlatformVehicleAccess::mfa($request);
+        }
         $reason = trim((string) ($data['reason'] ?? ''));
         if ($data['decision'] !== 'approve' && strlen($reason) < 10) {
             throw ValidationException::withMessages([
