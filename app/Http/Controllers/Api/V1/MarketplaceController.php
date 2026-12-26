@@ -639,20 +639,6 @@ final class MarketplaceController extends Controller
             $row = $this->marketplace->listing($listing, true);
             $this->marketplace->editable($row);
             $this->marketplace->writableCase((int) $row->repasse_case_id, true);
-            $media = TenantDB::table('marketplace_listing_media as lm')
-                ->join('repasse_case_evidence as e', function ($join): void {
-                    $join->on('e.id', '=', 'lm.evidence_id')
-                        ->on('e.tenant_id', '=', 'lm.tenant_id');
-                })
-                ->where('lm.marketplace_listing_id', $listing)->where('e.repasse_case_id', $row->repasse_case_id)
-                ->whereNull('e.archived_at')->where('e.document_type', 'foto_veiculo')->whereIn('e.mime', MarketplaceListingService::PHOTO_MIMES)
-                ->orderByDesc('lm.is_cover')->orderBy('lm.display_order')->orderBy('lm.id')
-                ->get(['lm.id', 'lm.is_cover']);
-            if ($media->isEmpty()) {
-                throw ValidationException::withMessages([
-                    'media' => 'Adicione ao menos uma foto autorizada antes de enviar o anúncio.',
-                ]);
-            }
             $this->marketplace->normalizeCover($listing);
 
             $now = now();

@@ -35,7 +35,7 @@ final class MarketplaceListingService
             ->join('tenants as t', 't.id', '=', 'l.tenant_id')
             ->where('l.status', 'published')
             ->whereNull('l.archived_at')
-            ->whereNotNull('l.published_at')->whereNotNull('l.consent_at')->whereExists((clone $cover)->reorder()->selectRaw('1'))
+            ->whereNotNull('l.published_at')->whereNotNull('l.consent_at')
             ->where(function (Builder $expiry): void {
                 $expiry->whereNull('l.publication_expires_at')
                     ->orWhere('l.publication_expires_at', '>', now());
@@ -168,8 +168,7 @@ final class MarketplaceListingService
         $media = $this->media((int) $listing->id);
         $effective = ! $available ? 'unavailable' : (
             $listing->status === 'published' && $listing->publication_expires_at && now()->gte($listing->publication_expires_at)
-                ? 'expired' : ($listing->status === 'published' && $media === [] ? 'unavailable_media' : (
-                    $listing->status === 'published' && (! $listing->consent_at || ! $listing->published_at || $listing->archived_at) ? 'unavailable' : $listing->status))
+                ? 'expired' : ($listing->status === 'published' && (! $listing->consent_at || ! $listing->published_at || $listing->archived_at) ? 'unavailable' : $listing->status)
         );
         return [
             'effective_status' => $effective,
