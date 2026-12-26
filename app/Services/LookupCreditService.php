@@ -239,6 +239,7 @@ final class LookupCreditService
                     'included_remaining' => max(0, $included - $used),
                     'renewal_period' => $entitlement?->renewal_period,
                     'sale_price_cents' => (int) $product->sale_price_cents,
+                    'purchase_available' => (int) $product->sale_price_cents > 0,
                 ];
             }
 

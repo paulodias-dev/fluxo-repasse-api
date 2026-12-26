@@ -15,6 +15,10 @@ Route::post('v1/billing/native/notifications/google-play', [\App\Http\Controller
 Route::prefix('v1')->middleware(['bearer.only', 'auth:api', 'session.current'])->group(function () {
     Route::get('billing/overview', [Company::class, 'overview'])->name('api.v1.billing.overview');
     Route::get('billing/lookup', [\App\Http\Controllers\Api\V1\LookupBillingController::class, 'overview'])->name('api.v1.billing.lookup');
+    Route::get('billing/credits/catalog', [\App\Http\Controllers\Api\V1\LookupCreditBillingController::class, 'catalog'])->name('api.v1.billing.credits.catalog');
+    Route::get('billing/credits/history', [\App\Http\Controllers\Api\V1\LookupCreditBillingController::class, 'history'])->name('api.v1.billing.credits.history');
+    Route::get('billing/credits/usage', [\App\Http\Controllers\Api\V1\LookupCreditBillingController::class, 'usage'])->name('api.v1.billing.credits.usage');
+    Route::post('billing/credits/checkout', [\App\Http\Controllers\Api\V1\LookupCreditBillingController::class, 'checkout'])->name('api.v1.billing.credits.checkout')->middleware('throttle:repasse-admin-write');
     Route::get('billing/history', [Company::class, 'history'])->name('api.v1.billing.history');
     Route::get('billing/native/catalog', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'catalog'])->name('api.v1.billing.native.catalog')->middleware('throttle:repasse-admin-read');
     Route::post('billing/native/prepare', [\App\Http\Controllers\Api\V1\NativeBillingController::class, 'prepare'])->name('api.v1.billing.native.prepare')->middleware('throttle:repasse-admin-write');

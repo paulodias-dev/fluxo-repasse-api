@@ -8369,6 +8369,108 @@ paths:
             },
         },
     }
+  /billing/credits/catalog:
+    {
+      "get":
+        {
+          "summary": "Consultar carteira e catálogo de créditos",
+          "description": "Retorna saldo da carteira, produtos habilitados e a disponibilidade de compra. A autoridade da sessão e o tenant são definidos pelo servidor.",
+          "security": [{ "BearerAuth": [] }],
+          "responses":
+            {
+              "200": { "description": "Operação concluída" },
+              "403": { "description": "Acesso não autorizado" },
+            },
+        },
+    }
+  /billing/credits/history:
+    {
+      "get":
+        {
+          "summary": "Histórico de compras de créditos",
+          "description": "Consulta paginada de pedidos avulsos de créditos, sem identificadores sensíveis do provedor de pagamento.",
+          "security": [{ "BearerAuth": [] }],
+          "parameters":
+            [
+              {
+                "name": "page",
+                "in": "query",
+                "schema": { "type": "integer", "minimum": 1 },
+              },
+            ],
+          "responses":
+            {
+              "200": { "description": "Operação concluída" },
+              "403": { "description": "Acesso não autorizado" },
+            },
+        },
+    }
+  /billing/credits/usage:
+    {
+      "get":
+        {
+          "summary": "Consultar uso de créditos",
+          "description": "Consulta paginada de consumo por serviço. Inputs e respostas das consultas não são retornados neste endpoint.",
+          "security": [{ "BearerAuth": [] }],
+          "parameters":
+            [
+              {
+                "name": "page",
+                "in": "query",
+                "schema": { "type": "integer", "minimum": 1 },
+              },
+            ],
+          "responses":
+            {
+              "200": { "description": "Operação concluída" },
+              "403": { "description": "Acesso não autorizado" },
+            },
+        },
+    }
+  /billing/credits/checkout:
+    {
+      "post":
+        {
+          "summary": "Iniciar compra avulsa de créditos",
+          "description": "Cria um pedido idempotente e retorna uma URL HTTPS do Mercado Pago. Os créditos só são concedidos após confirmação pelo webhook assinado.",
+          "security": [{ "BearerAuth": [] }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        {
+                          "type": "object",
+                          "required": [
+                            "product_code",
+                            "units",
+                            "request_key",
+                            "expected_unit_price_cents",
+                          ],
+                          "properties":
+                            {
+                              "product_code": { "type": "string" },
+                              "units": { "type": "integer", "minimum": 1, "maximum": 100 },
+                              "request_key": { "type": "string", "format": "uuid" },
+                              "expected_unit_price_cents": { "type": "integer", "minimum": 1 },
+                            },
+                        },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200": { "description": "Pedido criado ou resposta idempotente" },
+              "403": { "description": "Acesso não autorizado" },
+              "409": { "description": "Preço, produto ou pedido conflitante" },
+              "422": { "description": "Dados inválidos" },
+              "503": { "description": "Compra indisponível" },
+            },
+        },
+    }
   /platform/billing/audit:
     {
       "get":

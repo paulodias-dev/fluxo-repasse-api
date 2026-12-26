@@ -9,9 +9,15 @@ Prefixo /api/v1. A migration mantém empresas preexistentes em acesso legado. No
 | GET /billing/overview | vehicle_id opcional da própria empresa | plan (nulo para legado), active_vehicles, vehicle_photos, offers e subscription |
 | POST /billing/checkout | plan_id | id, status e checkout_url; administrador da empresa |
 | POST /billing/subscriptions/{id}/cancel | nenhuma | 204; encerra renovação e preserva período pago |
+| GET /billing/credits/catalog | nenhuma | carteira atual, produtos habilitados e disponibilidade de compra de créditos de consultas |
+| POST /billing/credits/checkout | product_code, units, request_key e expected_unit_price_cents | checkout avulso no Mercado Pago; administrador da empresa |
+| GET /billing/credits/history | page opcional | histórico paginado de compras de créditos, sem expor identificadores do provedor |
+| GET /billing/credits/usage | page opcional | histórico paginado de consumo por serviço, sem expor payloads privados |
 | POST /billing/notifications/{environment} | notificação assinada do Mercado Pago | 204 após processamento |
 
 Configurar no painel do fornecedor a URL HTTPS da notificação com o sufixo test ou production. Habilitar eventos de assinaturas, cobranças recorrentes e pagamentos. O retorno do checkout é navegação. A vigência depende da cobrança consultada na API do fornecedor. A API usa a data do débito e um mês de vigência. A expiração retorna ao plano base. Cada ambiente exige o token privado, a chave de assinatura do webhook e a URL HTTPS de retorno. Preservar a APP_KEY já usada pelo Laravel para manter acesso às credenciais criptografadas.
+
+Créditos são vendidos somente quando o produto possui `sale_price_cents` configurado e o gateway comercial está ativo. A confirmação acontece pelo mesmo webhook assinado de pagamentos; a carteira só é creditada uma vez, por chave idempotente. Estornos não criam saldo negativo: quando parte dos créditos já foi consumida, o pedido fica sinalizado para revisão financeira. A plataforma não armazena dados de cartão.
 
 ## Operador da plataforma
 

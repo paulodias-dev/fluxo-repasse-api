@@ -9,6 +9,7 @@ use App\Support\TenantContext;
 use App\Support\TenantDB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 final class CompanyBillingController
@@ -29,11 +30,32 @@ final class CompanyBillingController
         $display=$open??$paid??$latest;
         $rightsState=$paid ? ($paid->status==='cancelled'?'paid_cancelled':'paid')
             : (!$display?'no_subscription':($display->status==='conflict'?'conflict':(in_array($display->status,['cancelled','expired','superseded'],true)?'no_paid_rights':'awaiting_confirmation')));
+        $offers=DB::table('saas_plans')->where('available',true)->orderBy('monthly_cents')->get();
+        if (Schema::hasTable('lookup_plan_entitlements') && Schema::hasTable('lookup_products')) {
+            $entitlements=DB::table('lookup_plan_entitlements as entitlement')
+                ->join('lookup_products as product','product.code','=','entitlement.product_code')
+                ->whereIn('entitlement.plan_id',$offers->pluck('id'))
+                ->where('entitlement.enabled',true)
+                ->get(['entitlement.plan_id','entitlement.product_code','entitlement.included_units','entitlement.renewal_period','product.name']);
+            $offers=$offers->map(function (object $offer) use ($entitlements): object {
+                $offer->lookup_entitlements=$entitlements->where('plan_id',$offer->id)->values()->map(fn (object $item): array => [
+                    'product_code'=>$item->product_code,
+                    'name'=>$item->name,
+                    'included_units'=>(int)$item->included_units,
+                    'renewal_period'=>$item->renewal_period,
+                ])->all();
+                return $offer;
+            });
+        }
+        $creditCheckoutAvailable=$admin
+            && (bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled')
+            && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',$webEnvironments)->exists();
         return response()->json(['rights_state'=>$rightsState,'plan'=>CompanyPlan::current(),'active_vehicles'=>CompanyPlan::vehicles(),
             'vehicle_photos'=>$case ? CompanyPlan::photos($case) : null,
-            'offers'=>DB::table('saas_plans')->where('available',true)->orderBy('monthly_cents')->get(),
+            'offers'=>$offers,
             'subscription'=>$display,'paid_subscription'=>$paid,'can_manage_subscription'=>$admin,
             'checkout_available'=>$admin && (bool)DB::table('saas_commercial_settings')->where('id',1)->value('checkout_enabled') && DB::table('saas_gateways')->where('active',true)->whereNotNull('token')->whereNotNull('secret')->whereNotNull('return_url')->whereIn('environment',$webEnvironments)->exists(),
+            'credit_purchase_available'=>$creditCheckoutAvailable,
             'native_purchase_available'=>$admin && \App\Services\NativeStoreBilling::enabled(),
             'native_checkout_pending'=>\App\Services\NativeStoreBilling::reservationActive($tenant)||\App\Services\NativeStoreBilling::unresolvedIntent($tenant),
             'native_recovery'=>$admin?\App\Services\NativeCheckoutRecovery::current($tenant):null,

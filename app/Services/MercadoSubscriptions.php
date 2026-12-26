@@ -71,7 +71,13 @@ final class MercadoSubscriptions
         if ($type === 'payment') {
             $list=self::call($env,'get','/authorized_payments/search',['payment_id'=>$id]);
             $invoiceId=$list['results'][0]['id'] ?? null;
-            if (! $invoiceId) return;
+            if (! $invoiceId) {
+                // One-time credit purchases use Checkout Preferences and send
+                // the payment directly. Recurring subscriptions keep the
+                // authorized-payment path above.
+                app(LookupCreditPurchaseService::class)->reconcilePayment($env, $id);
+                return;
+            }
         } else $invoiceId=$id;
         self::reconcileInvoice($env,(string)$invoiceId);
     }

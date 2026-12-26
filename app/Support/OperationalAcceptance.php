@@ -23,7 +23,7 @@ final class OperationalAcceptance
         ],
         'workspaces' => ['workspace_memberships','workspace_membership_roles','workspace_profiles','workspace_member_invitations'],
         'cash_society' => ['vehicle_cash_movements','vehicle_society_agreements','vehicle_society_members','vehicle_society_movements','vehicle_society_closeouts','vehicle_society_closeout_members'],
-        'billing' => ['saas_plans','saas_subscriptions','saas_charges','saas_gateways','saas_commercial_settings','saas_billing_audits'],
+        'billing' => ['saas_plans','saas_subscriptions','saas_charges','saas_gateways','saas_commercial_settings','saas_billing_audits','lookup_products','lookup_plan_entitlements','tenant_lookup_wallets','lookup_requests','lookup_wallet_ledger','lookup_credit_purchases'],
         'platform_security' => ['platform_mfa_credentials','platform_mfa_grants'],
         'registry' => [
             'parties', 'party_events', 'repasse_case_parties',
