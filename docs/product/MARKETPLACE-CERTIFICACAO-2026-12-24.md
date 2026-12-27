@@ -45,3 +45,7 @@ Usar checkouts integrais, ambiente descartável sem dados reais e dependências 
 ## Evolução
 
 Planejamento da iniciativa: 45% + 35% + 20% = 100% das macroentregas de código integradas; não equivale a 100% dos critérios de aceite, nem do produto global. Correções de certificação propostas em branches separadas. Status de homologação: BLOQUEADA pelos gates acima, sem índice fictício de prontidão. Próxima etapa: executar gates no ambiente equipado e homologação cross-platform, sem antecipar novas funcionalidades.
+
+## Continuidade após merge
+
+A [rodada de homologação integrada](MARKETPLACE-HOMOLOGACAO-INTEGRADA-2026-12-24.md) registra a linha de base pós-merge, o novo runner HTTP autenticado e as evidências reais/bloqueios. Reutilizar os gates existentes sem misturar o banco PHPUnit com o banco HTTP de QA.
