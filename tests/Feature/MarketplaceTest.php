@@ -59,6 +59,11 @@ final class MarketplaceTest extends TestCase
         $adminToken = $this->platformAdminToken();
         $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/listings?status=pending_review')
             ->assertOk()->assertJsonPath('data.0.status', 'pending_review');
+        $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/overview')
+            ->assertOk()
+            ->assertJsonPath('data.pending_actions.listing_review.count', 1)
+            ->assertJsonPath('data.pending_actions.listing_reports.count', 0)
+            ->assertJsonPath('data.pending_actions.contact_reports.count', 0);
         $this->withToken($token)->getJson('/api/v1/platform/marketplace/listings/'.$listing)->assertForbidden();
         $detailAdmin = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/listings/'.$listing)
             ->assertOk()->assertJsonPath('data.status', 'pending_review')->assertJsonMissingPath('data.plate')
@@ -111,6 +116,8 @@ final class MarketplaceTest extends TestCase
             'category' => 'misleading',
             'details' => 'Denúncia de teste para a fila de moderação.',
         ])->assertCreated();
+        $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/overview')
+            ->assertOk()->assertJsonPath('data.pending_actions.listing_reports.count', 1);
         $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
             ->assertOk()->assertJsonPath('data.0.title', 'Oferta de teste');
         $report = $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/reports?status=pending')
@@ -118,6 +125,8 @@ final class MarketplaceTest extends TestCase
         $this->withToken($adminToken)->postJson('/api/v1/platform/marketplace/reports/'.$report.'/resolve', [
             'decision' => 'dismiss', 'reason' => 'Denúncia revisada e não confirmada.',
         ])->assertOk()->assertJsonPath('data.resolution', 'dismissed');
+        $this->withToken($adminToken)->getJson('/api/v1/platform/marketplace/overview')
+            ->assertOk()->assertJsonPath('data.pending_actions.listing_reports.count', 0);
         $reporter = User::factory()->create(['password' => 'Strong-Passphrase-123!']);
         \Illuminate\Support\Facades\DB::table('marketplace_listing_reports')->insert([
             'marketplace_listing_id' => $listing,
@@ -406,6 +415,8 @@ final class MarketplaceTest extends TestCase
         $report = $this->withToken($buyer)->postJson($reportPath, ['category' => 'harassment', 'details' => 'Relato explícito para moderação.'])->assertOk()->json('data.id');
         $this->withToken($buyer)->postJson($reportPath, ['category' => 'other'])->assertOk()->assertJsonPath('data.id', $report);
         $this->assertDatabaseCount('marketplace_contact_reports', 1);
+        $this->withToken($admin)->getJson('/api/v1/platform/marketplace/overview?listing_id='.$id)
+            ->assertOk()->assertJsonPath('data.pending_actions.contact_reports.count', 1);
         $this->withToken($buyer)->getJson('/api/v1/platform/marketplace/contact-reports')->assertForbidden();
         $this->withToken($admin)->getJson('/api/v1/platform/marketplace/contact-reports?listing_id='.$id.'&category=harassment')
             ->assertOk()->assertJsonPath('total', 1)->assertJsonMissingPath('data.0.reporter_user_id')->assertJsonMissingPath('data.0.conversation_id');
@@ -413,7 +424,8 @@ final class MarketplaceTest extends TestCase
             'decision' => 'restrict', 'reason' => 'Restrição após revisão do relato.',
         ])->assertOk();
         $this->withToken($admin)->getJson('/api/v1/platform/marketplace/overview?listing_id='.$id)
-            ->assertOk()->assertJsonPath('data.contact_reports', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.favorites', 1);
+            ->assertOk()->assertJsonPath('data.contact_reports', 1)->assertJsonPath('data.contacts', 1)->assertJsonPath('data.favorites', 1)
+            ->assertJsonPath('data.pending_actions.contact_reports.count', 0);
         $this->assertDatabaseHas('marketplace_contact_reports', ['id' => $report, 'status' => 'resolved', 'resolution' => 'restrict']);
         $this->assertDatabaseHas('platform_client_audits', ['resource' => 'market_contact_report', 'resource_id' => $report, 'action' => 'report_resolved']);
         $this->withToken($buyer)->patchJson('/api/v1/marketplace/contacts/'.$chat.'/block', ['blocked' => false])->assertJsonPath('data.writable', false);

@@ -164,6 +164,18 @@ final class PlatformMarketplaceController extends Controller
         }
     }
 
+    private function pendingAction(Builder $query, string $oldestExpression): array
+    {
+        $summary = (clone $query)
+            ->selectRaw('COUNT(*) as action_count, MIN('.$oldestExpression.') as oldest_at')
+            ->first();
+
+        return [
+            'count' => (int) ($summary?->action_count ?? 0),
+            'oldest_at' => $summary?->oldest_at,
+        ];
+    }
+
     public function overview(Request $request): JsonResponse
     {
         $filters = $this->filters($request);
@@ -175,6 +187,19 @@ final class PlatformMarketplaceController extends Controller
             $this->applyStatus($q, $status);
             $counts[$status] = $q->count();
         }
+
+        $pendingListings = clone $base;
+        $this->applyStatus($pendingListings, 'pending_review');
+        $pendingListingReports = DB::table('marketplace_listing_reports as r')
+            ->join('marketplace_listings as l', 'l.id', '=', 'r.marketplace_listing_id')
+            ->where('r.status', 'pending')
+            ->whereIn('l.id', clone $ids);
+        $pendingContactReports = DB::table('marketplace_contact_reports as r')
+            ->join('marketplace_contacts as mc', 'mc.id', '=', 'r.contact_id')
+            ->join('marketplace_listings as l', 'l.id', '=', 'mc.listing_id')
+            ->where('r.status', 'pending')
+            ->whereIn('l.id', clone $ids);
+
         return response()->json(['data' => [
             'statuses' => $counts,
             'detail_views' => (int) DB::table('marketplace_listings')->whereIn('id', clone $ids)->sum('detail_views'),
@@ -182,6 +207,11 @@ final class PlatformMarketplaceController extends Controller
             'contacts' => DB::table('marketplace_contacts')->whereIn('listing_id', clone $ids)->count(),
             'reports' => DB::table('marketplace_listing_reports')->whereIn('marketplace_listing_id', clone $ids)->count(),
             'contact_reports' => DB::table('marketplace_contact_reports as cr')->join('marketplace_contacts as mc', 'mc.id', '=', 'cr.contact_id')->whereIn('mc.listing_id', clone $ids)->count(),
+            'pending_actions' => [
+                'listing_review' => $this->pendingAction($pendingListings, 'COALESCE(l.submitted_at, l.created_at)'),
+                'listing_reports' => $this->pendingAction($pendingListingReports, 'r.created_at'),
+                'contact_reports' => $this->pendingAction($pendingContactReports, 'r.created_at'),
+            ],
             'period_basis' => 'listing_created_at',
             'activity_basis' => 'lifetime_for_selected_listings',
         ]])->header('Cache-Control', 'no-store, private');
